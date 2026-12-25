@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Go 1.22 or later. No cgo: every command must work with `CGO_ENABLED=0`.
+- Go 1.27.5 or later. No cgo: every command must work with `CGO_ENABLED=0`.
 - GDAL tools must be on the PATH. Checked version: 3.13.4.
 - Run GDAL only by the steps and rules in REQUIREMENTS section 6, "GDAL commands".
 - Pictures: WebP, `QUALITY=80`. Longest side 2048 pixels (preview) and 256 pixels (thumbnail). Never enlarge.
@@ -88,11 +88,11 @@ type Selection struct {
 func SelectBands(bands []Band) Selection
 ```
 
-- [ ] **Step 1: Set up the repository**
+- [x] **Step 1: Set up the repository**
 
 The Git repository and branch already exist. Run `go mod init geotiff-viewer`. `.gitignore`: `/data/`, `/web/node_modules/`, `/web/dist/`, `*.exe`. `.gitattributes`: `*.tif binary`. Copy the six `.tif` files named in REQUIREMENTS section 9 from `E:\GIS-Developer-Course\sample-data` to `testdata/` (6 MB, synthetic). Do not copy the `.aux.xml` files or the Sentinel-2 image.
 
-- [ ] **Step 2: Write the failing band tests**
+- [x] **Step 2: Write the failing band tests**
 
 `TestSelectBands`, one table row for each case:
 
@@ -106,7 +106,7 @@ The Git repository and branch already exist. Run `go mod init geotiff-viewer`. `
 | One band | 1 band | `{[1 1 1], false}` |
 | Two bands | 2 bands | `{[1 1 1], false}` |
 
-- [ ] **Step 3: Write the failing metadata tests**
+- [x] **Step 3: Write the failing metadata tests**
 
 `TestParseInfo` runs `gdalinfo -json` on a test file and checks the result:
 
@@ -117,21 +117,21 @@ The Git repository and branch already exist. Run `go mod init geotiff-viewer`. `
 
 `TestParseInfoNaNNoData` uses inline JSON with `"noDataValue":"NaN"` and expects `NoData` to be `"NaN"`. `TestParseInfoInvalid` expects an error for `not json`.
 
-- [ ] **Step 4: Run the tests and see them fail**
+- [x] **Step 4: Run the tests and see them fail**
 
 Run: `go test ./internal/raster/`
 Expected: FAIL, `undefined: SelectBands`
 
-- [ ] **Step 5: Implement `SelectBands` and `ParseInfo`**
+- [x] **Step 5: Implement `SelectBands` and `ParseInfo`**
 
 Names must equal `red`, `green` and `blue` after trimming and lower-casing. Fields: `size`; `bands[].description`, `.colorInterpretation`, `.type`, `.noDataValue`; `coordinateSystem.wkt`; `geoTransform`; `stac."proj:epsg"`. The CRS name is the first quoted text in the WKT; leave out the `(EPSG:…)` part when there is no code. Pixel size is `hypot(gt[1], gt[4])` and `hypot(gt[2], gt[5])`, which also works for rotated images.
 
-- [ ] **Step 6: Run the tests and see them pass**
+- [x] **Step 6: Run the tests and see them pass**
 
 Run: `go test ./internal/raster/`
 Expected: `ok`
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add .gitignore .gitattributes go.mod testdata internal
