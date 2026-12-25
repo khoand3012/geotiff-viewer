@@ -244,7 +244,7 @@ describe('delete', () => {
     const confirm = vi.fn(() => confirmed)
     vi.stubGlobal('confirm', confirm)
     if (answer) fetchMock.mockImplementationOnce(answer)
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await user.click(screen.getByRole('button', { name: 'Delete river.tif' }))
     expect(confirm).toHaveBeenCalledExactlyOnceWith(removeQuestion)
   }
 

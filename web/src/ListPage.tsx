@@ -64,7 +64,7 @@ export default function ListPage() {
               {image.width} × {image.height} pixels
             </p>
             <p>{bandCount(image.band_count)}</p>
-            <button type="button" onClick={() => remove(image.id)}>
+            <button type="button" aria-label={`Delete ${image.original_name}`} onClick={() => remove(image.id)}>
               Delete
             </button>
           </li>
