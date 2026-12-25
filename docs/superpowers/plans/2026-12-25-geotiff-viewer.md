@@ -647,7 +647,7 @@ func (r Renderer) Region(ctx context.Context, src, dir string, win Window, dst s
 
 `Render` also writes `display.json` in `dir`, for example `{"bands":[3,2,1],"scale":[[312,2541],[305,2380],[298,2207]]}`. An entry of `scale` is `null` when that band is not stretched.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Raster tests, each after `Inspect` and `Render` on the same file:
 
@@ -666,21 +666,21 @@ API tests:
 - 404 with `Image not found.` for an unknown and for a hidden image.
 - No temporary file remains after a request.
 
-- [ ] **Step 2: Run the tests and see them fail**
+- [x] **Step 2: Run the tests and see them fail**
 
 Run: `go test ./internal/raster ./internal/api`
 Expected: FAIL, `undefined: Window`
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Use GDAL step 6 of REQUIREMENTS section 6, with `EMPTY_DIR`. `Render` and `Region` must build the `-scale` options with the same code. Write the picture to a temporary folder of the system, not to `data/images`, and delete it after the response. When the user moves on, the browser cancels the request: stop GDAL (the request's context does this) and do not log it as an error.
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `go test ./...` and `go vet ./...`
 Expected: `ok` for all packages
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal
