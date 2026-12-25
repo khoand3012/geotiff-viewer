@@ -1,0 +1,107 @@
+# GeoTIFF Viewer
+
+A local web app for GeoTIFF images. You can:
+
+- upload a `.tif` or `.tiff` file (500 MB at most),
+- see a list of your images with thumbnails,
+- open a whole image in a new browser tab,
+- remove an image from the list.
+
+A Go server uses the GDAL command-line tools to make WebP pictures. The web pages use React. [REQUIREMENTS.md](REQUIREMENTS.md) has the scope and the decisions.
+
+## Install
+
+The commands are for PowerShell on Windows. Run them in the project folder.
+
+| Tool | Version | Check |
+| --- | --- | --- |
+| Go | 1.27.5 or newer | `go version` |
+| Node.js (with npm) | tested with 26.15.1 | `node --version` |
+| GDAL | tested with 3.13.4 from OSGeo4W | `gdalinfo --version` |
+
+The server needs `gdalinfo` and `gdal_translate` on the PATH. If `gdalinfo --version` fails, find the `bin` folder of OSGeo4W, for example `C:\OSGeo4W\bin`. Add it to the `Path` variable in the Windows environment variables. Then open a new terminal.
+
+## Build and run
+
+```powershell
+npm --prefix web install
+npm --prefix web run build
+go run ./cmd/server
+```
+
+Open `http://127.0.0.1:8080`. Press Ctrl+C to stop the server.
+
+Uploads are saved in the `data` folder and stay there after a restart. Options: `-addr` (address), `-data` (data folder) and `-web` (built web files).
+
+## Development
+
+Start the server in one terminal:
+
+```powershell
+go run ./cmd/server
+```
+
+Start the web development server in a second terminal, and open the address that it prints:
+
+```powershell
+npm --prefix web run dev
+```
+
+It sends API calls to `127.0.0.1:8080`.
+
+## Tests
+
+```powershell
+go test ./...
+npm --prefix web test
+```
+
+One test:
+
+```powershell
+go test ./internal/raster -run TestSelectBands
+```
+
+Code checks:
+
+```powershell
+go vet ./...
+npm --prefix web run lint
+```
+
+The six files in `testdata` are small synthetic images.
+
+The large-file test is skipped unless you give it a file. It expects a 10,980 x 10,980 pixel Sentinel-2 image (334 MB). This file is not in Git. Change the path to your copy:
+
+```powershell
+$env:SENTINEL_TIF = "C:\path\to\S2A_51PTS_20240416_0_L2A_TCI.tif"
+go test -count=1 -v -run Sentinel ./internal/api
+```
+
+If you publish a screenshot of this image, add the credit: `Contains modified Copernicus Sentinel data 2024`.
+
+## Open the app to the office network
+
+**Warning: the app has no login. Anyone on the network can see, upload and remove images. Never open it to the internet.**
+
+```powershell
+go run ./cmd/server -addr 0.0.0.0:8080
+```
+
+1. Run `ipconfig` and find the IPv4 address of this computer.
+2. If Windows Firewall asks, allow the program on **private networks only**.
+3. On the other computer, open `http://<IPv4 address>:8080`.
+
+## Known limits
+
+- The delete button only hides an image. It does not free disk space. There is no restore.
+- If the server stops during an upload, the unfinished folder stays in `data/images`. Remove it by hand. The server does not clean up.
+- If you cancel an upload while the server saves the record, the list can show an entry without files. This is very rare. Remove it with the delete button.
+- A web page open in your browser can add files to the app. This is not blocked. Add a check before any production use.
+- There is no limit on the number of pixels. A small harmful file can use much time or memory. Each GDAL command stops after 60 seconds.
+- You see one picture, at most 2048 pixels on the longest side. There is no zoom to full detail.
+- 8-bit values are shown as they are. A low-contrast image stays low-contrast.
+- If the file does not say which bands are red, green and blue, the app uses the first three.
+- Files with complex numbers are rejected.
+- Upload one file at a time.
+- Not included: login, map view, editing or analysis, search, and formats other than GeoTIFF and TIFF.
