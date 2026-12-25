@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, deleteImage, listImages, type ImageRecord } from './api.ts'
+import { bandCount } from './bandCount.ts'
 import UploadForm from './UploadForm.tsx'
 
 export default function ListPage() {
@@ -62,7 +63,7 @@ export default function ListPage() {
             <p>
               {image.width} × {image.height} pixels
             </p>
-            <p>{image.band_count === 1 ? '1 band' : `${image.band_count} bands`}</p>
+            <p>{bandCount(image.band_count)}</p>
             <button type="button" onClick={() => remove(image.id)}>
               Delete
             </button>
