@@ -64,6 +64,7 @@ As a user, I want to upload a GeoTIFF, so that I can view it in my browser.
 - [ ] I can choose one `.tif` or `.tiff` file from my computer.
 - [ ] I can see that the upload is in progress, and I cannot send the same form twice by accident.
 - [ ] When it succeeds, the image appears in the list without a page reload.
+- [ ] The page checks the file before it sends it: a file is chosen, its name ends in `.tif` or `.tiff`, it is not empty, and it is not over the size limit. The server checks again.
 - [ ] A file that is not a real GeoTIFF or TIFF is rejected with a clear reason, even if its name ends in `.tif`.
 - [ ] A file over the size limit is rejected with a message that states the limit.
 - [ ] After a failed upload, no partial file or list entry remains.
@@ -146,11 +147,13 @@ Rules for running them:
 
 | Method and path | Does | Success | Errors |
 | --- | --- | --- | --- |
-| `POST /api/images` | Upload one file | 201 with the image details | 413 too large, 422 not a readable TIFF, damaged pixel data or complex-number data |
+| `POST /api/images` | Upload one file | 201 with the image details | 400 no file sent, 413 too large, 422 not a readable TIFF, damaged pixel data or complex-number data |
 | `GET /api/images` | List, newest first | 200 | |
 | `GET /api/images/{id}` | Details of one image | 200 | 404 |
 | `GET /api/images/{id}/thumbnail` | Small WebP | 200 | 404 |
 | `GET /api/images/{id}/preview` | Large WebP | 200 | 404 |
+
+Any request can also return 500, for a GDAL time limit or an unexpected error. Every error has a clear message.
 
 ### Image record
 

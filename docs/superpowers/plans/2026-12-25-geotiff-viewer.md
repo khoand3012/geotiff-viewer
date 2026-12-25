@@ -278,7 +278,7 @@ func (s *Store) Get(ctx context.Context, id string) (Image, error)
 func (s *Store) Close() error
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 - `TestInsertAndGet`: an image with every field set, and one with `NoData`, `CRS` and `PixelSize` nil, both come back equal. Use NoData `"NaN"` in the first.
 - `TestListNewestFirst`: insert times 10:00, 12:00, 11:00; the list is 12:00, 11:00, 10:00.
@@ -286,21 +286,21 @@ func (s *Store) Close() error
 - `TestGetUnknown`: `errors.Is(err, ErrNotFound)`.
 - `TestReopen`: insert, close, open the same path; the image is still there.
 
-- [ ] **Step 2: Run the tests and see them fail**
+- [x] **Step 2: Run the tests and see them fail**
 
 Run: `go test ./internal/store/`
 Expected: FAIL, `undefined: Open`
 
-- [ ] **Step 3: Implement the store**
+- [x] **Step 3: Implement the store**
 
 Run `go get modernc.org/sqlite`. One table, `images`. Store `band_names` and `pixel_size` as JSON text, and `uploaded_at` as whole microseconds since 1970, so that the order is exact. Compare times in the tests at that precision.
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `go test ./internal/store/`
 Expected: `ok`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add go.mod go.sum internal/store
@@ -312,6 +312,7 @@ git commit -m "feat: store image records in SQLite"
 **Files:**
 - Create: `internal/api/api.go`, `internal/api/upload.go`
 - Test: `internal/api/api_test.go`
+- Modify: `internal/store/store_test.go` (one test, owner's decision after Task 3)
 
 **Interfaces:**
 - Consumes: `raster.Renderer`, the `raster` errors, `store.Store`, `store.Image`
@@ -348,6 +349,7 @@ Use `httptest`, `t.TempDir()` and the real `Renderer`.
 - `TestUploadExactLimit`: a file of exactly `MaxFileBytes` → 201.
 - `TestUploadCancelled`: a request body that returns `io.ErrUnexpectedEOF` halfway. The list is `[]` and `images/` is empty.
 - `TestUploadNameIsNotAPath`: name `../../<b>año.tif` → 201, `original_name` is `<b>año.tif`, and the only new folder is `images/{id}`.
+- `TestConcurrentUse`, in `internal/store/store_test.go`: 50 goroutines each call `Insert`, `List` and `Get` on one store. No call returns an error, and the list then has 50 items. Check that it fails when `SetMaxOpenConns(1)` is removed for a moment, then put that line back.
 - `TestUnknownImage`: `/api/images/nope`, and its `/thumbnail` and `/preview`, all return 404 with JSON.
 
 - [ ] **Step 2: Run the tests and see them fail**
@@ -371,7 +373,7 @@ Expected: `ok` for all packages
 - [ ] **Step 6: Commit**
 
 ```bash
-git add go.mod go.sum internal/api
+git add go.mod go.sum internal/api internal/store/store_test.go
 git commit -m "feat: add image upload and read API"
 ```
 
@@ -468,7 +470,13 @@ Replace `fetch` with a fake in each test.
 - Name `<b>año.tif`: appears as plain text.
 - Upload: while waiting, the button is disabled and shows `Uploading…`. A second click sends nothing. On success, the new image is first in the list, with no page reload.
 - Server error 422: shows the server's message, and the button works again.
-- File larger than `MAX_FILE_BYTES` (define `size` on the `File`): shows `The file is too large. The limit is 500 MB.`, and `fetch` is not called for the upload.
+- Checks before sending. For each one, the message is shown and `fetch` is not called for the upload:
+  - No file chosen: the upload button is disabled.
+  - Name `photo.png`: `Choose a .tif or .tiff file.` The names `A.TIF` and `a.tiff` are accepted.
+  - Size 0: `This file is empty.`
+  - Larger than `MAX_FILE_BYTES` (define `size` on the `File`): `The file is too large. The limit is 500 MB.`
+  - Choosing a correct file afterwards removes the message.
+- The upload request fails without an answer (`fetch` rejects): shows `The upload did not finish. Check that the server is running and try again.`, and the button works again.
 - The list cannot be loaded: shows `The images could not be loaded. Is the server running?`
 
 - [ ] **Step 3: Run the tests and see them fail**
@@ -478,7 +486,7 @@ Expected: FAIL, `ListPage` cannot be found
 
 - [ ] **Step 4: Implement the page**
 
-The browser checks the size first because the server closes the connection when a file is too large, and the browser may then show only a network error. The file input accepts `.tif,.tiff`. Thumbnails use `object-fit: contain`, so they are not stretched. `App` shows `ListPage` for `/`.
+The page checks the file before sending it, but the server's checks stay the ones that protect the app. The size check matters most, because the server closes the connection when a file is too large, and the browser may then show only a network error. The file input accepts `.tif,.tiff`. Thumbnails use `object-fit: contain`, so they are not stretched. `App` shows `ListPage` for `/`.
 
 - [ ] **Step 5: Run the tests and the build**
 
