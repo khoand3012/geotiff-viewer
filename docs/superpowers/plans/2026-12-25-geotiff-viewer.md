@@ -18,7 +18,8 @@
 - Pictures: WebP, `QUALITY=80`. Longest side 2048 pixels (preview) and 256 pixels (thumbnail). Never enlarge.
 - Maximum file size: 500 MB = `500_000_000` bytes. Time limit: 60 seconds for each GDAL command.
 - No limit on the number of pixels (owner's decision).
-- The server listens on `127.0.0.1` only.
+- The server listens on `127.0.0.1:8080` by default. The `-addr` flag can open it to the office network, for example `-addr 0.0.0.0:8080`.
+- The pages must also work over plain HTTP from another computer. Do not use browser functions that need HTTPS or localhost, such as `crypto.randomUUID` or the clipboard, and use only relative addresses such as `/api/images`.
 - The delete button only hides an image. Nothing except the clean-up of a failed upload may delete files in `data/images`.
 - Save the database record last. After any failure, delete the image's folder.
 - Phase 2 items (REQUIREMENTS section 3) are not built. Of the research report's nine changes, only three are built, one of them in part: transparency from the file's mask, 422 for damaged pixel data, and average resampling for the thumbnail only.
@@ -433,26 +434,26 @@ func WithStatic(apiHandler http.Handler, webDir string) http.Handler
 
 Flags: `-addr` (default `127.0.0.1:8080`), `-data` (default `data`), `-web` (default `web/dist`).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 - `TestWithStatic`, with a folder that holds `index.html` and `assets/app.js`: `/` and `/images/abc` return `index.html`; `/assets/app.js` returns the script; `/assets/missing.js` returns 404; `/api/nope` returns the JSON 404.
 - `store.AllIDs` is not needed any more, because the owner decided against a clean-up at start-up. Change `TestHide` so that it counts the rows of the `images` table instead.
 
-- [ ] **Step 2: Run the tests and see them fail**
+- [x] **Step 2: Run the tests and see them fail**
 
 Run: `go test ./internal/api/`
 Expected: FAIL, `undefined: WithStatic`
 
-- [ ] **Step 3: Implement `WithStatic` and `main.go`, and remove `AllIDs`**
+- [x] **Step 3: Implement `WithStatic` and `main.go`, and remove `AllIDs`**
 
 At start: check that `gdalinfo` and `gdal_translate` are on the PATH. If not, print `GDAL was not found. Install GDAL and add its tools to the PATH.` and exit with code 1. Then create the data folders, open the store, open the address, and print it. If the address is in use, print `The address 127.0.0.1:8080 is already in use. Is the server already running?` (with the real address) and exit with code 1. Never delete files at start-up. Set `ReadHeaderTimeout` to 10 seconds. Do not set a total read timeout, because large uploads take time.
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `go test ./...`
 Expected: `ok` for all packages
 
-- [ ] **Step 5: Try it with `curl`**
+- [x] **Step 5: Try it with `curl`**
 
 Start `go run ./cmd/server`, with `-data` set to a temporary folder outside the repository. In a second terminal:
 
@@ -463,7 +464,7 @@ curl http://127.0.0.1:8080/api/images
 
 Expected: the image details, then a list with one item. Start a second server; it stops with the message from step 3. Restart the first one; the list is the same.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add cmd internal/api
@@ -603,11 +604,11 @@ Expected: everything passes, and `go test -v -run Sentinel ./internal/api` shows
 
 - [ ] **Step 3: Write the README**
 
-Cover: what the app does; install (Go, Node.js, and GDAL with its PATH entry); build and run (`npm --prefix web install`, `npm --prefix web run build`, `go run ./cmd/server`, open `http://127.0.0.1:8080`); development with `npm run dev`; all tests and one test (`go test ./internal/raster -run TestSelectBands`); known limits, including that the delete button does not free disk space; and that the app has no login, so it must stay on the local machine. Add the credit `Contains modified Copernicus Sentinel data 2024` for any screenshot of the Sentinel-2 image.
+Cover: what the app does; install (Go, Node.js, and GDAL with its PATH entry); build and run (`npm --prefix web install`, `npm --prefix web run build`, `go run ./cmd/server`, open `http://127.0.0.1:8080`); development with `npm run dev`; all tests and one test (`go test ./internal/raster -run TestSelectBands`); known limits, including that the delete button does not free disk space; how to open the app to the office network (`go run ./cmd/server -addr 0.0.0.0:8080`, find this computer's address with `ipconfig`, and allow the program in Windows Firewall on private networks only); and that the app has no login, so anyone on that network can see, upload and remove images, and it must never be opened to the internet. Add the credit `Contains modified Copernicus Sentinel data 2024` for any screenshot of the Sentinel-2 image.
 
 - [ ] **Step 4: Check the acceptance criteria in a browser**
 
-Start the app from the README's instructions only. Upload all seven files from REQUIREMENTS section 9 and compare each with its expected result. Do the four extra checks below that table, including cancelling an upload halfway by closing the tab. Tick each box in REQUIREMENTS section 4 only after you have seen it work.
+Start the app from the README's instructions only. Upload all seven files from REQUIREMENTS section 9 and compare each with its expected result. Do the four extra checks below that table, including cancelling an upload halfway by closing the tab. Also start it with `-addr 0.0.0.0:8080` and open it through this computer's network address. Tick each box in REQUIREMENTS section 4 only after you have seen it work.
 
 - [ ] **Step 5: Check what is in Git**
 

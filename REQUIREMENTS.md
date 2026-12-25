@@ -36,6 +36,8 @@ The project owner makes the decisions. The tech lead grades the finished work.
 | Delete button | It only hides the image. The files and the record stay on the server. No restore function in phase 1 | Chosen by the project owner. Nothing is lost by a wrong click. Known limit: disk space is not freed |
 | Cancel during the last step | Accepted as a known limit. If an upload is cancelled in the few milliseconds while the record is saved, a list entry without files can remain | Very rare. The user can remove the entry with the delete button |
 | Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand |
+| Network access | The default address is this computer only (`127.0.0.1:8080`). Start with `-addr 0.0.0.0:8080` to open the app to the office network | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
+| Uploads sent by other websites | Not blocked | This is a demo. Known risk: a web page open in the user's browser could add files. Add a check before any production use |
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner. Where the report and this document differ, follow this document |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
@@ -47,7 +49,7 @@ The project owner makes the decisions. The tech lead grades the finished work.
 | What is the largest file we must accept? | 500 MB |
 | Does the grading require the course stack (FastAPI and rasterio)? | No |
 | Must uploads still be there after a restart? | Yes |
-| Who will use it, and where will it run? | One user, on a local machine, no login |
+| Who will use it, and where will it run? | One user on a local machine, and viewers on the office network during the demo. No login |
 | When is it due, and how will it be graded? | Not known |
 
 ## 3. Scope
@@ -181,7 +183,7 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 - **File names:** save files under the generated `id`, never under the user's file name. A name such as `../../file.tif` must not be able to leave the data folder.
 - **File check:** open the file with `gdalinfo -if GTiff`, which allows only the GeoTIFF driver. Do not trust the file extension. Reject complex-number data with a clear message.
 - **Data:** use only synthetic or open data. Do not upload client or operational data.
-- **No login:** run it only on the local machine until this is agreed.
+- **No login:** use it only on this computer or on the office network, and only for the demo. Never open it to the internet.
 
 ## 8. Build order
 
