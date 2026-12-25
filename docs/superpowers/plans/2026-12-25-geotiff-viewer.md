@@ -497,11 +497,11 @@ export function uploadImage(file: File): Promise<ImageRecord>;
 export function deleteImage(id: string): Promise<void>;
 ```
 
-- [ ] **Step 1: Create the project**
+- [x] **Step 1: Create the project**
 
 Run `npm create vite@latest web -- --template react-ts`, then in `web/` add `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/user-event` and `@testing-library/jest-dom` as development packages. Remove the template's demo content. In `vite.config.ts`, proxy `/api` to `http://127.0.0.1:8080` and set the test environment to `jsdom`. Add the script `"test": "vitest run"`.
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 Replace `fetch` with a fake in each test.
 
@@ -524,21 +524,21 @@ Replace `fetch` with a fake in each test.
   - Any other failure: the image stays, and the page shows `The image could not be removed. Please try again.`
 - The list cannot be loaded: shows `The images could not be loaded. Is the server running?`
 
-- [ ] **Step 3: Run the tests and see them fail**
+- [x] **Step 3: Run the tests and see them fail**
 
 Run in `web/`: `npm test`
 Expected: FAIL, `ListPage` cannot be found
 
-- [ ] **Step 4: Implement the page**
+- [x] **Step 4: Implement the page**
 
 The page checks the file before sending it, but the server's checks stay the ones that protect the app. The size check matters most, because the server closes the connection when a file is too large, and the browser may then show only a network error. The file input accepts `.tif,.tiff`. Thumbnails use `object-fit: contain`, so they are not stretched. `App` shows `ListPage` for `/`.
 
-- [ ] **Step 5: Run the tests and the build**
+- [x] **Step 5: Run the tests and the build**
 
 Run in `web/`: `npm test`, then `npm run build`
 Expected: all tests pass, and `web/dist/index.html` exists
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add web
