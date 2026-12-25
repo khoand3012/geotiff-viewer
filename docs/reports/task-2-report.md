@@ -120,7 +120,7 @@ These are not differences from the brief. The owner may want to know them.
 
 ## Fix 1: average resampling for the thumbnail
 
-The owner decided that the thumbnail must use average resampling (commit f302731: REQUIREMENTS section 6, step 5, and the plan's Task 2 "Stripes" case).
+The owner decided that the thumbnail must use average resampling (commit 43b50f2: REQUIREMENTS section 6, step 5, and the plan's Task 2 "Stripes" case).
 
 ### Fix 1, step 1: add the failing test
 
