@@ -19,10 +19,26 @@ The commands are for PowerShell on Windows. Run them in the project folder.
 | Go | 1.27.5 or newer | `go version` |
 | Node.js (with npm) | tested with 26.15.1 | `node --version` |
 | GDAL | tested with 3.13.4 from OSGeo4W | `gdalinfo --version` |
+| GNU Make (optional) | tested with 4.4.1, from `winget install ezwinports.make` | `make --version` |
 
 The server needs `gdalinfo` and `gdal_translate` on the PATH. If `gdalinfo --version` fails, find the `bin` folder of OSGeo4W, for example `C:\OSGeo4W\bin`. Add it to the `Path` variable in the Windows environment variables. Then open a new terminal.
 
 ## Build and run
+
+```powershell
+make
+```
+
+This is the same as `make start`. It builds the web pages and starts the Go server, which serves them. Open `http://127.0.0.1:8080`. Press Ctrl+C to stop the server.
+
+| Command | Does |
+| --- | --- |
+| `make start` | Builds the web pages, then starts the server |
+| `make build:client` | Only builds the web pages, into `web/dist` |
+| `make server` | Only starts the server, with the pages of the last build |
+| `make client` | Starts the web development server |
+
+Without Make:
 
 ```powershell
 npm --prefix web install
@@ -30,25 +46,21 @@ npm --prefix web run build
 go run ./cmd/server
 ```
 
-Open `http://127.0.0.1:8080`. Press Ctrl+C to stop the server.
-
 Uploads are saved in the `data` folder and stay there after a restart. Options: `-addr` (address), `-data` (data folder) and `-web` (built web files).
 
 ## Development
 
-Start the server in one terminal:
+Start the server and the web development server together:
 
 ```powershell
-go run ./cmd/server
+make -j2 server client
 ```
 
-Start the web development server in a second terminal, and open the address that it prints:
+Wait for the line `GeoTIFF viewer: http://127.0.0.1:8080`, then open `http://localhost:5173`. The pages change as you edit them. Press Ctrl+C to stop both.
 
-```powershell
-npm --prefix web run dev
-```
+Without Make, run `go run ./cmd/server` in one terminal and `npm --prefix web run dev` in a second one.
 
-It sends API calls to `127.0.0.1:8080`.
+The web development server sends API calls to `127.0.0.1:8080`.
 
 ## Tests
 
