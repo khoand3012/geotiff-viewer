@@ -26,7 +26,7 @@
 
 ## Known limits, accepted by the owner
 
-Do not fix these without a request: files with a colour table show wrong greys, undeclared NaN values can spoil the brightness, and a cancel during the few milliseconds of `store.Insert` can leave a list entry without files. Such a file must still not crash the server.
+Do not fix these without a request: files with a colour table show wrong greys, undeclared NaN values can spoil the brightness, and a cancel during the few milliseconds of `store.Insert` can leave a list entry without files. If the server stops during an upload, the unfinished folder stays: there is no clean-up at start-up. Such a file must still not crash the server.
 
 ## Review Focus
 
@@ -34,7 +34,7 @@ Do not fix these without a request: files with a colour table show wrong greys, 
 2. **NoData declared as NaN:** GDAL writes it as the text `"NaN"`, not a number. The upload must work. (Tasks 1 and 3)
 3. **Very thin image, such as 10,000 × 1:** the small size must not become 0 pixels. (Task 2)
 4. **Damaged pixels:** `gdalinfo` succeeds, but reading fails. The user sees a clear reason and nothing remains. (Tasks 2 and 4)
-5. **Server stopped during an upload:** the folder left behind is removed at the next start. (Task 5)
+5. **Address already in use:** starting the server a second time stops with a clear message. (Task 5)
 
 ## File Structure
 
@@ -49,7 +49,6 @@ Do not fix these without a request: files with a colour table show wrong greys, 
 | `internal/api/api.go` | Routes, JSON and error responses |
 | `internal/api/upload.go` | The upload steps |
 | `internal/api/static.go` | Serve the built React files |
-| `internal/api/cleanup.go` | Remove folders without a record at start-up |
 | `testdata/` | The six small synthetic test files |
 | `web/src/api.ts` | API calls and types |
 | `web/src/UploadForm.tsx`, `ListPage.tsx`, `ImagePage.tsx`, `App.tsx` | The two pages |
@@ -388,28 +387,26 @@ git commit -m "feat: add image upload and read API"
 // Hide keeps the record but removes it from List and Get.
 // It returns ErrNotFound when the id is unknown or already hidden.
 func (s *Store) Hide(ctx context.Context, id string) error
-// AllIDs returns the id of every record, hidden ones included.
-func (s *Store) AllIDs(ctx context.Context) ([]string, error)
 ```
 
 Route: `DELETE /api/images/{id}` returns 204 with no body, or 404 `Image not found.`
 
-- [ ] **Step 7: Write the failing tests**
+- [x] **Step 7: Write the failing tests**
 
-- `TestHide` (store): insert A and B, hide A. `List` has only B; `Get` of A and a second `Hide` of A return `ErrNotFound`; `AllIDs` has A and B. After closing and opening the store again, A is still hidden.
+- `TestHide` (store): insert A and B, hide A. `List` has only B; `Get` of A and a second `Hide` of A return `ErrNotFound`; the `images` table still has 2 rows. After closing and opening the store again, A is still hidden.
 - `TestHideUnknown` (store): `ErrNotFound`.
 - `TestDeleteImage` (API): upload two images and delete the first. The answer is 204 with an empty body. The list has only the second. `/api/images/{id}`, `/thumbnail` and `/preview` of the first return 404. Its three files are still in `images/{id}`. A second delete, and a delete of `nope`, return 404.
 
-- [ ] **Step 8: Run them and see them fail**
+- [x] **Step 8: Run them and see them fail**
 
 Run: `go test ./internal/store/ ./internal/api/`
 Expected: FAIL, `Hide` is undefined
 
-- [ ] **Step 9: Implement**
+- [x] **Step 9: Implement**
 
 Add the column `hidden INTEGER NOT NULL DEFAULT 0` to the `images` table. No migration is needed, because no database exists yet. `store.Image` does not change.
 
-- [ ] **Step 10: Run all tests and commit**
+- [x] **Step 10: Run all tests and commit**
 
 Run: `go test ./...`
 Expected: `ok` for all packages
@@ -422,8 +419,9 @@ git commit -m "feat: hide an image with the delete route"
 ### Task 5: The server program
 
 **Files:**
-- Create: `cmd/server/main.go`, `internal/api/static.go`, `internal/api/cleanup.go`
-- Test: `internal/api/static_test.go`, `internal/api/cleanup_test.go`
+- Create: `cmd/server/main.go`, `internal/api/static.go`
+- Modify: `internal/store/store.go`, `internal/store/store_test.go` (remove `AllIDs`)
+- Test: `internal/api/static_test.go`
 
 **Interfaces:**
 - Consumes: `api.New`, `store.Open`, `raster.Renderer`
@@ -431,9 +429,6 @@ git commit -m "feat: hide an image with the delete route"
 
 ```go
 func WithStatic(apiHandler http.Handler, webDir string) http.Handler
-// RemoveOrphans deletes folders in imagesDir that have a UUID name and no record.
-// A hidden image has a record (use AllIDs), so its folder stays.
-func RemoveOrphans(ctx context.Context, st *store.Store, imagesDir string) error
 ```
 
 Flags: `-addr` (default `127.0.0.1:8080`), `-data` (default `data`), `-web` (default `web/dist`).
@@ -441,16 +436,16 @@ Flags: `-addr` (default `127.0.0.1:8080`), `-data` (default `data`), `-web` (def
 - [ ] **Step 1: Write the failing tests**
 
 - `TestWithStatic`, with a folder that holds `index.html` and `assets/app.js`: `/` and `/images/abc` return `index.html`; `/assets/app.js` returns the script; `/assets/missing.js` returns 404; `/api/nope` returns the JSON 404.
-- `TestRemoveOrphans`: a UUID folder with a record stays; a UUID folder whose record is hidden stays; a UUID folder without a record is deleted; a folder named `notes` stays.
+- `store.AllIDs` is not needed any more, because the owner decided against a clean-up at start-up. Change `TestHide` so that it counts the rows of the `images` table instead.
 
 - [ ] **Step 2: Run the tests and see them fail**
 
 Run: `go test ./internal/api/`
 Expected: FAIL, `undefined: WithStatic`
 
-- [ ] **Step 3: Implement both functions and `main.go`**
+- [ ] **Step 3: Implement `WithStatic` and `main.go`, and remove `AllIDs`**
 
-At start: check that `gdalinfo` and `gdal_translate` are on the PATH. If not, print `GDAL was not found. Install GDAL and add its tools to the PATH.` and exit with code 1. Then create the data folders, open the store, call `RemoveOrphans`, and print the address. Set `ReadHeaderTimeout` to 10 seconds. Do not set a total read timeout, because large uploads take time.
+At start: check that `gdalinfo` and `gdal_translate` are on the PATH. If not, print `GDAL was not found. Install GDAL and add its tools to the PATH.` and exit with code 1. Then create the data folders, open the store, open the address, and print it. If the address is in use, print `The address 127.0.0.1:8080 is already in use. Is the server already running?` (with the real address) and exit with code 1. Never delete files at start-up. Set `ReadHeaderTimeout` to 10 seconds. Do not set a total read timeout, because large uploads take time.
 
 - [ ] **Step 4: Run the tests and see them pass**
 
@@ -459,14 +454,14 @@ Expected: `ok` for all packages
 
 - [ ] **Step 5: Try it with `curl`**
 
-Start `go run ./cmd/server`. In a second terminal:
+Start `go run ./cmd/server`, with `-data` set to a temporary folder outside the repository. In a second terminal:
 
 ```bash
 curl -F "file=@testdata/scene_c_utm.tif" http://127.0.0.1:8080/api/images
 curl http://127.0.0.1:8080/api/images
 ```
 
-Expected: the image details, then a list with one item. Restart the server; the list is the same.
+Expected: the image details, then a list with one item. Start a second server; it stops with the message from step 3. Restart the first one; the list is the same.
 
 - [ ] **Step 6: Commit**
 

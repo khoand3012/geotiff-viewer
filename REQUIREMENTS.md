@@ -35,6 +35,7 @@ The project owner makes the decisions. The tech lead grades the finished work.
 | Transparency | Use the file's mask: declared NoData, alpha band or internal mask | GDAL gives this mask directly |
 | Delete button | It only hides the image. The files and the record stay on the server. No restore function in phase 1 | Chosen by the project owner. Nothing is lost by a wrong click. Known limit: disk space is not freed |
 | Cancel during the last step | Accepted as a known limit. If an upload is cancelled in the few milliseconds while the record is saved, a list entry without files can remain | Very rare. The user can remove the entry with the delete button |
+| Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand |
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner. Where the report and this document differ, follow this document |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
@@ -70,7 +71,7 @@ As a user, I want to upload a GeoTIFF, so that I can view it in my browser.
 - [ ] The page checks the file before it sends it: a file is chosen, its name ends in `.tif` or `.tiff`, it is not empty, and it is not over the size limit. The server checks again.
 - [ ] A file that is not a real GeoTIFF or TIFF is rejected with a clear reason, even if its name ends in `.tif`.
 - [ ] A file over the size limit is rejected with a message that states the limit.
-- [ ] After a failed upload, no partial file or list entry remains.
+- [ ] After a failed upload, no partial file or list entry remains. (Exception: the server itself stops during the upload.)
 - [ ] Two files with the same name can both be uploaded. Neither replaces the other.
 
 ### Story 2: See the uploaded images
