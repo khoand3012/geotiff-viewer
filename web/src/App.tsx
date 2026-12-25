@@ -1,8 +1,12 @@
-import ImagePage from './ImagePage.tsx'
+import { lazy, Suspense } from 'react'
 import ListPage from './ListPage.tsx'
+import LoadBoundary from './LoadBoundary.tsx'
+
+// The list is the start page, so its code is in the first file.
+const ImagePage = lazy(() => import('./ImagePage.tsx'))
 
 // Two pages do not need a router package.
-export default function App() {
+function page() {
   const path = window.location.pathname
   if (path === '/') return <ListPage />
 
@@ -13,5 +17,21 @@ export default function App() {
     <main>
       <h1>Page not found</h1>
     </main>
+  )
+}
+
+export default function App() {
+  return (
+    <LoadBoundary>
+      <Suspense
+        fallback={
+          <main>
+            <p>Loading…</p>
+          </main>
+        }
+      >
+        {page()}
+      </Suspense>
+    </LoadBoundary>
   )
 }

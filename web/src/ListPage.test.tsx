@@ -138,6 +138,7 @@ describe('the whole image', () => {
   async function open() {
     const user = showPage([record('abc', 'river.tif'), record('def', 'city.tif')])
     await user.click(await screen.findByRole('link', { name: 'river.tif' }))
+    await screen.findByRole('dialog') // its code is a separate file
     return user
   }
 

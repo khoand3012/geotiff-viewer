@@ -1,8 +1,10 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
 import { ApiError, deleteImage, listImages, type ImageRecord } from './api.ts'
 import { bandCount } from './bandCount.ts'
-import ImageDialog from './ImageDialog.tsx'
 import UploadForm from './UploadForm.tsx'
+
+const loadDialog = () => import('./ImageDialog.tsx')
+const ImageDialog = lazy(loadDialog)
 
 export default function ListPage() {
   const [images, setImages] = useState<ImageRecord[]>([])
@@ -17,6 +19,9 @@ export default function ListPage() {
         // An upload can finish before the list arrives. Keep its image first.
         setImages((added) => [...added.filter((a) => !list.some((i) => i.id === a.id)), ...list])
         setLoaded(true)
+        // Gets the code of the dialog early, so that the first click does not
+        // wait. If this fails, the click tries again.
+        loadDialog().catch(() => {})
       },
       () => setLoadFailed(true),
     )
@@ -86,7 +91,11 @@ export default function ListPage() {
           </li>
         ))}
       </ul>
-      {opened && <ImageDialog image={opened} onClose={() => setOpened(null)} />}
+      {opened && (
+        <Suspense fallback={null}>
+          <ImageDialog image={opened} onClose={() => setOpened(null)} />
+        </Suspense>
+      )}
     </main>
   )
 }

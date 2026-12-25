@@ -1,7 +1,8 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import App from './App.tsx'
+import LoadBoundary from './LoadBoundary.tsx'
 
 let fetchMock: Mock<typeof fetch>
 
@@ -31,10 +32,12 @@ describe('App', () => {
     expect(requests()).toEqual(['/api/images'])
   })
 
-  it('shows the image page at /images/{id}', () => {
+  it('shows the image page at /images/{id}', async () => {
     showAt('/images/abc')
+    // The same text while the code of the page loads, and then the image.
     expect(screen.getByText('Loading…')).toBeInTheDocument()
-    expect(requests()).toEqual(['/api/images/abc'])
+    await waitFor(() => expect(requests()).toEqual(['/api/images/abc']))
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
   })
 
   it.each(['/other', '/images', '/images/', '/images/abc/more'])(
@@ -45,4 +48,20 @@ describe('App', () => {
       expect(requests()).toEqual([])
     },
   )
+})
+
+describe('LoadBoundary', () => {
+  it('asks for a reload when a part of the app cannot be loaded', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {}) // React logs the error
+    function Broken(): never {
+      throw new TypeError('Failed to fetch dynamically imported module')
+    }
+    render(
+      <LoadBoundary>
+        <Broken />
+      </LoadBoundary>,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Reload the page')
+    vi.restoreAllMocks()
+  })
 })
