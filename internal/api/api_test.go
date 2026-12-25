@@ -298,7 +298,8 @@ func TestUploadNameIsNotAPath(t *testing.T) {
 	}
 	folder := "data/images/" + img.ID
 	want := []string{".", "data", "data/images", folder,
-		folder + "/original.tif", folder + "/preview.webp", folder + "/thumbnail.webp"}
+		folder + "/display.json", folder + "/original.tif",
+		folder + "/preview.webp", folder + "/thumbnail.webp"}
 	if !slices.Equal(got, want) {
 		t.Errorf("files = %v, want %v", got, want)
 	}

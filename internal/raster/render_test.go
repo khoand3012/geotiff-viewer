@@ -93,7 +93,7 @@ func render(t *testing.T, src string) (Selection, string) {
 	if err != nil {
 		t.Fatalf("Render() error: %v", err)
 	}
-	want := []string{"preview.webp", "thumbnail.webp"}
+	want := []string{"display.json", "preview.webp", "thumbnail.webp"}
 	if got := fileNames(t, dir); !slices.Equal(got, want) {
 		t.Errorf("files in dir = %v, want %v", got, want)
 	}

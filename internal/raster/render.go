@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -27,7 +28,15 @@ const (
 	thumbnailSide = 256
 	lowFraction   = 0.02
 	highFraction  = 0.98
+	// displayFile holds how Render showed the image, for Region.
+	displayFile = "display.json"
 )
+
+// display is the content of display.json.
+type display struct {
+	Bands [3]int         `json:"bands"`
+	Scale [3]*[2]float64 `json:"scale"` // low and high value; nil when not stretched
+}
 
 // Renderer runs the GDAL tools. The steps and rules are in REQUIREMENTS
 // section 6, "GDAL commands".
@@ -53,7 +62,7 @@ func (r Renderer) Inspect(ctx context.Context, src string) (Info, error) {
 	return info, nil
 }
 
-// Render writes preview.webp and thumbnail.webp in dir, and removes its
+// Render writes preview.webp, thumbnail.webp and display.json in dir, and removes its
 // temporary files. info must come from Inspect on the same file.
 func (r Renderer) Render(ctx context.Context, src string, info Info, dir string) (Selection, error) {
 	if len(info.Bands) == 0 {
@@ -82,14 +91,14 @@ func (r Renderer) Render(ctx context.Context, src string, info Info, dir string)
 		return Selection{}, markExit(err, ErrUnreadable)
 	}
 
-	args = []string{"-q", "-ot", "Byte"}
+	shown := display{Bands: sel.Bands}
 	if !is8Bit(info.Bands, sel) {
-		scale, err := r.stretch(ctx, small, filepath.Join(tmp, "small.raw"), width*height)
+		shown.Scale, err = r.stretch(ctx, small, filepath.Join(tmp, "small.raw"), width*height)
 		if err != nil {
 			return Selection{}, err
 		}
-		args = append(args, scale...)
 	}
+	args = append([]string{"-q", "-ot", "Byte"}, scaleArgs(shown.Scale)...)
 	preview := filepath.Join(dir, "preview.webp")
 	args = append(args, "-a_nodata", "none", "-colorinterp", "red,green,blue,alpha",
 		"-of", "WEBP", "-co", "QUALITY=80", small, preview)
@@ -105,24 +114,32 @@ func (r Renderer) Render(ctx context.Context, src string, info Info, dir string)
 	if _, err := r.run(ctx, false, "gdal_translate", args...); err != nil {
 		return Selection{}, err
 	}
+	data, err := json.Marshal(shown)
+	if err != nil {
+		return Selection{}, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, displayFile), data, 0o644); err != nil {
+		return Selection{}, err
+	}
 	return sel, nil
 }
 
-// stretch returns the -scale options that stretch the three picture bands of
-// small. It writes the raw values to raw. pixels is the number of pixels in
-// one band.
-func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([]string, error) {
+// stretch returns the values that stretch the three picture bands of small. An
+// entry is nil when the band has no value to measure. It writes the raw values
+// to raw. pixels is the number of pixels in one band.
+func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([3]*[2]float64, error) {
+	var scale [3]*[2]float64
 	_, err := r.run(ctx, false, "gdal_translate", "-q", "-of", "ENVI", "-co", "INTERLEAVE=BSQ", small, raw)
 	if err != nil {
-		return nil, err
+		return scale, err
 	}
 	data, err := os.ReadFile(raw)
 	if err != nil {
-		return nil, err
+		return scale, err
 	}
 	// Three picture bands, then the mask.
 	if len(data) != 4*pixels*8 {
-		return nil, fmt.Errorf("raw file has %d bytes, want %d", len(data), 4*pixels*8)
+		return scale, fmt.Errorf("raw file has %d bytes, want %d", len(data), 4*pixels*8)
 	}
 	values := make([]float64, 4*pixels)
 	for i := range values {
@@ -130,15 +147,25 @@ func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([
 	}
 
 	mask := values[3*pixels:]
-	var args []string
 	for band := range 3 {
 		lo, hi, ok := Percentiles(values[band*pixels:(band+1)*pixels], mask, lowFraction, highFraction)
 		if ok {
-			args = append(args, "-scale_"+strconv.Itoa(band+1),
-				formatFloat(lo), formatFloat(hi), "0", "255")
+			scale[band] = &[2]float64{lo, hi}
 		}
 	}
-	return args, nil
+	return scale, nil
+}
+
+// scaleArgs returns the -scale options of gdal_translate for the picture bands.
+func scaleArgs(scale [3]*[2]float64) []string {
+	var args []string
+	for band, s := range scale {
+		if s != nil {
+			args = append(args, "-scale_"+strconv.Itoa(band+1),
+				formatFloat(s[0]), formatFloat(s[1]), "0", "255")
+		}
+	}
+	return args
 }
 
 // run runs one GDAL tool and returns its standard output. Only the exit code

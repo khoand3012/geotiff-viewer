@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -49,6 +50,7 @@ func New(st *store.Store, r raster.Renderer, cfg Config) http.Handler {
 	mux.HandleFunc("DELETE /api/images/{id}", h.hide)
 	mux.HandleFunc("GET /api/images/{id}/thumbnail", h.picture(thumbnailFile))
 	mux.HandleFunc("GET /api/images/{id}/preview", h.picture(previewFile))
+	mux.HandleFunc("GET /api/images/{id}/region", h.region)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, msgNotFound)
 	})
@@ -74,6 +76,8 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 func (h *handler) find(w http.ResponseWriter, r *http.Request) (store.Image, bool) {
 	img, err := h.store.Get(r.Context(), r.PathValue("id"))
 	switch {
+	case errors.Is(err, context.Canceled):
+		// The browser cancelled the request. That is not an error.
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, msgImageNotFound)
 	case err != nil:
