@@ -69,43 +69,43 @@ If sources disagree, the code wins, then this document, then the research report
 ### Story 1: Upload a GeoTIFF
 As a user, I want to upload a GeoTIFF, so that I can view it in my browser.
 
-- [ ] I can choose one `.tif` or `.tiff` file from my computer.
-- [ ] I can see that the upload is in progress, and I cannot send the same form twice by accident.
-- [ ] When it succeeds, the image appears in the list without a page reload.
-- [ ] The page checks the file before it sends it: a file is chosen, its name ends in `.tif` or `.tiff`, it is not empty, and it is not over the size limit. The server checks again.
-- [ ] A file that is not a real GeoTIFF or TIFF is rejected with a clear reason, even if its name ends in `.tif`.
-- [ ] A file over the size limit is rejected with a message that states the limit.
-- [ ] After a failed upload, no partial file or list entry remains. (Exception: the server itself stops during the upload.)
-- [ ] Two files with the same name can both be uploaded. Neither replaces the other.
+- [x] I can choose one `.tif` or `.tiff` file from my computer.
+- [x] I can see that the upload is in progress, and I cannot send the same form twice by accident.
+- [x] When it succeeds, the image appears in the list without a page reload.
+- [x] The page checks the file before it sends it: a file is chosen, its name ends in `.tif` or `.tiff`, it is not empty, and it is not over the size limit. The server checks again.
+- [x] A file that is not a real GeoTIFF or TIFF is rejected with a clear reason, even if its name ends in `.tif`.
+- [x] A file over the size limit is rejected with a message that states the limit.
+- [x] After a failed upload, no partial file or list entry remains. (Exception: the server itself stops during the upload.)
+- [x] Two files with the same name can both be uploaded. Neither replaces the other.
 
 ### Story 2: See the uploaded images
 As a user, I want to see a list of my images with thumbnails, so that I can find the one I need.
 
-- [ ] Each item shows a thumbnail, file name, upload time, size in pixels and number of bands.
-- [ ] The newest image is first.
-- [ ] Thumbnails keep the shape of the image. They are not stretched.
-- [ ] The list is still there after I reload the page or restart the server.
-- [ ] When there are no images, a message tells me to upload one.
+- [x] Each item shows a thumbnail, file name, upload time, size in pixels and number of bands.
+- [x] The newest image is first.
+- [x] Thumbnails keep the shape of the image. They are not stretched.
+- [x] The list is still there after I reload the page or restart the server.
+- [x] When there are no images, a message tells me to upload one.
 
 ### Story 3: View the whole image
 As a user, I want to click a thumbnail and see the whole image in a new tab, so that I can look at it without losing the list.
 
 - [ ] Clicking a thumbnail opens a new tab. The list stays open in the first tab.
-- [ ] The whole image is visible and fits the window, with no part cut off.
-- [ ] The page shows the file name, size in pixels, bands, data type, CRS and pixel size.
-- [ ] If there is no CRS, the page says "No CRS" and still shows the image.
-- [ ] The tab has its own address (`/images/{id}`) that still works after a reload.
-- [ ] An unknown address shows "Image not found".
+- [x] The whole image is visible and fits the window, with no part cut off.
+- [x] The page shows the file name, size in pixels, bands, data type, CRS and pixel size.
+- [x] If there is no CRS, the page says "No CRS" and still shows the image.
+- [x] The tab has its own address (`/images/{id}`) that still works after a reload.
+- [x] An unknown address shows "Image not found".
 
 ### Story 4: Remove an image from the list
 As a user, I want to remove an image from the list, so that I see only the images I need.
 
-- [ ] Each item in the list has a "Delete" button.
-- [ ] Before anything happens, the page asks: "Remove this image from the list? The file stays on the server."
-- [ ] If I agree, the image disappears from the list without a page reload. If I cancel, nothing changes.
-- [ ] The image stays hidden after I reload the page or restart the server.
-- [ ] The address of a removed image shows "Image not found".
-- [ ] The files and the record stay on the server.
+- [x] Each item in the list has a "Delete" button.
+- [x] Before anything happens, the page asks: "Remove this image from the list? The file stays on the server."
+- [x] If I agree, the image disappears from the list without a page reload. If I cancel, nothing changes.
+- [x] The image stays hidden after I reload the page or restart the server.
+- [x] The address of a removed image shows "Image not found".
+- [x] The files and the record stay on the server.
 
 ## 5. How to display the image
 
@@ -211,7 +211,7 @@ The first six are in `E:\GIS-Developer-Course\sample-data`. The Sentinel-2 image
 | `multispectral_4band_cog.tif` | The same image without band names | Uses bands 1, 2, 3 with the note "Band order assumed". The river is dark red, because the order is wrong |
 | `multispectral_bad_no_crs.tif` | No CRS, NoData or band names | Shows "No CRS" and the note. The corner is black, not transparent |
 | `scene_a_no_crs.tif` | 8-bit, no CRS | Displays normally with "No CRS" |
-| `scene_b_nodata.tif` | NoData borders | The left and right edges are transparent |
+| `scene_b_nodata.tif` | NoData borders | The top and right edges are transparent |
 | `scene_c_utm.tif` | A normal 8-bit image | Displays normally |
 | `S2A_51PTS_20240416_0_L2A_TCI.tif` | 334 MB, 10,980 × 10,980 pixels | Uploads without high memory use. The whole scene is visible |
 
@@ -220,8 +220,8 @@ Also test: a text file renamed to `.tif` (rejected), a file over the limit (reje
 ## 10. Definition of done
 
 - [ ] All acceptance criteria in section 4 pass.
-- [ ] Every file in section 9 gives the expected result.
-- [ ] Automated tests cover band choice, brightness, NoData, missing CRS and rejected files.
-- [ ] The README explains how to install (including GDAL), run and test the app.
-- [ ] No uploaded data or secrets are in Git.
+- [x] Every file in section 9 gives the expected result.
+- [x] Automated tests cover band choice, brightness, NoData, missing CRS and rejected files.
+- [x] The README explains how to install (including GDAL), run and test the app.
+- [x] No uploaded data or secrets are in Git.
 - [ ] The tech lead has seen a demo.

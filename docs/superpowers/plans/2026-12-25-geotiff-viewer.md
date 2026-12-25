@@ -590,11 +590,11 @@ git commit -m "feat: add whole-image page"
 **Files:**
 - Create: `README.md`, `internal/api/sentinel_test.go`
 
-- [ ] **Step 1: Write the large-file test**
+- [x] **Step 1: Write the large-file test**
 
 `TestSentinelUpload` uploads the file named in the environment variable `SENTINEL_TIF`, and is skipped when the variable is empty. It expects 201, 10,980 × 10,980 pixels, a 2048 × 2048 preview, and less than 10 seconds from the end of the upload to the response. It also expects less than 100 MB of growth in Go's `runtime.MemStats.HeapInuse` while the file is received.
 
-- [ ] **Step 2: Run every test**
+- [x] **Step 2: Run every test**
 
 ```powershell
 $env:SENTINEL_TIF = "E:\gis-onboard\reference\sentinel-2\S2A_51PTS_20240416_0_L2A_TCI.tif"; go vet ./...; go test ./... ; npm --prefix web test
@@ -602,7 +602,7 @@ $env:SENTINEL_TIF = "E:\gis-onboard\reference\sentinel-2\S2A_51PTS_20240416_0_L2
 
 Expected: everything passes, and `go test -v -run Sentinel ./internal/api` shows PASS, not SKIP
 
-- [ ] **Step 3: Write the README**
+- [x] **Step 3: Write the README**
 
 Cover: what the app does; install (Go, Node.js, and GDAL with its PATH entry); build and run (`npm --prefix web install`, `npm --prefix web run build`, `go run ./cmd/server`, open `http://127.0.0.1:8080`); development with `npm run dev`; all tests and one test (`go test ./internal/raster -run TestSelectBands`); known limits, including that the delete button does not free disk space; how to open the app to the office network (`go run ./cmd/server -addr 0.0.0.0:8080`, find this computer's address with `ipconfig`, and allow the program in Windows Firewall on private networks only); and that the app has no login, so anyone on that network can see, upload and remove images, and it must never be opened to the internet. Add the credit `Contains modified Copernicus Sentinel data 2024` for any screenshot of the Sentinel-2 image.
 
@@ -610,12 +610,12 @@ Cover: what the app does; install (Go, Node.js, and GDAL with its PATH entry); b
 
 Start the app from the README's instructions only. Upload all seven files from REQUIREMENTS section 9 and compare each with its expected result. Do the four extra checks below that table, including cancelling an upload halfway by closing the tab. Also start it with `-addr 0.0.0.0:8080` and open it through this computer's network address. Tick each box in REQUIREMENTS section 4 only after you have seen it work.
 
-- [ ] **Step 5: Check what is in Git**
+- [x] **Step 5: Check what is in Git**
 
 Run: `git ls-files`
 Expected: no `data/`, `web/dist/` or `node_modules/`, and no `.tif` outside `testdata/`
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add README.md internal/api/sentinel_test.go REQUIREMENTS.md
