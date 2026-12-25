@@ -1,0 +1,294 @@
+import '@testing-library/jest-dom/vitest'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { ApiError, getImage, MAX_FILE_BYTES, type ImageRecord } from './api.ts'
+import ListPage from './ListPage.tsx'
+
+const emptyText = 'No images yet. Upload a GeoTIFF to start.'
+const notSentText = 'The upload did not finish. Check that the server is running and try again.'
+const removeQuestion = 'Remove this image from the list? The file stays on the server.'
+const removeFailedText = 'The image could not be removed. Please try again.'
+const loadFailedText = 'The images could not be loaded. Is the server running?'
+
+function record(id: string, name: string, more: Partial<ImageRecord> = {}): ImageRecord {
+  return {
+    id,
+    original_name: name,
+    uploaded_at: '2026-12-25T08:30:15.123456Z',
+    file_size: 1000,
+    width: 480,
+    height: 480,
+    band_count: 4,
+    band_names: [],
+    data_type: 'uint16',
+    nodata: null,
+    crs: null,
+    pixel_size: null,
+    bands_assumed: false,
+    ...more,
+  }
+}
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function deferred() {
+  let resolve!: (response: Response) => void
+  const promise = new Promise<Response>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+let fetchMock: Mock<typeof fetch>
+
+beforeEach(() => {
+  fetchMock = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+// The page asks for the list first. Each test then adds the next answers.
+function showPage(images: ImageRecord[] = []) {
+  fetchMock.mockResolvedValueOnce(json(200, images))
+  // applyAccept is off so that the tests can choose a wrong file.
+  const user = userEvent.setup({ applyAccept: false })
+  render(<ListPage />)
+  return user
+}
+
+const fileInput = () => screen.getByLabelText<HTMLInputElement>(/geotiff file/i)
+const uploadButton = () => screen.getByRole('button', { name: /^upload/i })
+const tiff = (name = 'a.tif') => new File(['data'], name, { type: 'image/tiff' })
+const requests = () =>
+  fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`)
+
+describe('the list', () => {
+  it('says so when there are no images', async () => {
+    showPage()
+    expect(await screen.findByText(emptyText)).toBeInTheDocument()
+    expect(requests()).toEqual(['GET /api/images'])
+  })
+
+  it('shows the details of an image and links to it in a new tab', async () => {
+    showPage([record('abc', 'river.tif')])
+
+    expect(await screen.findByText('river.tif')).toBeInTheDocument()
+    expect(screen.getByText(new Date('2026-12-25T08:30:15.123456Z').toLocaleString())).toBeInTheDocument()
+    expect(screen.getByText('480 × 480 pixels')).toBeInTheDocument()
+    expect(screen.getByText('4 bands')).toBeInTheDocument()
+    const link = screen.getByRole('link')
+    expect(link).toHaveAttribute('href', '/images/abc')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/api/images/abc/thumbnail')
+    expect(screen.queryByText(emptyText)).not.toBeInTheDocument()
+  })
+
+  it('writes "1 band" for one band', async () => {
+    showPage([record('abc', 'grey.tif', { band_count: 1 })])
+    expect(await screen.findByText('1 band')).toBeInTheDocument()
+  })
+
+  it('keeps the order of the server', async () => {
+    showPage([record('2', 'new.tif'), record('1', 'old.tif')])
+    await screen.findByText('new.tif')
+    expect(screen.getAllByRole('img').map((i) => i.getAttribute('alt'))).toEqual(['new.tif', 'old.tif'])
+  })
+
+  it('shows a name with markup as plain text', async () => {
+    showPage([record('abc', '<b>año.tif')])
+    expect(await screen.findByText('<b>año.tif')).toBeInTheDocument()
+    expect(document.querySelector('b')).toBeNull()
+  })
+
+  it.each([
+    ['the request fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the server answers with an error', () => Promise.resolve(json(500, { error: 'x' }))],
+  ])('says that the images could not be loaded when %s', async (_, answer) => {
+    fetchMock.mockImplementationOnce(answer)
+    render(<ListPage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(loadFailedText)
+    expect(screen.queryByText(emptyText)).not.toBeInTheDocument()
+  })
+})
+
+describe('upload', () => {
+  it('cannot start without a file', async () => {
+    showPage()
+    await screen.findByText(emptyText)
+    expect(uploadButton()).toBeDisabled()
+    expect(fileInput()).toHaveAttribute('accept', '.tif,.tiff')
+  })
+
+  it('waits, sends once, and puts the new image first', async () => {
+    const user = showPage([record('1', 'old.tif')])
+    await screen.findByText('old.tif')
+    const answer = deferred()
+    fetchMock.mockReturnValueOnce(answer.promise)
+
+    const file = tiff('new.tif')
+    await user.upload(fileInput(), file)
+    await user.click(uploadButton())
+
+    expect(uploadButton()).toBeDisabled()
+    expect(uploadButton()).toHaveTextContent('Uploading…')
+    await user.click(uploadButton())
+    expect(requests()).toEqual(['GET /api/images', 'POST /api/images'])
+    const body = fetchMock.mock.calls[1][1]?.body as FormData
+    expect((body.get('file') as File).name).toBe('new.tif')
+
+    answer.resolve(json(201, record('2', 'new.tif')))
+    await screen.findByText('new.tif')
+    expect(screen.getAllByRole('img').map((i) => i.getAttribute('alt'))).toEqual(['new.tif', 'old.tif'])
+    expect(fileInput().files).toHaveLength(0)
+    expect(uploadButton()).toHaveTextContent('Upload')
+    expect(uploadButton()).toBeDisabled()
+    expect(requests()).toHaveLength(2) // no reload of the list
+  })
+
+  it('keeps a new image when the list arrives after the upload', async () => {
+    const list = deferred()
+    fetchMock.mockReturnValueOnce(list.promise)
+    const user = userEvent.setup()
+    render(<ListPage />)
+    fetchMock.mockResolvedValueOnce(json(201, record('2', 'new.tif')))
+    await user.upload(fileInput(), tiff('new.tif'))
+    await user.click(uploadButton())
+    await screen.findByText('new.tif')
+
+    list.resolve(json(200, [record('1', 'old.tif')]))
+    await screen.findByText('old.tif')
+    expect(screen.getAllByRole('img').map((i) => i.getAttribute('alt'))).toEqual(['new.tif', 'old.tif'])
+  })
+
+  it("shows the server's message and works again", async () => {
+    const user = showPage()
+    await screen.findByText(emptyText)
+    const message = 'This file is not a readable GeoTIFF or TIFF.'
+    fetchMock.mockResolvedValueOnce(json(422, { error: message }))
+
+    await user.upload(fileInput(), tiff())
+    await user.click(uploadButton())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(uploadButton()).toBeEnabled()
+  })
+
+  it.each([
+    ['the request fails without an answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the answer has no message', () => Promise.resolve(new Response('Bad Gateway', { status: 502 }))],
+  ])('says that the upload did not finish when %s', async (_, answer) => {
+    const user = showPage()
+    await screen.findByText(emptyText)
+    fetchMock.mockImplementationOnce(answer)
+
+    await user.upload(fileInput(), tiff())
+    await user.click(uploadButton())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(notSentText)
+    expect(uploadButton()).toBeEnabled()
+  })
+
+  const sized = (size: number) => {
+    const file = tiff()
+    Object.defineProperty(file, 'size', { value: size })
+    return file
+  }
+
+  it.each([
+    ['a wrong name', () => new File(['data'], 'photo.png'), 'Choose a .tif or .tiff file.'],
+    ['an empty file', () => new File([], 'a.tif'), 'This file is empty.'],
+    ['a file over the limit', () => sized(MAX_FILE_BYTES + 1), 'The file is too large. The limit is 500 MB.'],
+  ])('does not send %s', async (_, makeFile, message) => {
+    const user = showPage()
+    await screen.findByText(emptyText)
+
+    await user.upload(fileInput(), makeFile())
+    await user.click(uploadButton())
+
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    expect(requests()).toEqual(['GET /api/images'])
+
+    await user.upload(fileInput(), tiff())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['A.TIF', () => tiff('A.TIF')],
+    ['a.tiff', () => tiff('a.tiff')],
+    ['a file of exactly the limit', () => sized(MAX_FILE_BYTES)],
+  ])('sends %s', async (_, makeFile) => {
+    const user = showPage()
+    await screen.findByText(emptyText)
+    fetchMock.mockResolvedValueOnce(json(201, record('2', 'sent.tif')))
+
+    await user.upload(fileInput(), makeFile())
+    await user.click(uploadButton())
+
+    expect(await screen.findByText('sent.tif')).toBeInTheDocument()
+  })
+})
+
+describe('delete', () => {
+  async function clickDelete(confirmed: boolean, answer?: () => Promise<Response>) {
+    const user = showPage([record('abc', 'river.tif')])
+    await screen.findByText('river.tif')
+    const confirm = vi.fn(() => confirmed)
+    vi.stubGlobal('confirm', confirm)
+    if (answer) fetchMock.mockImplementationOnce(answer)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(removeQuestion)
+  }
+
+  it.each([
+    ['the server hides it', () => Promise.resolve(new Response(null, { status: 204 }))],
+    ['it is already hidden', () => Promise.resolve(json(404, { error: 'Image not found.' }))],
+  ])('removes the image when %s', async (_, answer) => {
+    await clickDelete(true, answer)
+
+    expect(await screen.findByText(emptyText)).toBeInTheDocument()
+    expect(screen.queryByText('river.tif')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(requests()).toEqual(['GET /api/images', 'DELETE /api/images/abc'])
+  })
+
+  it('does nothing when the user says no', async () => {
+    await clickDelete(false)
+
+    expect(screen.getByText('river.tif')).toBeInTheDocument()
+    expect(requests()).toEqual(['GET /api/images'])
+  })
+
+  it.each([
+    ['the server answers with an error', () => Promise.resolve(json(500, { error: 'x' }))],
+    ['the request fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('keeps the image when %s', async (_, answer) => {
+    await clickDelete(true, answer)
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(removeFailedText))
+    expect(screen.getByText('river.tif')).toBeInTheDocument()
+  })
+})
+
+describe('getImage', () => {
+  it('returns the record of one image', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, record('abc', 'river.tif')))
+    await expect(getImage('abc')).resolves.toEqual(record('abc', 'river.tif'))
+    expect(requests()).toEqual(['GET /api/images/abc'])
+  })
+
+  it("throws an ApiError with the status and the server's message", async () => {
+    fetchMock.mockResolvedValueOnce(json(404, { error: 'Image not found.' }))
+    const error = await getImage('abc').catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 404, message: 'Image not found.' })
+  })
+})

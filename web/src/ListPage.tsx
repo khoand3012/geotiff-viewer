@@ -1,0 +1,74 @@
+import { useEffect, useState } from 'react'
+import { ApiError, deleteImage, listImages, type ImageRecord } from './api.ts'
+import UploadForm from './UploadForm.tsx'
+
+export default function ListPage() {
+  const [images, setImages] = useState<ImageRecord[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [removeFailed, setRemoveFailed] = useState(false)
+
+  useEffect(() => {
+    listImages().then(
+      (list) => {
+        // An upload can finish before the list arrives. Keep its image first.
+        setImages((added) => [...added.filter((a) => !list.some((i) => i.id === a.id)), ...list])
+        setLoaded(true)
+      },
+      () => setLoadFailed(true),
+    )
+  }, [])
+
+  async function remove(id: string) {
+    if (!window.confirm('Remove this image from the list? The file stays on the server.')) return
+    setRemoveFailed(false)
+    try {
+      await deleteImage(id)
+    } catch (error) {
+      // 404 means that the image is already hidden.
+      if (!(error instanceof ApiError && error.status === 404)) {
+        setRemoveFailed(true)
+        return
+      }
+    }
+    setImages((current) => current.filter((i) => i.id !== id))
+  }
+
+  return (
+    <main>
+      <h1>GeoTIFF Viewer</h1>
+      <UploadForm onUploaded={(image) => setImages((current) => [image, ...current])} />
+      {loadFailed && (
+        <p className="message" role="alert">
+          The images could not be loaded. Is the server running?
+        </p>
+      )}
+      {removeFailed && (
+        <p className="message" role="alert">
+          The image could not be removed. Please try again.
+        </p>
+      )}
+      {loaded && images.length === 0 && <p>No images yet. Upload a GeoTIFF to start.</p>}
+      <ul className="cards">
+        {images.map((image) => (
+          <li key={image.id} className="card">
+            <a href={`/images/${image.id}`} target="_blank" rel="noopener">
+              <img src={`/api/images/${image.id}/thumbnail`} alt={image.original_name} />
+            </a>
+            <h2>{image.original_name}</h2>
+            <p>
+              <time dateTime={image.uploaded_at}>{new Date(image.uploaded_at).toLocaleString()}</time>
+            </p>
+            <p>
+              {image.width} × {image.height} pixels
+            </p>
+            <p>{image.band_count === 1 ? '1 band' : `${image.band_count} bands`}</p>
+            <button type="button" onClick={() => remove(image.id)}>
+              Delete
+            </button>
+          </li>
+        ))}
+      </ul>
+    </main>
+  )
+}
