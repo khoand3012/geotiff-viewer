@@ -163,7 +163,7 @@ func (r Renderer) Render(ctx context.Context, src string, info Info, dir string)
 var ErrNotTIFF, ErrComplex, ErrUnreadable, ErrTimeout error
 ```
 
-- [ ] **Step 1: Write the failing calculation tests**
+- [x] **Step 1: Write the failing calculation tests**
 
 ```go
 // TestFitSize: input -> expected
@@ -177,7 +177,7 @@ lo, hi, ok := Percentiles(values, mask, 0, 1)   // 10, 50, true
 _, _, ok = Percentiles(values, make([]float64, 6), 0.02, 0.98) // false
 ```
 
-- [ ] **Step 2: Write the failing picture tests**
+- [x] **Step 2: Write the failing picture tests**
 
 `TestInspect`:
 
@@ -208,16 +208,16 @@ For every row: the thumbnail is 256 × 256, and `dir` holds only the two picture
 - Stripes: a 1,024 × 1,024 one-band 8-bit image whose columns repeat 0, 0, 200, 200. Thumbnail pixel (128,128) is between 60 and 140 in red, green and blue, which proves average resampling.
 - Damaged: `multispectral_4band.tif` with `-co COMPRESS=DEFLATE`, then 4,000 bytes of `0xFF` written from the middle of the file. `Inspect` succeeds, `Render` returns `ErrUnreadable`, and `dir` is empty.
 
-- [ ] **Step 3: Run the tests and see them fail**
+- [x] **Step 3: Run the tests and see them fail**
 
 Run: `go test ./internal/raster/`
 Expected: FAIL, `undefined: FitSize`
 
-- [ ] **Step 4: Implement `FitSize` and `Percentiles`**
+- [x] **Step 4: Implement `FitSize` and `Percentiles`**
 
 `FitSize` rounds, and never returns less than 1. `Percentiles` sorts the remaining values and takes index `floor(p × (n − 1))`.
 
-- [ ] **Step 5: Implement `Inspect` and `Render`**
+- [x] **Step 5: Implement `Inspect` and `Render`**
 
 Both use one private function:
 
@@ -229,16 +229,16 @@ It uses `exec.CommandContext` with `r.Timeout`, sets `GDAL_PAM_ENABLED=NO`, and 
 
 `Inspect` checks that the file opens, then rejects a complex type (GDAL type starts with `C`). `Render` follows steps 2 to 5 in REQUIREMENTS section 6. The mask is `-b mask,N`, where N is the first selected band. Go reads the raw file as little-endian `float64`, one band after another (`-co INTERLEAVE=BSQ`), and uses 0.02 and 0.98. Decide "8-bit" from the data type of the selected bands: `Byte` or `UInt8`. If `Percentiles` returns `ok == false`, leave out the `-scale` options.
 
-- [ ] **Step 6: Run the tests and see them pass**
+- [x] **Step 6: Run the tests and see them pass**
 
 Run: `go test ./internal/raster/`
 Expected: `ok`
 
-- [ ] **Step 7: Look at the pictures**
+- [x] **Step 7: Look at the pictures**
 
 Open the previews of the three `multispectral` files and compare the river and the corner with REQUIREMENTS section 9.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add internal/raster
