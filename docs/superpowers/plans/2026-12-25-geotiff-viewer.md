@@ -714,7 +714,7 @@ export function needsSharp(view: View, image: Size, pixelRatio: number): boolean
 export default function PictureViewer({ image }: { image: ImageRecord })
 ```
 
-- [ ] **Step 1: Write the failing tests for `view.ts`**
+- [x] **Step 1: Write the failing tests for `view.ts`**
 
 - `fitView`: a 4000 × 2000 image in a 1000 × 1000 frame has scale 0.25 and is in the middle (`x` 0, `y` 250). A 100 × 50 image keeps scale 1 and is in the middle.
 - `zoomAt`: the image point under `px, py` stays there when the picture is larger than the frame. The scale stays between the fit scale and `MAX_SCALE`. Zooming out fully gives the same result as `fitView`.
@@ -722,7 +722,7 @@ export default function PictureViewer({ image }: { image: ImageRecord })
 - `visibleArea`: whole numbers, inside the image, at least 1 × 1, and it covers everything visible.
 - `needsSharp`: false for an image of 2048 pixels or less at every scale. For a 10,980-pixel image: false at the fit scale of a 700-pixel frame, true at scale 1, and it uses `pixelRatio`.
 
-- [ ] **Step 2: Write the failing tests for the component**
+- [x] **Step 2: Write the failing tests for the component**
 
 - The mouse wheel up makes the picture larger, and the event's default action is prevented. The wheel down at the smallest zoom changes nothing.
 - Dragging moves the picture. Releasing the button ends the move.
@@ -731,21 +731,21 @@ export default function PictureViewer({ image }: { image: ImageRecord })
 - A 480-pixel image: no region request at any zoom.
 - The region request fails: shows `The sharp picture could not be loaded.`, and the buttons still work. The message disappears after the next success. A cancelled request shows no message.
 
-- [ ] **Step 3: Run the tests and see them fail**
+- [x] **Step 3: Run the tests and see them fail**
 
 Run in `web/`: `npm test`
 Expected: FAIL, `view.ts` cannot be found
 
-- [ ] **Step 4: Implement**
+- [x] **Step 4: Implement**
 
 Add no packages. Show `/preview` at the size of the whole image multiplied by the scale. Put the sharp picture on top, at the place of its own area, so that it stays correct while the user moves. Load it with `fetch` and an `AbortController`, and free each object URL. React adds wheel listeners as passive, so add this one with `addEventListener` and `{ passive: false }`. When the frame changes size, a picture at the fit scale stays fitted. When one image pixel is larger than one screen pixel, use `image-rendering: pixelated`, so that single pixels are clear and not blurred.
 
-- [ ] **Step 5: Run the tests and the build**
+- [x] **Step 5: Run the tests and the build**
 
 Run in `web/`: `npm test`, `npm run lint`, `npm run build`
 Expected: all pass
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add web README.md

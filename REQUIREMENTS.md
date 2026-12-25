@@ -113,12 +113,12 @@ As a user, I want to remove an image from the list, so that I see only the image
 ### Story 5: Zoom and pan
 As a user, I want to zoom in and move around the image, so that I can see the small details.
 
-- [ ] The mouse wheel over the picture zooms in and out. The point under the mouse stays in place, and the page does not scroll.
-- [ ] Dragging the picture moves it. The picture cannot be lost outside the frame.
-- [ ] The smallest zoom shows the whole image. The largest zoom shows one image pixel as 8 screen pixels.
-- [ ] The buttons "+", "−" and "Fit" work with the mouse, the keyboard and touch. "Fit" and a double-click show the whole image again.
-- [ ] When I stop moving, the visible area becomes sharp, down to single pixels of the original file, with the same colours and brightness.
-- [ ] While the sharp picture loads, the blurry one stays visible. If it cannot be loaded, a message says so, and zoom and pan still work.
+- [x] The mouse wheel over the picture zooms in and out. The point under the mouse stays in place, and the page does not scroll.
+- [x] Dragging the picture moves it. The picture cannot be lost outside the frame.
+- [x] The smallest zoom shows the whole image. The largest zoom shows one image pixel as 8 screen pixels.
+- [x] The buttons "+", "−" and "Fit" work with the mouse, the keyboard and touch. "Fit" and a double-click show the whole image again.
+- [x] When I stop moving, the visible area becomes sharp, down to single pixels of the original file, with the same colours and brightness.
+- [x] While the sharp picture loads, the blurry one stays visible. If it cannot be loaded, a message says so, and zoom and pan still work.
 
 ## 5. How to display the image
 
