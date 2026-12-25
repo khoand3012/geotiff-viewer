@@ -1,0 +1,320 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"io/fs"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"geotiff-viewer/internal/raster"
+	"geotiff-viewer/internal/store"
+)
+
+// app is one handler with its own database and data folder.
+type app struct {
+	handler http.Handler
+	root    string // holds only the data folder, to see files that escape it
+	dataDir string
+}
+
+func newApp(t *testing.T, maxFileBytes int64) app {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "viewer.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { st.Close() })
+	root := t.TempDir()
+	dataDir := filepath.Join(root, "data")
+	handler := New(st, raster.Renderer{Timeout: time.Minute}, Config{DataDir: dataDir, MaxFileBytes: maxFileBytes})
+	return app{handler: handler, root: root, dataDir: dataDir}
+}
+
+func testdata(name string) string {
+	return filepath.Join("..", "..", "testdata", name)
+}
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// form returns a multipart body with one file field, and its content type.
+func form(t *testing.T, field, name string, content []byte) ([]byte, string) {
+	t.Helper()
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, err := w.CreateFormFile(field, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	part.Write(content)
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return body.Bytes(), w.FormDataContentType()
+}
+
+// post sends body to the upload route. A recorder is used, not a connection,
+// so that an early answer cannot be lost.
+func (a app) post(body io.Reader, contentType string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/api/images", body)
+	req.Header.Set("Content-Type", contentType)
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func (a app) upload(t *testing.T, name string, content []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	body, contentType := form(t, "file", name, content)
+	return a.post(bytes.NewReader(body), contentType)
+}
+
+func (a app) get(path string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	return rec
+}
+
+// decode checks the status and the content type, and reads the JSON body.
+func decode[T any](t *testing.T, rec *httptest.ResponseRecorder, status int) T {
+	t.Helper()
+	if rec.Code != status {
+		t.Fatalf("status = %d, want %d; body: %s", rec.Code, status, rec.Body)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", got)
+	}
+	var v T
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("body %s: %v", rec.Body, err)
+	}
+	return v
+}
+
+func checkError(t *testing.T, rec *httptest.ResponseRecorder, status int, message string) {
+	t.Helper()
+	body := decode[map[string]string](t, rec, status)
+	if len(body) != 1 || body["error"] != message {
+		t.Errorf("body = %v, want error %q", body, message)
+	}
+}
+
+// folders returns the names in images/. A missing images/ is empty.
+func (a app) folders(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(a.dataDir, "images"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func (a app) checkNothingSaved(t *testing.T) {
+	t.Helper()
+	rec := a.get("/api/images")
+	if rec.Code != http.StatusOK || rec.Body.String() != "[]\n" {
+		t.Errorf("list = %d %s, want 200 []", rec.Code, rec.Body)
+	}
+	if names := a.folders(t); len(names) != 0 {
+		t.Errorf("folders in images/ = %v, want none", names)
+	}
+}
+
+func TestUploadAndRead(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	source := readFile(t, testdata("multispectral_4band.tif"))
+
+	img := decode[store.Image](t, a.upload(t, "multispectral_4band.tif", source), http.StatusCreated)
+	if img.OriginalName != "multispectral_4band.tif" || img.Width != 480 || img.BandCount != 4 || img.BandsAssumed {
+		t.Errorf("image = %+v, want multispectral_4band.tif, width 480, 4 bands, bands not assumed", img)
+	}
+	if img.FileSize != int64(len(source)) {
+		t.Errorf("file_size = %d, want %d", img.FileSize, len(source))
+	}
+
+	list := decode[[]store.Image](t, a.get("/api/images"), http.StatusOK)
+	if len(list) != 1 || list[0].ID != img.ID {
+		t.Errorf("list = %+v, want the uploaded image only", list)
+	}
+	one := decode[store.Image](t, a.get("/api/images/"+img.ID), http.StatusOK)
+	if one.ID != img.ID || !one.UploadedAt.Equal(img.UploadedAt) {
+		t.Errorf("image = %+v, want %+v", one, img)
+	}
+
+	for _, picture := range []string{"thumbnail", "preview"} {
+		rec := a.get("/api/images/" + img.ID + "/" + picture)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/webp" {
+			t.Errorf("%s: %d %q, want 200 image/webp", picture, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		want := readFile(t, filepath.Join(a.dataDir, "images", img.ID, picture+".webp"))
+		if !bytes.Equal(rec.Body.Bytes(), want) {
+			t.Errorf("%s: body is not the saved picture", picture)
+		}
+	}
+
+	saved := readFile(t, filepath.Join(a.dataDir, "images", img.ID, "original.tif"))
+	if !bytes.Equal(saved, source) {
+		t.Error("original.tif differs from the source")
+	}
+}
+
+func TestUploadSameFileTwice(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	source := readFile(t, testdata("scene_c_utm.tif"))
+
+	first := decode[map[string]any](t, a.upload(t, "scene.tif", source), http.StatusCreated)
+	second := decode[map[string]any](t, a.upload(t, "scene.tif", source), http.StatusCreated)
+	if first["id"] == second["id"] {
+		t.Errorf("both ids are %v", first["id"])
+	}
+	// This file has no band names. The JSON must hold a list, not null.
+	if names, ok := first["band_names"].([]any); !ok || len(names) != 0 {
+		t.Errorf("band_names = %#v, want an empty list", first["band_names"])
+	}
+	list := decode[[]store.Image](t, a.get("/api/images"), http.StatusOK)
+	if len(list) != 2 {
+		t.Errorf("list has %d items, want 2", len(list))
+	}
+}
+
+// damagedFile returns a TIFF whose header is good and whose pixel data is not.
+func damagedFile(t *testing.T) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "damaged.tif")
+	cmd := exec.Command("gdal_translate", "-co", "COMPRESS=DEFLATE", testdata("multispectral_4band.tif"), path)
+	cmd.Env = append(os.Environ(), "GDAL_PAM_ENABLED=NO")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("gdal_translate: %v: %s", err, out)
+	}
+	data := readFile(t, path)
+	middle := len(data) / 2
+	if len(data) < middle+4000 {
+		t.Fatalf("file has %d bytes, too small to damage", len(data))
+	}
+	copy(data[middle:], bytes.Repeat([]byte{0xFF}, 4000))
+	return data
+}
+
+func TestUploadRejected(t *testing.T) {
+	const unreadable = "This file is not a readable GeoTIFF or TIFF."
+	const tooLarge = "The file is too large. The limit is 1000 bytes."
+	const noFile = "Choose a file to upload."
+
+	tests := []struct {
+		name    string
+		max     int64
+		field   string
+		file    string
+		content []byte
+		status  int
+		message string
+	}{
+		{"text file", 500_000_000, "file", "notes.tif", []byte("this is not an image"), 422, unreadable},
+		{"damaged pixels", 500_000_000, "file", "damaged.tif", damagedFile(t), 422,
+			"The image data in this file is damaged and cannot be read."},
+		{"file over the limit", 1000, "file", "big.tif", make([]byte, 1001), 413, tooLarge},
+		{"body over the limit", 1000, "file", "big.tif", make([]byte, 2<<20), 413, tooLarge},
+		{"no file field", 500_000_000, "other", "scene.tif", []byte("text"), 400, noFile},
+		{"no file chosen", 500_000_000, "file", "", nil, 400, noFile},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := newApp(t, tt.max)
+			body, contentType := form(t, tt.field, tt.file, tt.content)
+			checkError(t, a.post(bytes.NewReader(body), contentType), tt.status, tt.message)
+			a.checkNothingSaved(t)
+		})
+	}
+}
+
+func TestUploadExactLimit(t *testing.T) {
+	source := readFile(t, testdata("scene_c_utm.tif"))
+	a := newApp(t, int64(len(source)))
+	decode[store.Image](t, a.upload(t, "scene.tif", source), http.StatusCreated)
+}
+
+// brokenReader returns data, then io.ErrUnexpectedEOF.
+type brokenReader struct{ data io.Reader }
+
+func (r brokenReader) Read(p []byte) (int, error) {
+	n, err := r.data.Read(p)
+	if err == io.EOF {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+func TestUploadCancelled(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	body, contentType := form(t, "file", "scene.tif", readFile(t, testdata("scene_c_utm.tif")))
+
+	rec := a.post(brokenReader{bytes.NewReader(body[:len(body)/2])}, contentType)
+
+	if rec.Code == http.StatusCreated {
+		t.Errorf("status = %d, want an error", rec.Code)
+	}
+	a.checkNothingSaved(t)
+}
+
+func TestUploadNameIsNotAPath(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	source := readFile(t, testdata("scene_c_utm.tif"))
+
+	img := decode[store.Image](t, a.upload(t, "../../<b>año.tif", source), http.StatusCreated)
+
+	if img.OriginalName != "<b>año.tif" {
+		t.Errorf("original_name = %q, want %q", img.OriginalName, "<b>año.tif")
+	}
+	var got []string
+	err := filepath.WalkDir(a.root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(a.root, path)
+		got = append(got, filepath.ToSlash(rel))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := "data/images/" + img.ID
+	want := []string{".", "data", "data/images", folder,
+		folder + "/original.tif", folder + "/preview.webp", folder + "/thumbnail.webp"}
+	if !slices.Equal(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
+	}
+}
+
+func TestUnknownImage(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	tests := []struct{ path, message string }{
+		{"/api/images/nope", "Image not found."},
+		{"/api/images/nope/thumbnail", "Image not found."},
+		{"/api/images/nope/preview", "Image not found."},
+		{"/api/nope", "Not found."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			checkError(t, a.get(tt.path), http.StatusNotFound, tt.message)
+		})
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -137,4 +139,36 @@ func TestReopen(t *testing.T) {
 	}
 
 	checkGet(t, openStore(t, path), want)
+}
+
+// The API calls the store from several requests at the same time.
+func TestConcurrentUse(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+
+	var wg sync.WaitGroup
+	for i := range 50 {
+		wg.Go(func() {
+			img := fullImage()
+			img.ID = strconv.Itoa(i)
+			if err := s.Insert(ctx, img); err != nil {
+				t.Errorf("Insert: %v", err)
+			}
+			if _, err := s.List(ctx); err != nil {
+				t.Errorf("List: %v", err)
+			}
+			if _, err := s.Get(ctx, img.ID); err != nil {
+				t.Errorf("Get: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+
+	list, err := s.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(list) != 50 {
+		t.Errorf("list has %d items, want 50", len(list))
+	}
 }
