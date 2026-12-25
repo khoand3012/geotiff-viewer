@@ -25,17 +25,31 @@ func (r Renderer) Region(ctx context.Context, src, dir string, win Window, dst s
 		return fmt.Errorf("read %s: %w", displayFile, err)
 	}
 
-	args := []string{"-q", "-if", "GTiff", "-ot", "Byte"}
-	for _, band := range d.Bands {
-		args = append(args, "-b", strconv.Itoa(band))
-	}
-	args = append(args, "-b", "mask,"+strconv.Itoa(d.Bands[0]))
-	args = append(args, scaleArgs(d.Scale)...)
-	args = append(args, "-srcwin", strconv.Itoa(win.X), strconv.Itoa(win.Y),
-		strconv.Itoa(win.Width), strconv.Itoa(win.Height))
+	cut := []string{"-srcwin", strconv.Itoa(win.X), strconv.Itoa(win.Y),
+		strconv.Itoa(win.Width), strconv.Itoa(win.Height)}
 	if w, h := FitSize(win.Width, win.Height, previewSide); w != win.Width || h != win.Height {
-		args = append(args, "-outsize", strconv.Itoa(w), strconv.Itoa(h))
+		cut = append(cut, "-outsize", strconv.Itoa(w), strconv.Itoa(h))
 	}
+
+	bands := d.Bands
+	if d.Palette {
+		tmp, err := os.MkdirTemp(filepath.Dir(dst), "region-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		expanded := filepath.Join(tmp, "expanded.tif")
+		args := append(expandArgs(d.Bands[0]), cut...)
+		if _, err := r.run(ctx, true, "gdal_translate", append(args, src, expanded)...); err != nil {
+			return err
+		}
+		// The area is already cut, and in colour.
+		src, cut, bands = expanded, nil, expandedBands
+	}
+
+	args := append([]string{"-q", "-if", "GTiff", "-ot", "Byte"}, bandArgs(bands)...)
+	args = append(args, scaleArgs(d.Scale)...)
+	args = append(args, cut...)
 	args = append(args, "-a_nodata", "none", "-colorinterp", "red,green,blue,alpha",
 		"-of", "WEBP", "-co", "QUALITY=80", src, dst)
 	_, err = r.run(ctx, true, "gdal_translate", args...)

@@ -36,6 +36,8 @@ const (
 type display struct {
 	Bands [3]int         `json:"bands"`
 	Scale [3]*[2]float64 `json:"scale"` // low and high value; nil when not stretched
+	// Palette: the colours come from the colour table of the first band.
+	Palette bool `json:"palette,omitempty"`
 }
 
 // Renderer runs the GDAL tools. The steps and rules are in REQUIREMENTS
@@ -69,6 +71,7 @@ func (r Renderer) Render(ctx context.Context, src string, info Info, dir string)
 		return Selection{}, fmt.Errorf("%w: no bands", ErrUnreadable)
 	}
 	sel := SelectBands(info.Bands)
+	shown := display{Bands: sel.Bands, Palette: hasPalette(info.Bands)}
 
 	tmp, err := os.MkdirTemp(dir, "render-*")
 	if err != nil {
@@ -76,14 +79,15 @@ func (r Renderer) Render(ctx context.Context, src string, info Info, dir string)
 	}
 	defer os.RemoveAll(tmp)
 
-	// The chosen bands and the mask, at the size of the preview.
+	// The picture bands and the mask, at the size of the preview.
 	width, height := FitSize(info.Width, info.Height, previewSide)
 	small := filepath.Join(tmp, "small.tif")
-	args := []string{"-q", "-if", "GTiff", "-of", "GTiff", "-ot", "Float64"}
-	for _, band := range sel.Bands {
-		args = append(args, "-b", strconv.Itoa(band))
+	var args []string
+	if shown.Palette {
+		args = expandArgs(sel.Bands[0])
+	} else {
+		args = append([]string{"-q", "-if", "GTiff", "-of", "GTiff", "-ot", "Float64"}, bandArgs(sel.Bands)...)
 	}
-	args = append(args, "-b", "mask,"+strconv.Itoa(sel.Bands[0]))
 	if width != info.Width || height != info.Height {
 		args = append(args, "-outsize", strconv.Itoa(width), strconv.Itoa(height))
 	}
@@ -91,14 +95,16 @@ func (r Renderer) Render(ctx context.Context, src string, info Info, dir string)
 		return Selection{}, markExit(err, ErrUnreadable)
 	}
 
-	shown := display{Bands: sel.Bands}
-	if !is8Bit(info.Bands, sel) {
+	if !shown.Palette && !is8Bit(info.Bands, sel) {
 		shown.Scale, err = r.stretch(ctx, small, filepath.Join(tmp, "small.raw"), width*height)
 		if err != nil {
 			return Selection{}, err
 		}
 	}
 	args = append([]string{"-q", "-ot", "Byte"}, scaleArgs(shown.Scale)...)
+	if shown.Palette {
+		args = append(args, bandArgs(expandedBands)...)
+	}
 	preview := filepath.Join(dir, "preview.webp")
 	args = append(args, "-a_nodata", "none", "-colorinterp", "red,green,blue,alpha",
 		"-of", "WEBP", "-co", "QUALITY=80", small, preview)
@@ -156,6 +162,27 @@ func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([
 	return scale, nil
 }
 
+// expandedBands are the picture bands of a file made with expandArgs.
+var expandedBands = [3]int{1, 2, 3}
+
+// expandArgs returns the options of gdal_translate that turn the colour table of
+// a band into red, green and blue bands. The result keeps the mask as an internal
+// mask, because -expand cannot write the mask as a band.
+func expandArgs(band int) []string {
+	return []string{"-q", "-if", "GTiff", "-of", "GTiff", "--config", "GDAL_TIFF_INTERNAL_MASK", "YES",
+		"-b", strconv.Itoa(band), "-expand", "rgb", "-mask", "mask," + strconv.Itoa(band), "-a_nodata", "none"}
+}
+
+// bandArgs returns the options of gdal_translate that choose the picture bands
+// and, as the last band, the mask.
+func bandArgs(bands [3]int) []string {
+	var args []string
+	for _, band := range bands {
+		args = append(args, "-b", strconv.Itoa(band))
+	}
+	return append(args, "-b", "mask,"+strconv.Itoa(bands[0]))
+}
+
 // scaleArgs returns the -scale options of gdal_translate for the picture bands.
 func scaleArgs(scale [3]*[2]float64) []string {
 	var args []string
@@ -203,6 +230,12 @@ func markExit(err, kind error) error {
 		return fmt.Errorf("%w: %w", kind, err)
 	}
 	return err
+}
+
+// hasPalette reports whether the picture is the first band, shown with its
+// colour table. The table gives the colour of each value.
+func hasPalette(bands []Band) bool {
+	return len(bands) < 3 && bands[0].ColorInterp == "Palette"
 }
 
 // is8Bit reports whether every chosen band holds unsigned 8-bit values.

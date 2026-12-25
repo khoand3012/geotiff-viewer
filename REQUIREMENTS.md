@@ -33,6 +33,7 @@ If sources disagree, the code wins, then this document, then the research report
 | Backend | Go, which runs the GDAL command-line tools to read GeoTIFFs and create pictures | Chosen by the project owner. Go has no equivalent of rasterio, and the GDAL tools need no C compiler |
 | Image processing | GDAL commands run as separate programs, with a time limit | A slow command can be stopped, and a GDAL crash does not stop the server |
 | Complex-number data | Reject with a clear message | Needs special handling that is not in the task |
+| Colour table | Show the file's own colours, in the thumbnail, the large picture and zoom | Chosen by the project owner. The values are class numbers, not brightness: shown as grey, the classes 1 and 2 look black |
 | 8-bit brightness | Show the values as they are | Simple. Known limit: a low-contrast 8-bit image stays low-contrast |
 | Pixel limit | None. The file size limit and the time limit for each GDAL command still apply | Chosen by the project owner. Known risk: a small harmful file can use a lot of time or memory |
 | Damaged pixel data | Reject with status 422 and a clear message | The user learns that the file is the problem |
@@ -125,14 +126,14 @@ As a user, I want to zoom in and move around the image, so that I can see the sm
 
 ## 5. How to display the image
 
-These rules apply to both the thumbnail and the large picture. They were tested on the seven files in section 9.
+These rules apply to both the thumbnail and the large picture. They were tested on the files in section 9.
 
 1. **Choose the bands**, in this order:
    1. Band names, if they include red, green and blue.
    2. Colour tags in the file, if they mark red, green and blue.
    3. Otherwise, the first three bands. Show the note "Band order assumed".
-   4. With one or two bands, show the first band in grey.
-2. **Set the brightness.** Show `uint8` values as they are. For other types, stretch each band from its 2nd to its 98th percentile, without NoData, NaN and infinite values. Without this, a 16-bit image looks almost black.
+   4. With one or two bands, show the first band. If it has a colour table, use the colours of the table. Otherwise show it in grey.
+2. **Set the brightness.** Show `uint8` values as they are. Never stretch a band with a colour table. For other types, stretch each band from its 2nd to its 98th percentile, without NoData, NaN and infinite values. Without this, a 16-bit image looks almost black.
 3. **Make missing areas transparent.** Use the file's mask: declared NoData, alpha band or internal mask. If the file does not declare a NoData value, do not guess one.
 4. **Reduce the size while reading.** Read the image at the small size directly. Do not load the full image into memory first.
 5. **Never enlarge** a small image on the server.
@@ -173,6 +174,12 @@ For zoom, one command cuts an area from the original file:
 6. `gdal_translate -if GTiff -ot Byte -b ... -b mask,N -scale_1 ... -srcwin X Y WIDTH HEIGHT -outsize ... -a_nodata none -colorinterp red,green,blue,alpha -of WEBP -co QUALITY=80`. The bands and the `-scale` values are the ones used for the large picture. The upload saves them in `display.json` in the image's folder. For `uint8`, leave out the `-scale` options. Checked on `multispectral_4band.tif`: the result has the same pixels as steps 2 and 4.
 
 Rules for running them:
+For a band with a colour table, steps 2 and 6 first make a temporary GeoTIFF in colour, because `-expand` cannot write the mask as a band:
+
+- `gdal_translate -if GTiff -of GTiff --config GDAL_TIFF_INTERNAL_MASK YES -b N -expand rgb -mask mask,N -a_nodata none`, with the `-outsize` of step 2, or the `-srcwin` and `-outsize` of step 6.
+- Leave out step 3. The WebP is then made from the temporary file with `-b 1 -b 2 -b 3 -b mask,1` and no `-scale` options.
+- `display.json` has `"palette": true`. An image uploaded before this rule does not have it and stays grey. Upload the file again to see its colours.
+
 
 - Pass arguments as a list, never through a shell. Never put the user's file name in a command.
 - Set a time limit for each command. Proposal: 60 seconds.
@@ -237,12 +244,14 @@ The first six are in `E:\GIS-Developer-Course\sample-data`. The Sentinel-2 image
 | `S2A_51PTS_20240416_0_L2A_TCI.tif` | 334 MB, 10,980 × 10,980 pixels | Uploads without high memory use. The whole scene is visible |
 
 Also test: a text file renamed to `.tif` (rejected), a file over the limit (rejected), the same file uploaded twice (two entries), and an upload cancelled halfway (no entry).
+The automated tests make small files with a colour table: 8-bit, 16-bit, with NoData, with an internal mask, and wider than 2048 pixels. Expected result: the colours of the table in the thumbnail, the large picture and zoom.
+
 
 ## 10. Definition of done
 
 - [x] All acceptance criteria in section 4 pass.
 - [x] Every file in section 9 gives the expected result.
-- [x] Automated tests cover band choice, brightness, NoData, missing CRS and rejected files.
+- [x] Automated tests cover band choice, colour tables, brightness, NoData, missing CRS and rejected files.
 - [x] The README explains how to install (including GDAL), run and test the app.
 - [x] No uploaded data or secrets are in Git.
 - [ ] The tech lead has seen a demo.

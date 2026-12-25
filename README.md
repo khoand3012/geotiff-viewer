@@ -115,7 +115,7 @@ go run ./cmd/server -addr 0.0.0.0:8080
 - Zoom with two fingers on a touch screen (pinch zoom) is not included. Use the "+" and "−" buttons.
 - 8-bit values are shown as they are. A low-contrast image stays low-contrast.
 - If the file does not say which bands are red, green and blue, the app uses the first three.
-- A file with a colour table shows wrong greys.
+- An image with a colour table that was uploaded before colour tables were supported stays grey. Upload the file again to see its colours.
 - NaN ("not a number") values that the file does not declare as NoData appear black, not transparent.
 - Files with complex numbers are rejected.
 - Upload one file at a time.
