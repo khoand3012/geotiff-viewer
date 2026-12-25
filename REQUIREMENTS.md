@@ -1,0 +1,204 @@
+# GeoTIFF Viewer: requirements
+
+Status: **draft**, 25 December 2026
+
+## 1. The task
+
+A web application where a user can:
+
+1. Upload GeoTIFF images.
+2. See a list of the uploaded images, each with a thumbnail.
+3. Click a thumbnail to open a **new tab** that shows the whole image.
+
+Everything else in this document is a proposal that supports these three points.
+
+**The main technical problem:** most browsers cannot display a GeoTIFF. It may also have more than 3 bands, 16-bit values, or be too large to download. So the server must create normal web pictures (WebP) from it. The original file never changes.
+
+## 2. Decisions and assumptions
+
+The project owner makes the decisions. The tech lead grades the finished work.
+
+**Decided on 25 December 2026:**
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Whole image | One picture that fits the page. Full-detail zoom is phase 2 | Meets the task. Zoom can be added after phase 1 works |
+| Picture format | WebP for both pictures | Small files, with transparency. One format is simpler to create and test |
+| Thumbnail | 256 pixels, made from the large picture | Avoids reading the GeoTIFF twice |
+| Backend | Go, which runs the GDAL command-line tools to read GeoTIFFs and create pictures | Chosen by the project owner. Go has no equivalent of rasterio, and the GDAL tools need no C compiler |
+| Image processing | GDAL commands run as separate programs, with a time limit | A slow command can be stopped, and a GDAL crash does not stop the server |
+| Complex-number data | Reject with a clear message | Needs special handling that is not in the task |
+| 8-bit brightness | Show the values as they are | Simple. Known limit: a low-contrast 8-bit image stays low-contrast |
+| Pixel limit | None. The file size limit and the time limit for each GDAL command still apply | Chosen by the project owner. Known risk: a small harmful file can use a lot of time or memory |
+| Damaged pixel data | Reject with status 422 and a clear message | The user learns that the file is the problem |
+| Transparency | Use the file's mask: declared NoData, alpha band or internal mask | GDAL gives this mask directly |
+| Research report | Of its nine suggested changes, only two are added: transparency from the mask, and 422 for damaged pixel data. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner. Where the report and this document differ, follow this document |
+| Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
+
+**Assumptions, used unless the project owner changes them:**
+
+| Question | Assumption |
+| --- | --- |
+| Should the image be shown on a map, with a basemap? | No. Some files have no CRS and could not be placed on a map |
+| What is the largest file we must accept? | 500 MB |
+| Does the grading require the course stack (FastAPI and rasterio)? | No |
+| Must uploads still be there after a restart? | Yes |
+| Who will use it, and where will it run? | One user, on a local machine, no login |
+| When is it due, and how will it be graded? | Not known |
+
+## 3. Scope
+
+| Phase 1: must have | Phase 2: only if agreed | Not included |
+| --- | --- | --- |
+| Upload, one file at a time | Zoom to full detail with tiles | Login and permissions |
+| List with thumbnails | Several files at once | Editing or analysis, such as NDVI |
+| Whole image in a new tab | Delete an image | Search and STAC catalogue |
+| Clear error messages | Choose which bands to show | Other formats |
+
+## 4. User stories
+
+### Story 1: Upload a GeoTIFF
+As a user, I want to upload a GeoTIFF, so that I can view it in my browser.
+
+- [ ] I can choose one `.tif` or `.tiff` file from my computer.
+- [ ] I can see that the upload is in progress, and I cannot send the same form twice by accident.
+- [ ] When it succeeds, the image appears in the list without a page reload.
+- [ ] A file that is not a real GeoTIFF or TIFF is rejected with a clear reason, even if its name ends in `.tif`.
+- [ ] A file over the size limit is rejected with a message that states the limit.
+- [ ] After a failed upload, no partial file or list entry remains.
+- [ ] Two files with the same name can both be uploaded. Neither replaces the other.
+
+### Story 2: See the uploaded images
+As a user, I want to see a list of my images with thumbnails, so that I can find the one I need.
+
+- [ ] Each item shows a thumbnail, file name, upload time, size in pixels and number of bands.
+- [ ] The newest image is first.
+- [ ] Thumbnails keep the shape of the image. They are not stretched.
+- [ ] The list is still there after I reload the page or restart the server.
+- [ ] When there are no images, a message tells me to upload one.
+
+### Story 3: View the whole image
+As a user, I want to click a thumbnail and see the whole image in a new tab, so that I can look at it without losing the list.
+
+- [ ] Clicking a thumbnail opens a new tab. The list stays open in the first tab.
+- [ ] The whole image is visible and fits the window, with no part cut off.
+- [ ] The page shows the file name, size in pixels, bands, data type, CRS and pixel size.
+- [ ] If there is no CRS, the page says "No CRS" and still shows the image.
+- [ ] The tab has its own address (`/images/{id}`) that still works after a reload.
+- [ ] An unknown address shows "Image not found".
+
+## 5. How to display the image
+
+These rules apply to both the thumbnail and the large picture. They were tested on the seven files in section 9.
+
+1. **Choose the bands**, in this order:
+   1. Band names, if they include red, green and blue.
+   2. Colour tags in the file, if they mark red, green and blue.
+   3. Otherwise, the first three bands. Show the note "Band order assumed".
+   4. With one or two bands, show the first band in grey.
+2. **Set the brightness.** Show `uint8` values as they are. For other types, stretch each band from its 2nd to its 98th percentile, without NoData. Without this, a 16-bit image looks almost black.
+3. **Make missing areas transparent.** Use the file's mask: declared NoData, alpha band or internal mask. If the file does not declare a NoData value, do not guess one.
+4. **Reduce the size while reading.** Read the image at the small size directly. Do not load the full image into memory first.
+5. **Never enlarge** a small image on the server.
+
+| Picture | Longest side | Format |
+| --- | --- | --- |
+| Thumbnail | 256 pixels | WebP |
+| Large picture | 2048 pixels | WebP |
+
+Known limit: the Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows all of it, but not all its detail. Zoom in phase 2 would solve this.
+
+## 6. Proposed design
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| Frontend | React with Vite | Used in the course |
+| Backend | Go 1.22 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
+| Read GeoTIFF | `gdalinfo -json` and `gdal_translate` | Read metadata and small versions of large files |
+| Brightness | Go calculates the percentiles, and `gdal_translate -scale` applies them | GDAL has no direct option for a 2nd to 98th percentile stretch |
+| Create WebP | `gdal_translate` | Go's own packages cannot write WebP |
+| Image details | SQLite, with the `modernc.org/sqlite` driver | No server to set up, and no C compiler needed. Can move to PostgreSQL later |
+| Files | A local `data/` folder, not in Git | Simple. Can move to object storage later |
+
+**Upload steps:** receive in parts → check → read metadata → create the large picture → create the thumbnail from it → save the record last. If any step fails, delete the files. Saving the record last means that the list never shows a broken image.
+
+### GDAL commands
+
+Checked with GDAL 3.13.4 on 25 December 2026. The full chain gave the expected colours on the three `multispectral` files. Both Sentinel-2 pictures took less than 2 seconds. That file has built-in small copies (overviews), so a large file without them will be slower.
+
+1. `gdalinfo -json -if GTiff` reads the size, bands, band names, colour tags, data type, NoData, CRS and pixel size. It fails if the file is not a TIFF.
+2. `gdal_translate -if GTiff -ot Float64 -b ... -b mask,N -outsize ...` makes one small temporary GeoTIFF with the chosen bands. The last band is the mask. For a grey picture, repeat the band three times, because WebP needs 3 or 4 bands. Leave out `-outsize` if the image is already small enough. Otherwise give both width and height, at least 1 pixel each.
+3. For types other than `uint8`, convert the small file to raw values (`-of ENVI`). Go calculates the percentiles from them, without masked pixels.
+4. `gdal_translate -ot Byte -scale_1 ... -a_nodata none -colorinterp red,green,blue,alpha -of WEBP -co QUALITY=80` makes the large picture. For `uint8`, leave out the `-scale` options.
+5. `gdal_translate -outsize ... -of WEBP -co QUALITY=80` makes the thumbnail from the large picture.
+
+Rules for running them:
+
+- Pass arguments as a list, never through a shell. Never put the user's file name in a command.
+- Set a time limit for each command. Proposal: 60 seconds.
+- Use the exit code to decide if a command failed. GDAL printed an error for `multispectral_4band_cog.tif` but still succeeded.
+- Use `EMPTY_DIR` only in steps 1 and 2. In step 3 it makes GDAL fail without a message.
+- Set `GDAL_PAM_ENABLED=NO`, so that GDAL does not write extra `.aux.xml` files.
+- Delete temporary files after success and after failure.
+
+### API
+
+| Method and path | Does | Success | Errors |
+| --- | --- | --- | --- |
+| `POST /api/images` | Upload one file | 201 with the image details | 413 too large, 422 not a readable TIFF, damaged pixel data or complex-number data |
+| `GET /api/images` | List, newest first | 200 | |
+| `GET /api/images/{id}` | Details of one image | 200 | 404 |
+| `GET /api/images/{id}/thumbnail` | Small WebP | 200 | 404 |
+| `GET /api/images/{id}/preview` | Large WebP | 200 | 404 |
+
+### Image record
+
+`id` (UUID), `original_name`, `uploaded_at` (UTC), `file_size`, `width`, `height`, `band_count`, `band_names`, `data_type`, `nodata`, `crs` (can be empty), `pixel_size` (can be empty), `bands_assumed` (true or false).
+
+## 7. Quality and safety
+
+- **Large files:** write the upload to disk in parts. Do not hold the whole file in memory.
+- **Speed target (proposal):** after the upload finishes, the thumbnail of the 334 MB test image appears within 10 seconds on a developer laptop.
+- **File names:** save files under the generated `id`, never under the user's file name. A name such as `../../file.tif` must not be able to leave the data folder.
+- **File check:** open the file with `gdalinfo -if GTiff`, which allows only the GeoTIFF driver. Do not trust the file extension. Reject complex-number data with a clear message.
+- **Data:** use only synthetic or open data. Do not upload client or operational data.
+- **No login:** run it only on the local machine until this is agreed.
+
+## 8. Build order
+
+Each step gives something that you can show.
+
+| Step | Build | Finished when |
+| --- | --- | --- |
+| 1 | A Go package that runs GDAL: GeoTIFF in, pictures and metadata out | All files in section 9 give the expected result |
+| 2 | The API, with storage | You can upload and list with `curl` |
+| 3 | The list page with upload | Stories 1 and 2 pass |
+| 4 | The image page in a new tab | Story 3 passes |
+| 5 | Errors, tests and a README | Section 10 is complete |
+
+Start with step 1. It has all the GIS logic, and you can test it without a web page.
+
+## 9. Test files
+
+The first six are in `E:\GIS-Developer-Course\sample-data`. The Sentinel-2 image is in `E:\gis-onboard\reference\sentinel-2`.
+
+| File | Tests | Expected result |
+| --- | --- | --- |
+| `multispectral_4band.tif` | 4 bands, 16-bit, band names in the order blue, green, red, nir | Uses bands 3, 2, 1. The river is blue. The empty corner is transparent |
+| `multispectral_4band_cog.tif` | The same image without band names | Uses bands 1, 2, 3 with the note "Band order assumed". The river is dark red, because the order is wrong |
+| `multispectral_bad_no_crs.tif` | No CRS, NoData or band names | Shows "No CRS" and the note. The corner is black, not transparent |
+| `scene_a_no_crs.tif` | 8-bit, no CRS | Displays normally with "No CRS" |
+| `scene_b_nodata.tif` | NoData borders | The left and right edges are transparent |
+| `scene_c_utm.tif` | A normal 8-bit image | Displays normally |
+| `S2A_51PTS_20240416_0_L2A_TCI.tif` | 334 MB, 10,980 × 10,980 pixels | Uploads without high memory use. The whole scene is visible |
+
+Also test: a text file renamed to `.tif` (rejected), a file over the limit (rejected), the same file uploaded twice (two entries), and an upload cancelled halfway (no entry).
+
+## 10. Definition of done
+
+- [ ] All acceptance criteria in section 4 pass.
+- [ ] Every file in section 9 gives the expected result.
+- [ ] Automated tests cover band choice, brightness, NoData, missing CRS and rejected files.
+- [ ] The README explains how to install (including GDAL), run and test the app.
+- [ ] No uploaded data or secrets are in Git.
+- [ ] The tech lead has seen a demo.
