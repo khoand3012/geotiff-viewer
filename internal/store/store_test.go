@@ -1,0 +1,140 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+)
+
+// openStore opens a store at path and closes it when the test ends.
+func openStore(t *testing.T, path string) *Store {
+	t.Helper()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func newStore(t *testing.T) *Store {
+	t.Helper()
+	return openStore(t, filepath.Join(t.TempDir(), "viewer.db"))
+}
+
+// fullImage has every field set. Its time has whole microseconds, the
+// precision that the store keeps.
+func fullImage() Image {
+	nodata := "NaN"
+	crs := "WGS 84 / UTM zone 51N (EPSG:32651)"
+	return Image{
+		ID:           "0b7f4c1e-2a7d-4f57-9a55-1c2d3e4f5a6b",
+		OriginalName: `scene "north" ü.tif`,
+		UploadedAt:   time.Date(2026, 12, 25, 10, 30, 15, 123456000, time.UTC),
+		FileSize:     500_000_000,
+		Width:        10980,
+		Height:       10979,
+		BandCount:    4,
+		BandNames:    []string{"blue", "green", "red", "nir"},
+		DataType:     "UInt16",
+		NoData:       &nodata,
+		CRS:          &crs,
+		PixelSize:    &[2]float64{10, 0.000089831528412},
+		BandsAssumed: true,
+	}
+}
+
+func insert(t *testing.T, s *Store, img Image) {
+	t.Helper()
+	if err := s.Insert(context.Background(), img); err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+}
+
+func checkGet(t *testing.T, s *Store, want Image) {
+	t.Helper()
+	got, err := s.Get(context.Background(), want.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Get:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestInsertAndGet(t *testing.T) {
+	s := newStore(t)
+
+	full := fullImage()
+	empty := fullImage()
+	empty.ID = "second"
+	empty.BandNames = []string{}
+	empty.NoData, empty.CRS, empty.PixelSize = nil, nil, nil
+	empty.BandsAssumed = false
+
+	insert(t, s, full)
+	insert(t, s, empty)
+
+	checkGet(t, s, full)
+	checkGet(t, s, empty)
+}
+
+func TestListNewestFirst(t *testing.T) {
+	s := newStore(t)
+	for _, hour := range []int{10, 12, 11} {
+		img := fullImage()
+		img.ID = time.Date(2026, 12, 25, hour, 0, 0, 0, time.UTC).Format("15:04")
+		img.UploadedAt = time.Date(2026, 12, 25, hour, 0, 0, 0, time.UTC)
+		insert(t, s, img)
+	}
+
+	list, err := s.List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	var got []string
+	for _, img := range list {
+		got = append(got, img.ID)
+	}
+	if want := []string{"12:00", "11:00", "10:00"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("order = %v, want %v", got, want)
+	}
+}
+
+func TestListEmpty(t *testing.T) {
+	list, err := newStore(t).List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	if string(b) != "[]" {
+		t.Errorf("JSON = %s, want []", b)
+	}
+}
+
+func TestGetUnknown(t *testing.T) {
+	_, err := newStore(t).Get(context.Background(), "no-such-id")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "viewer.db")
+	want := fullImage()
+
+	first := openStore(t, path)
+	insert(t, first, want)
+	if err := first.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	checkGet(t, openStore(t, path), want)
+}
