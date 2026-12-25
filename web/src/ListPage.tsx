@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { ApiError, deleteImage, listImages, type ImageRecord } from './api.ts'
 import { bandCount } from './bandCount.ts'
+import ImageDialog from './ImageDialog.tsx'
 import UploadForm from './UploadForm.tsx'
 
 export default function ListPage() {
@@ -8,6 +9,7 @@ export default function ListPage() {
   const [loaded, setLoaded] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [removeFailed, setRemoveFailed] = useState(false)
+  const [opened, setOpened] = useState<ImageRecord | null>(null)
 
   useEffect(() => {
     listImages().then(
@@ -19,6 +21,14 @@ export default function ListPage() {
       () => setLoadFailed(true),
     )
   }, [])
+
+  // With these keys, the browser opens the image's own address in a new tab,
+  // a new window or as a download.
+  function open(event: MouseEvent, image: ImageRecord) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    setOpened(image)
+  }
 
   async function remove(id: string) {
     if (!window.confirm('Remove this image from the list? The file stays on the server.')) return
@@ -49,27 +59,34 @@ export default function ListPage() {
           The image could not be removed. Please try again.
         </p>
       )}
-      {loaded && images.length === 0 && <p>No images yet. Upload a GeoTIFF to start.</p>}
+      {loaded && images.length === 0 && <p className="empty">No images yet. Upload a GeoTIFF to start.</p>}
       <ul className="cards">
         {images.map((image) => (
           <li key={image.id} className="card">
-            <a href={`/images/${image.id}`} target="_blank" rel="noopener">
+            <a href={`/images/${image.id}`} aria-haspopup="dialog" onClick={(event) => open(event, image)}>
               <img src={`/api/images/${image.id}/thumbnail`} alt={image.original_name} />
             </a>
-            <h2>{image.original_name}</h2>
-            <p>
-              <time dateTime={image.uploaded_at}>{new Date(image.uploaded_at).toLocaleString()}</time>
-            </p>
-            <p>
-              {image.width} × {image.height} pixels
-            </p>
-            <p>{bandCount(image.band_count)}</p>
-            <button type="button" aria-label={`Delete ${image.original_name}`} onClick={() => remove(image.id)}>
-              Delete
-            </button>
+            <div className="card-body">
+              <h2>{image.original_name}</h2>
+              <p>
+                <time dateTime={image.uploaded_at}>{new Date(image.uploaded_at).toLocaleString()}</time>
+              </p>
+              <div className="card-foot">
+                <div>
+                  <p>
+                    {image.width} × {image.height} pixels
+                  </p>
+                  <p>{bandCount(image.band_count)}</p>
+                </div>
+                <button type="button" aria-label={`Delete ${image.original_name}`} onClick={() => remove(image.id)}>
+                  Delete
+                </button>
+              </div>
+            </div>
           </li>
         ))}
       </ul>
+      {opened && <ImageDialog image={opened} onClose={() => setOpened(null)} />}
     </main>
   )
 }

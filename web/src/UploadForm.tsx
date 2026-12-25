@@ -13,6 +13,13 @@ function problemWith(file: File): string | null {
   return null
 }
 
+// Decimal units, like the 500 MB limit.
+function fileSize(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`
+  if (bytes < 1_000_000) return `${(bytes / 1000).toFixed(1)} kB`
+  return `${(bytes / 1_000_000).toFixed(1)} MB`
+}
+
 export default function UploadForm({ onUploaded }: { onUploaded: (image: ImageRecord) => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -45,10 +52,21 @@ export default function UploadForm({ onUploaded }: { onUploaded: (image: ImageRe
 
   return (
     <form className="upload" onSubmit={submit}>
-      <label htmlFor="file">GeoTIFF file (.tif or .tiff, up to 500 MB)</label>
       <div className="upload-row">
-        <input ref={input} id="file" type="file" accept=".tif,.tiff" disabled={uploading} onChange={choose} />
+        <div className="file-box">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 16V4m-5 5 5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+          </svg>
+          <div className="file-text">
+            <span className="file-name">
+              {file ? `${file.name} (${fileSize(file.size)})` : 'Choose a file or drop it here'}
+            </span>
+            <label htmlFor="file">GeoTIFF file (.tif or .tiff, up to 500 MB)</label>
+          </div>
+          <input ref={input} id="file" type="file" accept=".tif,.tiff" disabled={uploading} onChange={choose} />
+        </div>
         <button type="submit" disabled={!file || uploading}>
+          {uploading && <span className="spinner" aria-hidden="true" />}
           {uploading ? 'Uploading…' : 'Upload'}
         </button>
       </div>

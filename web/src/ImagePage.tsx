@@ -1,15 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getImage, type ImageRecord } from './api.ts'
-import { bandCount } from './bandCount.ts'
-import PictureViewer from './PictureViewer.tsx'
+import ImageView from './ImageView.tsx'
 
-// "4 bands (blue, unnamed, red, nir)". A file without names gives an empty list.
-function bandText({ band_count, band_names }: ImageRecord): string {
-  const count = bandCount(band_count)
-  if (band_names.length === 0) return count
-  return `${count} (${band_names.map((name) => name || 'unnamed').join(', ')})`
-}
-
+// One image at its own address. The list shows the same view in a dialog.
 export default function ImagePage({ id }: { id: string }) {
   const [image, setImage] = useState<ImageRecord | null>(null)
   const [failure, setFailure] = useState<'not found' | 'not loaded' | null>(null)
@@ -51,27 +44,7 @@ export default function ImagePage({ id }: { id: string }) {
 
   return (
     <main className="image-page">
-      <h1>{image.original_name}</h1>
-      <dl>
-        <dt>Size</dt>
-        <dd>
-          {image.width} × {image.height} pixels
-        </dd>
-        <dt>Bands</dt>
-        <dd>{bandText(image)}</dd>
-        <dt>Data type</dt>
-        <dd>{image.data_type}</dd>
-        <dt>CRS</dt>
-        <dd>{image.crs ?? 'No CRS'}</dd>
-        <dt>Pixel size</dt>
-        <dd>
-          {image.pixel_size
-            ? `${image.pixel_size[0]} × ${image.pixel_size[1]} (CRS units)`
-            : 'Not known'}
-        </dd>
-      </dl>
-      {image.bands_assumed && <p>Band order assumed</p>}
-      <PictureViewer key={image.id} image={image} />
+      <ImageView image={image} />
     </main>
   )
 }

@@ -1,3 +1,25 @@
+/* Neutral dark greys around the pictures, so that their colours look right.
+   The blue accent is only for actions and focus. */
+:root {
+  color-scheme: dark;
+  --background: #111318;
+  --surface: #1a1d24;
+  --raised: #262a33;
+  --border: #2e333d;
+  --border-strong: #6b7280;
+  --text: #e5e7eb;
+  --text-muted: #a1a1aa;
+  --accent: #38bdf8;
+  --accent-hover: #7dd3fc;
+  --on-accent: #0f172a;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  /* Shows where a picture is transparent. It must look different from black. */
+  --canvas: #54565c;
+  --radius: 12px;
+  --radius-small: 8px;
+}
+
 *,
 *::before,
 *::after {
@@ -6,16 +28,24 @@
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+  font-family: 'Segoe UI Variable Text', system-ui, sans-serif;
   line-height: 1.5;
-  color: #1a1a1a;
-  background: #fff;
+  color: var(--text);
+  background: var(--background);
 }
 
 main {
   max-width: 75rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 2rem 1.5rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
 }
 
 button,
@@ -24,54 +54,169 @@ input {
 }
 
 button {
-  padding: 0.35rem 1rem;
-  border: 1px solid #555;
-  border-radius: 4px;
-  background: #f4f4f4;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  color: var(--text);
+  background: var(--raised);
+  font-weight: 500;
   cursor: pointer;
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    border-color 0.2s;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--border-strong);
 }
 
 button:disabled {
-  color: #767676;
-  border-color: #bbb;
+  color: #8b8f99;
   cursor: default;
 }
 
 :focus-visible {
-  outline: 3px solid #1d4ed8;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.upload {
-  margin-bottom: 1.5rem;
+.message {
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }
 
-.upload label {
-  display: block;
-  font-weight: 600;
+/* Upload */
+
+.upload {
+  margin: 1.5rem 0 2rem;
 }
 
 .upload-row {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
+}
+
+.file-box {
+  position: relative;
+  display: flex;
+  flex: 1 1 18rem;
   align-items: center;
-  margin-top: 0.5rem;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem 1.25rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
 }
 
-.upload input {
-  max-width: 100%;
+.file-box:hover:not(:has(input:disabled)) {
+  border-color: var(--accent);
+  background: var(--raised);
 }
 
-.message {
-  color: #a40000;
+.file-box:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.file-box svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.file-text {
+  min-width: 0;
+}
+
+.file-text label {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.file-name {
+  display: block;
+  font-weight: 500;
   overflow-wrap: anywhere;
+}
+
+/* The invisible file input covers the box. So a click or a dropped file
+   anywhere in the box works without extra code. */
+.file-box input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-box input::file-selector-button {
+  cursor: pointer;
+}
+
+.file-box input:disabled,
+.file-box input:disabled::file-selector-button {
+  cursor: default;
+}
+
+.upload button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 8.5rem;
+  min-height: 2.75rem;
+  border-radius: var(--radius);
+}
+
+.upload button:not(:disabled) {
+  border-color: transparent;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.upload button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* List */
+
+.empty {
+  margin: 0;
+  padding: 4rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  text-align: center;
 }
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: 1.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -80,80 +225,196 @@ button:disabled {
 .card {
   display: flex;
   flex-direction: column;
-  padding: 0.75rem;
-  border: 1px solid #ccc;
-  border-radius: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition: border-color 0.2s;
 }
 
-/* The grey shows where a picture is transparent. */
+.card:hover {
+  border-color: var(--border-strong);
+}
+
+.card a {
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
 .card img {
   display: block;
   width: 100%;
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 3;
   object-fit: contain;
-  background: #e5e5e5;
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  background: var(--canvas);
+}
+
+.card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 0.875rem 1rem 1rem;
 }
 
 .card h2 {
-  margin: 0.5rem 0 0.25rem;
+  margin: 0 0 0.25rem;
   font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.375;
   overflow-wrap: anywhere;
 }
 
 .card p {
   margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
 }
 
 .card button {
-  align-self: flex-start;
-  margin-top: 0.75rem;
+  padding: 0 0.75rem;
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 0.875rem;
 }
 
-/* The image page is as high as the window. The picture takes the space that
-   the details leave. */
+.card button:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* Whole image: in a dialog over the list, or alone at its own address. */
+
 .image-page {
-  display: flex;
-  flex-direction: column;
   max-width: none;
   height: 100vh;
   height: 100dvh;
+  padding: 0;
 }
 
-.image-page h1 {
-  margin: 0 0 0.5rem;
-  font-size: 1.25rem;
+.image-dialog {
+  width: calc(100vw - 4rem);
+  max-width: none;
+  height: calc(100vh - 4rem);
+  height: calc(100dvh - 4rem);
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: inherit;
+  background: var(--surface);
+}
+
+.image-dialog[open] {
+  animation: appear 0.2s ease-out;
+}
+
+.image-dialog::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The list must not scroll behind the dialog. The space of the scroll bar
+   stays, so that the list does not jump. */
+html:not(:has(.image-page)) {
+  scrollbar-gutter: stable;
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+/* The picture takes the space that the details leave. */
+.image-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.image-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.image-info {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 2.5rem;
+  min-width: 0;
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  padding: 0;
+}
+
+.image-head h1 {
+  font-size: 1.125rem;
   overflow-wrap: anywhere;
 }
 
-.image-page dl {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 1rem;
+.image-head dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
   margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.375;
 }
 
-.image-page dt {
-  font-weight: 600;
+.image-head dt {
+  color: var(--text-muted);
+  font-size: 0.75rem;
 }
 
-.image-page dd {
+.image-head dd {
   margin: 0;
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
-.image-page p {
-  margin: 0.25rem 0 0;
+.note {
+  margin: 0;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--warning);
+  font-size: 0.8125rem;
 }
 
-/* The grey shows where the picture is transparent. One finger drags the
-   picture, so the browser must not scroll or zoom the page here. */
+/* One finger drags the picture, so the browser must not scroll or zoom the
+   page here. */
 .picture {
   position: relative;
   flex: 1;
   min-height: 0;
-  margin-top: 0.75rem;
   overflow: hidden;
-  background: #e5e5e5;
+  background: var(--canvas);
   touch-action: none;
   user-select: none;
 }
@@ -199,38 +460,98 @@ button:disabled {
 
 .picture img.sharp.loaded {
   opacity: 1;
-  background: #e5e5e5;
+  background: var(--canvas);
 }
 
-/* The white panel keeps the buttons and their focus outline readable on dark
+/* The solid panel keeps the buttons and their focus outline readable on dark
    and bright images. */
 .zoom {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
+  top: 1rem;
+  right: 1rem;
   display: flex;
-  gap: 0.5rem;
-  padding: 0.375rem;
-  border: 1px solid #555;
-  border-radius: 6px;
-  background: #fff;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 40%);
   cursor: default;
 }
 
 .zoom button {
-  min-width: 2.25rem;
-  min-height: 2.25rem;
-  padding: 0 0.5rem;
+  min-width: 2.5rem;
+  padding: 0 0.625rem;
+  border-color: transparent;
+  background: transparent;
+}
+
+.zoom button:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--raised);
+}
+
+.zoom button:focus-visible {
+  outline-offset: -2px;
 }
 
 .picture .sharp-failed {
   position: absolute;
-  bottom: 0.5rem;
-  left: 0.5rem;
-  right: 0.5rem;
+  bottom: 1rem;
+  left: 1rem;
+  right: 1rem;
   width: fit-content;
   margin: 0;
-  padding: 0.25rem 0.5rem;
-  border-radius: 4px;
-  background: #fff;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+
+/* Fingers need larger targets. */
+@media (pointer: coarse) {
+  button {
+    min-height: 2.75rem;
+  }
+
+  .zoom button,
+  .close {
+    min-width: 2.75rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  main {
+    padding: 1.25rem 1rem;
+  }
+
+  .upload button {
+    flex: 1;
+  }
+
+  .image-head {
+    padding: 0.75rem 1rem;
+  }
+
+  .image-dialog {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+
+  .image-dialog[open] {
+    animation: none;
+  }
+
+  .spinner {
+    animation-duration: 3s;
+  }
 }

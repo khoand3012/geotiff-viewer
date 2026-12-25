@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { ApiError, getImage, MAX_FILE_BYTES, type ImageRecord } from './api.ts'
@@ -48,6 +48,21 @@ let fetchMock: Mock<typeof fetch>
 beforeEach(() => {
   fetchMock = vi.fn<typeof fetch>()
   vi.stubGlobal('fetch', fetchMock)
+  // jsdom has no ResizeObserver, and its dialog cannot open or close.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event('close'))
+  }
 })
 
 afterEach(() => {
@@ -78,7 +93,7 @@ describe('the list', () => {
     expect(requests()).toEqual(['GET /api/images'])
   })
 
-  it('shows the details of an image and links to it in a new tab', async () => {
+  it('shows the details of an image and links to it', async () => {
     showPage([record('abc', 'river.tif')])
 
     expect(await screen.findByText('river.tif')).toBeInTheDocument()
@@ -87,7 +102,6 @@ describe('the list', () => {
     expect(screen.getByText('4 bands')).toBeInTheDocument()
     const link = screen.getByRole('link')
     expect(link).toHaveAttribute('href', '/images/abc')
-    expect(link).toHaveAttribute('target', '_blank')
     expect(screen.getByRole('img')).toHaveAttribute('src', '/api/images/abc/thumbnail')
     expect(screen.queryByText(emptyText)).not.toBeInTheDocument()
   })
@@ -117,6 +131,63 @@ describe('the list', () => {
     render(<ListPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent(loadFailedText)
     expect(screen.queryByText(emptyText)).not.toBeInTheDocument()
+  })
+})
+
+describe('the whole image', () => {
+  async function open() {
+    const user = showPage([record('abc', 'river.tif'), record('def', 'city.tif')])
+    await user.click(await screen.findByRole('link', { name: 'river.tif' }))
+    return user
+  }
+
+  it('opens over the list, with its details and zoom buttons', async () => {
+    await open()
+    const dialog = within(screen.getByRole('dialog', { name: 'river.tif' }))
+    expect(dialog.getByRole('img', { name: 'river.tif' })).toHaveAttribute(
+      'src',
+      '/api/images/abc/preview',
+    )
+    expect(dialog.getByText('No CRS')).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument()
+    expect(requests()).toEqual(['GET /api/images']) // the list already has the details
+  })
+
+  it('closes with the button, and then another image can open', async () => {
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'city.tif' }))
+    expect(screen.getByRole('dialog', { name: 'city.tif' })).toBeInTheDocument()
+  })
+
+  it('closes when the browser closes the dialog, for example with Escape', async () => {
+    await open()
+    fireEvent(screen.getByRole('dialog'), new Event('close'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes with a click next to it, but not when a drag ends there', async () => {
+    const user = await open()
+    const dialog = screen.getByRole('dialog')
+    fireEvent.pointerDown(within(dialog).getByRole('img'), { pointerId: 1, button: 2 })
+    fireEvent.click(dialog)
+    expect(dialog).toBeInTheDocument()
+    await user.click(dialog)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it.each(['ctrlKey', 'metaKey', 'shiftKey'])('leaves a click with %s to the browser', async (key) => {
+    showPage([record('abc', 'river.tif')])
+    const link = await screen.findByRole('link')
+    const click = createEvent.click(link, { [key]: true })
+    // jsdom cannot open a link.
+    window.addEventListener('click', (e) => e.preventDefault(), { once: true })
+    let stopped = true
+    document.addEventListener('click', (e) => (stopped = e.defaultPrevented), { once: true })
+    fireEvent(link, click)
+    expect(stopped).toBe(false)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
 

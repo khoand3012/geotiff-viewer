@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a local web app where one user uploads GeoTIFFs, sees them as thumbnails, and opens each whole image in a new tab.
+**Goal:** Build a local web app where one user uploads GeoTIFFs, sees them as thumbnails, and opens each whole image in a modal over the list.
 
 **Architecture:** A Go server receives each upload, runs the GDAL command-line tools to read it and create two WebP pictures, and saves the record in SQLite last. A React app shows the list at `/` and one image at `/images/{id}`. Go serves the API and the built React files from one address.
 
@@ -55,6 +55,7 @@ Do not fix these without a request: files with a colour table show wrong greys, 
 | `web/src/api.ts` | API calls and types |
 | `web/src/view.ts`, `PictureViewer.tsx` | Zoom and pan: the calculations and the component |
 | `web/src/UploadForm.tsx`, `ListPage.tsx`, `ImagePage.tsx`, `App.tsx` | The two pages |
+| `web/src/ImageView.tsx`, `ImageDialog.tsx` | The whole image with its details, and the modal that shows it over the list |
 
 Data on disk: `data/viewer.db`, and `data/images/{id}/` with `original.tif`, `preview.webp`, `thumbnail.webp` and `display.json` (the bands and brightness, for zoom).
 
@@ -573,7 +574,7 @@ Expected: FAIL, `ImagePage` cannot be found
 
 - [x] **Step 3: Implement the page**
 
-`App` reads `window.location.pathname`; two pages do not need a router package. The page fills the window height without scrolling. The picture uses `max-width: 100%`, `max-height: 100%` and `object-fit: contain`. Use a light grey background (`#e5e5e5`), so that transparent areas look different from black ones.
+`App` reads `window.location.pathname`; two pages do not need a router package. The page fills the window height without scrolling. The picture uses `max-width: 100%`, `max-height: 100%` and `object-fit: contain`. Use a medium grey background (`#54565c`), so that transparent areas look different from black ones.
 
 - [x] **Step 4: Run the tests and the build**
 

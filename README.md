@@ -4,7 +4,7 @@ A local web app for GeoTIFF images. You can:
 
 - upload a `.tif` or `.tiff` file (500 MB at most),
 - see a list of your images with thumbnails,
-- open a whole image in a new browser tab,
+- open a whole image over the list (Ctrl+click opens it in a new browser tab),
 - zoom in and move around that image, down to single pixels of the original file,
 - remove an image from the list.
 

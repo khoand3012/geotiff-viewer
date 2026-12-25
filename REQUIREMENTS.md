@@ -8,7 +8,7 @@ A web application where a user can:
 
 1. Upload GeoTIFF images.
 2. See a list of the uploaded images, each with a thumbnail.
-3. Click a thumbnail to open a **new tab** that shows the whole image.
+3. Click a thumbnail to see the whole image. (The original task asked for a **new tab**. The project owner changed this to a modal on 25 December 2026, see section 2.)
 
 Everything else in this document is a proposal that supports these three points.
 
@@ -25,6 +25,7 @@ If sources disagree, the code wins, then this document, then the research report
 | Topic | Decision | Reason |
 | --- | --- | --- |
 | Whole image | One picture that fits the page, with zoom and pan to full detail | Chosen by the project owner after phase 1 worked |
+| Where the whole image opens | In a modal over the list, not in a new tab. The image's own address (`/images/{id}`) still works | Chosen by the project owner. This differs from the original task |
 | Zoom method | The page zooms the large picture. When it stops moving, the server cuts the visible area from the original file. No tiles | One GDAL command took 0.6 seconds or less on the 10,980-pixel images. No tile files and no map library are needed |
 | Picture format | WebP for both pictures | Small files, with transparency. One format is simpler to create and test |
 | Thumbnail | 256 pixels, made from the large picture with average resampling | Avoids reading the GeoTIFF twice. Averaging prevents a grainy thumbnail |
@@ -63,7 +64,7 @@ If sources disagree, the code wins, then this document, then the research report
 | --- | --- | --- |
 | Upload, one file at a time | Zoom with two fingers on a touch screen | Login and permissions |
 | List with thumbnails | Several files at once | Editing or analysis, such as NDVI |
-| Whole image in a new tab | Restore or permanently delete an image | Search and STAC catalogue |
+| Whole image in a modal | Restore or permanently delete an image | Search and STAC catalogue |
 | Clear error messages | Choose which bands to show | Other formats |
 | Delete button that hides an image | | |
 | Zoom and pan to full detail | | |
@@ -92,13 +93,14 @@ As a user, I want to see a list of my images with thumbnails, so that I can find
 - [x] When there are no images, a message tells me to upload one.
 
 ### Story 3: View the whole image
-As a user, I want to click a thumbnail and see the whole image in a new tab, so that I can look at it without losing the list.
+As a user, I want to click a thumbnail and see the whole image in a modal, so that I can look at it without leaving the list.
 
-- [x] Clicking a thumbnail opens a new tab. The list stays open in the first tab.
-- [x] The whole image is visible and fits the window, with no part cut off.
-- [x] The page shows the file name, size in pixels, bands, data type, CRS and pixel size.
-- [x] If there is no CRS, the page says "No CRS" and still shows the image.
-- [x] The tab has its own address (`/images/{id}`) that still works after a reload.
+- [x] Clicking a thumbnail opens a modal over the list. No new tab opens.
+- [x] The modal closes with its "Close" button, the Escape key or a click next to it. The list is then as it was before.
+- [x] The whole image is visible and fits the modal, with no part cut off.
+- [x] The modal shows the file name, size in pixels, bands, data type, CRS and pixel size.
+- [x] If there is no CRS, the modal says "No CRS" and still shows the image.
+- [x] The image also has its own address (`/images/{id}`), which shows the same view as a full page and works after a reload. Ctrl+click on a thumbnail opens it in a new tab.
 - [x] An unknown address shows "Image not found".
 
 ### Story 4: Remove an image from the list
@@ -215,7 +217,7 @@ Each step gives something that you can show.
 | 1 | A Go package that runs GDAL: GeoTIFF in, pictures and metadata out | All files in section 9 give the expected result |
 | 2 | The API, with storage | You can upload and list with `curl` |
 | 3 | The list page with upload | Stories 1 and 2 pass |
-| 4 | The image page in a new tab | Story 3 passes |
+| 4 | The whole image in a modal, and the image page | Story 3 passes |
 | 5 | Errors, tests and a README | Section 10 is complete |
 
 Start with step 1. It has all the GIS logic, and you can test it without a web page.
