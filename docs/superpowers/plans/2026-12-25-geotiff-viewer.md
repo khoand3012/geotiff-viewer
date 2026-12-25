@@ -22,7 +22,7 @@
 - The pages must also work over plain HTTP from another computer. Do not use browser functions that need HTTPS or localhost, such as `crypto.randomUUID` or the clipboard, and use only relative addresses such as `/api/images`.
 - The delete button only hides an image. Nothing except the clean-up of a failed upload may delete files in `data/images`.
 - Save the database record last. After any failure, delete the image's folder.
-- Phase 2 items (REQUIREMENTS section 3) are not built. Of the research report's nine changes, only three are built, one of them in part: transparency from the file's mask, 422 for damaged pixel data, and average resampling for the thumbnail only.
+- Items marked phase 2 in REQUIREMENTS section 3 are not built. Of the research report's nine changes, only three are built, one of them in part: transparency from the file's mask, 422 for damaged pixel data, and average resampling for the thumbnail only.
 - If `go` is not found in a terminal, restart the terminal or app, or use `C:\Program Files\Go\bin\go.exe`.
 
 ## Known limits, accepted by the owner
@@ -49,12 +49,14 @@ Do not fix these without a request: files with a colour table show wrong greys, 
 | `internal/store/store.go` | SQLite records |
 | `internal/api/api.go` | Routes, JSON and error responses |
 | `internal/api/upload.go` | The upload steps |
+| `internal/raster/region.go`, `internal/api/region.go` | Cut one area from the original file, for zoom |
 | `internal/api/static.go` | Serve the built React files |
 | `testdata/` | The six small synthetic test files |
 | `web/src/api.ts` | API calls and types |
+| `web/src/view.ts`, `PictureViewer.tsx` | Zoom and pan: the calculations and the component |
 | `web/src/UploadForm.tsx`, `ListPage.tsx`, `ImagePage.tsx`, `App.tsx` | The two pages |
 
-Data on disk: `data/viewer.db`, and `data/images/{id}/` with `original.tif`, `preview.webp` and `thumbnail.webp`.
+Data on disk: `data/viewer.db`, and `data/images/{id}/` with `original.tif`, `preview.webp`, `thumbnail.webp` and `display.json` (the bands and brightness, for zoom).
 
 ---
 
@@ -620,4 +622,132 @@ Expected: no `data/`, `web/dist/` or `node_modules/`, and no `.tif` outside `tes
 ```bash
 git add README.md internal/api/sentinel_test.go REQUIREMENTS.md
 git commit -m "docs: add README and final checks"
+```
+
+### Task 9: Cut an area from the original file
+
+**Files:**
+- Create: `internal/raster/region.go`, `internal/api/region.go`
+- Modify: `internal/raster/render.go`, `internal/api/api.go`
+- Test: `internal/raster/region_test.go`, `internal/api/region_test.go`
+
+**Interfaces:**
+- Consumes: `Renderer.run`, `FitSize`, `Percentiles`, `handler.find`
+- Produces:
+
+```go
+// Window is an area of the original image, in its pixels.
+type Window struct{ X, Y, Width, Height int }
+
+// Region writes the area win of the TIFF file at src to dst as a WebP file, with
+// the bands and brightness that Render saved in dir. The longest side is at
+// most 2048 pixels, and the area is never enlarged. win must be inside the image.
+func (r Renderer) Region(ctx context.Context, src, dir string, win Window, dst string) error
+```
+
+`Render` also writes `display.json` in `dir`, for example `{"bands":[3,2,1],"scale":[[312,2541],[305,2380],[298,2207]]}`. An entry of `scale` is `null` when that band is not stretched.
+
+- [ ] **Step 1: Write the failing tests**
+
+Raster tests, each after `Inspect` and `Render` on the same file:
+
+- `multispectral_4band.tif`, the whole image as the window: 480 × 480, and the pixels are the same as in `preview.webp`. This proves that the bands and the brightness match.
+- `multispectral_4band.tif`, window `{100, 50, 200, 120}`: 200 × 120, and the colours at a few points are close to those of `preview.webp` at the same places (WebP loses a little, so allow a small difference).
+- `multispectral_4band.tif`, window `{0, 0, 40, 40}`: the empty corner is transparent.
+- `scene_c_utm.tif` (8-bit): `display.json` has three `null` scales, and a window has colours close to the preview.
+- A one-band file: the region is grey.
+- A 3000 × 1000 file, the whole image as the window: the result is 2048 × 683.
+- The folder `dir` has the same files before and after `Region`.
+
+API tests:
+
+- After an upload, `GET /api/images/{id}/region?x=10&y=20&width=100&height=50` returns 200, `image/webp` and a 100 × 50 picture.
+- 400 with `The area is not inside the image.` for: a missing value, text, a decimal number, a negative `x`, width 0, `x + width` one over the image width, and numbers so large that a sum would overflow.
+- 404 with `Image not found.` for an unknown and for a hidden image.
+- No temporary file remains after a request.
+
+- [ ] **Step 2: Run the tests and see them fail**
+
+Run: `go test ./internal/raster ./internal/api`
+Expected: FAIL, `undefined: Window`
+
+- [ ] **Step 3: Implement**
+
+Use GDAL step 6 of REQUIREMENTS section 6, with `EMPTY_DIR`. `Render` and `Region` must build the `-scale` options with the same code. Write the picture to a temporary folder of the system, not to `data/images`, and delete it after the response. When the user moves on, the browser cancels the request: stop GDAL (the request's context does this) and do not log it as an error.
+
+- [ ] **Step 4: Run the tests and see them pass**
+
+Run: `go test ./...` and `go vet ./...`
+Expected: `ok` for all packages
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add internal
+git commit -m "feat: cut an area of an image for zoom"
+```
+
+### Task 10: Zoom and pan on the image page
+
+**Files:**
+- Create: `web/src/view.ts`, `web/src/PictureViewer.tsx`
+- Modify: `web/src/ImagePage.tsx`, `web/src/styles.css`, `README.md` (features and known limits)
+- Test: `web/src/view.test.ts`, `web/src/PictureViewer.test.tsx`, `web/src/ImagePage.test.tsx`
+
+**Interfaces:**
+- Consumes: `GET /api/images/{id}/region` from Task 9, `ImageRecord`
+- Produces:
+
+```ts
+export interface Size { width: number; height: number }
+// scale: screen (CSS) pixels for one image pixel. x, y: the top left corner of the image in the frame.
+export interface View { scale: number; x: number; y: number }
+export interface Area { x: number; y: number; width: number; height: number }
+export const MAX_SCALE = 8;
+export const PREVIEW_SIDE = 2048; // same value as the server
+export function fitView(image: Size, frame: Size): View;
+export function zoomAt(view: View, factor: number, px: number, py: number, image: Size, frame: Size): View;
+export function moveBy(view: View, dx: number, dy: number, image: Size, frame: Size): View;
+export function visibleArea(view: View, image: Size, frame: Size): Area; // whole image pixels, inside the image
+export function needsSharp(view: View, image: Size, pixelRatio: number): boolean;
+
+export default function PictureViewer({ image }: { image: ImageRecord })
+```
+
+- [ ] **Step 1: Write the failing tests for `view.ts`**
+
+- `fitView`: a 4000 × 2000 image in a 1000 × 1000 frame has scale 0.25 and is in the middle (`x` 0, `y` 250). A 100 × 50 image keeps scale 1 and is in the middle.
+- `zoomAt`: the image point under `px, py` stays there when the picture is larger than the frame. The scale stays between the fit scale and `MAX_SCALE`. Zooming out fully gives the same result as `fitView`.
+- `moveBy`: no empty space appears between the picture and the edge of the frame on a side where the picture is larger than the frame. On a side where it is smaller, it stays in the middle.
+- `visibleArea`: whole numbers, inside the image, at least 1 × 1, and it covers everything visible.
+- `needsSharp`: false for an image of 2048 pixels or less at every scale. For a 10,980-pixel image: false at the fit scale of a 700-pixel frame, true at scale 1, and it uses `pixelRatio`.
+
+- [ ] **Step 2: Write the failing tests for the component**
+
+- The mouse wheel up makes the picture larger, and the event's default action is prevented. The wheel down at the smallest zoom changes nothing.
+- Dragging moves the picture. Releasing the button ends the move.
+- `+`, `−` and `Fit` are buttons with the names `Zoom in`, `Zoom out` and `Fit`. `Fit` and a double-click on the picture show the whole image. Two fast clicks on `+` zoom in twice and do not reset.
+- A 10,980-pixel image: 200 ms after the last movement, one request goes to `/api/images/{id}/region` with the visible area. Many wheel events cause one request. A new movement cancels a request that is still running. An answer that arrives late is not shown in the wrong place.
+- A 480-pixel image: no region request at any zoom.
+- The region request fails: shows `The sharp picture could not be loaded.`, and the buttons still work. The message disappears after the next success. A cancelled request shows no message.
+
+- [ ] **Step 3: Run the tests and see them fail**
+
+Run in `web/`: `npm test`
+Expected: FAIL, `view.ts` cannot be found
+
+- [ ] **Step 4: Implement**
+
+Add no packages. Show `/preview` at the size of the whole image multiplied by the scale. Put the sharp picture on top, at the place of its own area, so that it stays correct while the user moves. Load it with `fetch` and an `AbortController`, and free each object URL. React adds wheel listeners as passive, so add this one with `addEventListener` and `{ passive: false }`. When the frame changes size, a picture at the fit scale stays fitted. When one image pixel is larger than one screen pixel, use `image-rendering: pixelated`, so that single pixels are clear and not blurred.
+
+- [ ] **Step 5: Run the tests and the build**
+
+Run in `web/`: `npm test`, `npm run lint`, `npm run build`
+Expected: all pass
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add web README.md
+git commit -m "feat: zoom and pan the whole image"
 ```

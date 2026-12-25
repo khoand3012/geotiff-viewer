@@ -24,7 +24,8 @@ If sources disagree, the code wins, then this document, then the research report
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
-| Whole image | One picture that fits the page. Full-detail zoom is phase 2 | Meets the task. Zoom can be added after phase 1 works |
+| Whole image | One picture that fits the page, with zoom and pan to full detail | Chosen by the project owner after phase 1 worked |
+| Zoom method | The page zooms the large picture. When it stops moving, the server cuts the visible area from the original file. No tiles | One GDAL command took 0.6 seconds or less on the 10,980-pixel images. No tile files and no map library are needed |
 | Picture format | WebP for both pictures | Small files, with transparency. One format is simpler to create and test |
 | Thumbnail | 256 pixels, made from the large picture with average resampling | Avoids reading the GeoTIFF twice. Averaging prevents a grainy thumbnail |
 | Resampling of the large picture | GDAL's default (nearest pixel) | Does not slow down the first read of a large file |
@@ -59,11 +60,12 @@ If sources disagree, the code wins, then this document, then the research report
 
 | Phase 1: must have | Phase 2: only if agreed | Not included |
 | --- | --- | --- |
-| Upload, one file at a time | Zoom to full detail with tiles | Login and permissions |
+| Upload, one file at a time | Zoom with two fingers on a touch screen | Login and permissions |
 | List with thumbnails | Several files at once | Editing or analysis, such as NDVI |
 | Whole image in a new tab | Restore or permanently delete an image | Search and STAC catalogue |
 | Clear error messages | Choose which bands to show | Other formats |
 | Delete button that hides an image | | |
+| Zoom and pan to full detail | | |
 
 ## 4. User stories
 
@@ -108,6 +110,16 @@ As a user, I want to remove an image from the list, so that I see only the image
 - [x] The address of a removed image shows "Image not found".
 - [x] The files and the record stay on the server.
 
+### Story 5: Zoom and pan
+As a user, I want to zoom in and move around the image, so that I can see the small details.
+
+- [ ] The mouse wheel over the picture zooms in and out. The point under the mouse stays in place, and the page does not scroll.
+- [ ] Dragging the picture moves it. The picture cannot be lost outside the frame.
+- [ ] The smallest zoom shows the whole image. The largest zoom shows one image pixel as 8 screen pixels.
+- [ ] The buttons "+", "−" and "Fit" work with the mouse, the keyboard and touch. "Fit" and a double-click show the whole image again.
+- [ ] When I stop moving, the visible area becomes sharp, down to single pixels of the original file, with the same colours and brightness.
+- [ ] While the sharp picture loads, the blurry one stays visible. If it cannot be loaded, a message says so, and zoom and pan still work.
+
 ## 5. How to display the image
 
 These rules apply to both the thumbnail and the large picture. They were tested on the seven files in section 9.
@@ -127,7 +139,7 @@ These rules apply to both the thumbnail and the large picture. They were tested 
 | Thumbnail | 256 pixels | WebP |
 | Large picture | 2048 pixels | WebP |
 
-Known limit: the Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows all of it, but not all its detail. Zoom in phase 2 would solve this.
+The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows all of it, but not all its detail. When the user zooms in, the server cuts the visible area from the original file. This cut has at most 2048 pixels on its longest side, and uses the bands and brightness of the large picture.
 
 ## 6. Proposed design
 
@@ -153,12 +165,16 @@ Checked with GDAL 3.13.4 on 25 December 2026. The full chain gave the expected c
 4. `gdal_translate -ot Byte -scale_1 ... -a_nodata none -colorinterp red,green,blue,alpha -of WEBP -co QUALITY=80` makes the large picture. For `uint8`, leave out the `-scale` options.
 5. `gdal_translate -r average -outsize ... -of WEBP -co QUALITY=80` makes the thumbnail from the large picture.
 
+For zoom, one command cuts an area from the original file:
+
+6. `gdal_translate -if GTiff -ot Byte -b ... -b mask,N -scale_1 ... -srcwin X Y WIDTH HEIGHT -outsize ... -a_nodata none -colorinterp red,green,blue,alpha -of WEBP -co QUALITY=80`. The bands and the `-scale` values are the ones used for the large picture. The upload saves them in `display.json` in the image's folder. For `uint8`, leave out the `-scale` options. Checked on `multispectral_4band.tif`: the result has the same pixels as steps 2 and 4.
+
 Rules for running them:
 
 - Pass arguments as a list, never through a shell. Never put the user's file name in a command.
 - Set a time limit for each command. Proposal: 60 seconds.
 - Use the exit code to decide if a command failed. GDAL printed an error for `multispectral_4band_cog.tif` but still succeeded.
-- Use `EMPTY_DIR` only in steps 1 and 2. In step 3 it makes GDAL fail without a message.
+- Use `EMPTY_DIR` only in steps 1, 2 and 6. In step 3 it makes GDAL fail without a message.
 - Set `GDAL_PAM_ENABLED=NO`, so that GDAL does not write extra `.aux.xml` files.
 - Delete temporary files after success and after failure.
 
@@ -172,6 +188,7 @@ Rules for running them:
 | `DELETE /api/images/{id}` | Hide one image. Deletes no files | 204 | 404 |
 | `GET /api/images/{id}/thumbnail` | Small WebP | 200 | 404 |
 | `GET /api/images/{id}/preview` | Large WebP | 200 | 404 |
+| `GET /api/images/{id}/region?x=&y=&width=&height=` | WebP of one area, given in pixels of the original image. Longest side 2048 pixels at most, never enlarged | 200 | 400 the area is missing or not inside the image, 404 |
 
 Any request can also return 500, for a GDAL time limit or an unexpected error. Every error has a clear message.
 
