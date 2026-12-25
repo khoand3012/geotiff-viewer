@@ -33,6 +33,8 @@ The project owner makes the decisions. The tech lead grades the finished work.
 | Pixel limit | None. The file size limit and the time limit for each GDAL command still apply | Chosen by the project owner. Known risk: a small harmful file can use a lot of time or memory |
 | Damaged pixel data | Reject with status 422 and a clear message | The user learns that the file is the problem |
 | Transparency | Use the file's mask: declared NoData, alpha band or internal mask | GDAL gives this mask directly |
+| Delete button | It only hides the image. The files and the record stay on the server. No restore function in phase 1 | Chosen by the project owner. Nothing is lost by a wrong click. Known limit: disk space is not freed |
+| Cancel during the last step | Accepted as a known limit. If an upload is cancelled in the few milliseconds while the record is saved, a list entry without files can remain | Very rare. The user can remove the entry with the delete button |
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner. Where the report and this document differ, follow this document |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
@@ -53,8 +55,9 @@ The project owner makes the decisions. The tech lead grades the finished work.
 | --- | --- | --- |
 | Upload, one file at a time | Zoom to full detail with tiles | Login and permissions |
 | List with thumbnails | Several files at once | Editing or analysis, such as NDVI |
-| Whole image in a new tab | Delete an image | Search and STAC catalogue |
+| Whole image in a new tab | Restore or permanently delete an image | Search and STAC catalogue |
 | Clear error messages | Choose which bands to show | Other formats |
+| Delete button that hides an image | | |
 
 ## 4. User stories
 
@@ -88,6 +91,16 @@ As a user, I want to click a thumbnail and see the whole image in a new tab, so 
 - [ ] If there is no CRS, the page says "No CRS" and still shows the image.
 - [ ] The tab has its own address (`/images/{id}`) that still works after a reload.
 - [ ] An unknown address shows "Image not found".
+
+### Story 4: Remove an image from the list
+As a user, I want to remove an image from the list, so that I see only the images I need.
+
+- [ ] Each item in the list has a "Delete" button.
+- [ ] Before anything happens, the page asks: "Remove this image from the list? The file stays on the server."
+- [ ] If I agree, the image disappears from the list without a page reload. If I cancel, nothing changes.
+- [ ] The image stays hidden after I reload the page or restart the server.
+- [ ] The address of a removed image shows "Image not found".
+- [ ] The files and the record stay on the server.
 
 ## 5. How to display the image
 
@@ -150,6 +163,7 @@ Rules for running them:
 | `POST /api/images` | Upload one file | 201 with the image details | 400 no file sent, 413 too large, 422 not a readable TIFF, damaged pixel data or complex-number data |
 | `GET /api/images` | List, newest first | 200 | |
 | `GET /api/images/{id}` | Details of one image | 200 | 404 |
+| `DELETE /api/images/{id}` | Hide one image. Deletes no files | 204 | 404 |
 | `GET /api/images/{id}/thumbnail` | Small WebP | 200 | 404 |
 | `GET /api/images/{id}/preview` | Large WebP | 200 | 404 |
 
@@ -157,7 +171,7 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 
 ### Image record
 
-`id` (UUID), `original_name`, `uploaded_at` (UTC), `file_size`, `width`, `height`, `band_count`, `band_names`, `data_type`, `nodata`, `crs` (can be empty), `pixel_size` (can be empty), `bands_assumed` (true or false).
+`id` (UUID), `original_name`, `uploaded_at` (UTC), `file_size`, `width`, `height`, `band_count`, `band_names`, `data_type`, `nodata`, `crs` (can be empty), `pixel_size` (can be empty), `bands_assumed` (true or false). The database also keeps `hidden`, which the API does not return.
 
 ## 7. Quality and safety
 

@@ -19,13 +19,14 @@
 - Maximum file size: 500 MB = `500_000_000` bytes. Time limit: 60 seconds for each GDAL command.
 - No limit on the number of pixels (owner's decision).
 - The server listens on `127.0.0.1` only.
+- The delete button only hides an image. Nothing except the clean-up of a failed upload may delete files in `data/images`.
 - Save the database record last. After any failure, delete the image's folder.
 - Phase 2 items (REQUIREMENTS section 3) are not built. Of the research report's nine changes, only three are built, one of them in part: transparency from the file's mask, 422 for damaged pixel data, and average resampling for the thumbnail only.
 - If `go` is not found in a terminal, restart the terminal or app, or use `C:\Program Files\Go\bin\go.exe`.
 
 ## Known limits, accepted by the owner
 
-Do not fix these without a request: files with a colour table show wrong greys, and undeclared NaN values can spoil the brightness. Such a file must still not crash the server.
+Do not fix these without a request: files with a colour table show wrong greys, undeclared NaN values can spoil the brightness, and a cancel during the few milliseconds of `store.Insert` can leave a list entry without files. Such a file must still not crash the server.
 
 ## Review Focus
 
@@ -339,7 +340,7 @@ The upload is `multipart/form-data` with one field named `file`. Every error res
 | `ErrTimeout` | 500 | `The image took too long to process.` |
 | Anything else | 500 | `Something went wrong. Please try again.` (details go to the log only) |
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Use `httptest`, `t.TempDir()` and the real `Renderer`.
 
@@ -352,29 +353,70 @@ Use `httptest`, `t.TempDir()` and the real `Renderer`.
 - `TestConcurrentUse`, in `internal/store/store_test.go`: 50 goroutines each call `Insert`, `List` and `Get` on one store. No call returns an error, and the list then has 50 items. Check that it fails when `SetMaxOpenConns(1)` is removed for a moment, then put that line back.
 - `TestUnknownImage`: `/api/images/nope`, and its `/thumbnail` and `/preview`, all return 404 with JSON.
 
-- [ ] **Step 2: Run the tests and see them fail**
+- [x] **Step 2: Run the tests and see them fail**
 
 Run: `go test ./internal/api/`
 Expected: FAIL, `undefined: New`
 
-- [ ] **Step 3: Implement the read routes**
+- [x] **Step 3: Implement the read routes**
 
 Use patterns such as `GET /api/images/{id}`. Always look up the id in the store first, and build the file path only from the stored id.
 
-- [ ] **Step 4: Implement the upload**
+- [x] **Step 4: Implement the upload**
 
 Use `r.MultipartReader()`, not `ParseMultipartForm`, so that the file goes directly to `original.tif`. Limit the whole body with `http.MaxBytesReader` at `MaxFileBytes` + 1 MiB, and count the file's own bytes for the exact limit. Then `Inspect`, `Render`, `Insert`. One deferred function deletes the image's folder unless `Insert` succeeded. Pass `r.Context()` to every step, so that a cancelled request also stops GDAL. Run `go get github.com/google/uuid` for the id.
 
-- [ ] **Step 5: Run the tests and see them pass**
+- [x] **Step 5: Run the tests and see them pass**
 
 Run: `go test ./...`
 Expected: `ok` for all packages
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add go.mod go.sum internal/api internal/store/store_test.go
 git commit -m "feat: add image upload and read API"
+```
+
+#### Addition: hide an image (owner's decision after the first part of this task)
+
+**Files:** modify `internal/store/store.go`, `internal/store/store_test.go`, `internal/api/api.go`, `internal/api/api_test.go`
+
+**Interfaces, new:**
+
+```go
+// Hide keeps the record but removes it from List and Get.
+// It returns ErrNotFound when the id is unknown or already hidden.
+func (s *Store) Hide(ctx context.Context, id string) error
+// AllIDs returns the id of every record, hidden ones included.
+func (s *Store) AllIDs(ctx context.Context) ([]string, error)
+```
+
+Route: `DELETE /api/images/{id}` returns 204 with no body, or 404 `Image not found.`
+
+- [ ] **Step 7: Write the failing tests**
+
+- `TestHide` (store): insert A and B, hide A. `List` has only B; `Get` of A and a second `Hide` of A return `ErrNotFound`; `AllIDs` has A and B. After closing and opening the store again, A is still hidden.
+- `TestHideUnknown` (store): `ErrNotFound`.
+- `TestDeleteImage` (API): upload two images and delete the first. The answer is 204 with an empty body. The list has only the second. `/api/images/{id}`, `/thumbnail` and `/preview` of the first return 404. Its three files are still in `images/{id}`. A second delete, and a delete of `nope`, return 404.
+
+- [ ] **Step 8: Run them and see them fail**
+
+Run: `go test ./internal/store/ ./internal/api/`
+Expected: FAIL, `Hide` is undefined
+
+- [ ] **Step 9: Implement**
+
+Add the column `hidden INTEGER NOT NULL DEFAULT 0` to the `images` table. No migration is needed, because no database exists yet. `store.Image` does not change.
+
+- [ ] **Step 10: Run all tests and commit**
+
+Run: `go test ./...`
+Expected: `ok` for all packages
+
+```bash
+git add internal/store internal/api
+git commit -m "feat: hide an image with the delete route"
 ```
 
 ### Task 5: The server program
@@ -390,6 +432,7 @@ git commit -m "feat: add image upload and read API"
 ```go
 func WithStatic(apiHandler http.Handler, webDir string) http.Handler
 // RemoveOrphans deletes folders in imagesDir that have a UUID name and no record.
+// A hidden image has a record (use AllIDs), so its folder stays.
 func RemoveOrphans(ctx context.Context, st *store.Store, imagesDir string) error
 ```
 
@@ -398,7 +441,7 @@ Flags: `-addr` (default `127.0.0.1:8080`), `-data` (default `data`), `-web` (def
 - [ ] **Step 1: Write the failing tests**
 
 - `TestWithStatic`, with a folder that holds `index.html` and `assets/app.js`: `/` and `/images/abc` return `index.html`; `/assets/app.js` returns the script; `/assets/missing.js` returns 404; `/api/nope` returns the JSON 404.
-- `TestRemoveOrphans`: a UUID folder with a record stays; a UUID folder without a record is deleted; a folder named `notes` stays.
+- `TestRemoveOrphans`: a UUID folder with a record stays; a UUID folder whose record is hidden stays; a UUID folder without a record is deleted; a folder named `notes` stays.
 
 - [ ] **Step 2: Run the tests and see them fail**
 
@@ -455,6 +498,7 @@ export class ApiError extends Error { status: number }
 export function listImages(): Promise<ImageRecord[]>;
 export function getImage(id: string): Promise<ImageRecord>;
 export function uploadImage(file: File): Promise<ImageRecord>;
+export function deleteImage(id: string): Promise<void>;
 ```
 
 - [ ] **Step 1: Create the project**
@@ -477,6 +521,11 @@ Replace `fetch` with a fake in each test.
   - Larger than `MAX_FILE_BYTES` (define `size` on the `File`): `The file is too large. The limit is 500 MB.`
   - Choosing a correct file afterwards removes the message.
 - The upload request fails without an answer (`fetch` rejects): shows `The upload did not finish. Check that the server is running and try again.`, and the button works again.
+- Delete: each image has a `Delete` button. It calls `window.confirm` with `Remove this image from the list? The file stays on the server.`
+  - Answer yes: `DELETE /api/images/{id}` is sent, and the image leaves the list with no page reload. If it was the last one, the empty-list message appears.
+  - Answer no: nothing is sent, and the image stays.
+  - The answer is 404: the image leaves the list, because it is already hidden.
+  - Any other failure: the image stays, and the page shows `The image could not be removed. Please try again.`
 - The list cannot be loaded: shows `The images could not be loaded. Is the server running?`
 
 - [ ] **Step 3: Run the tests and see them fail**
@@ -559,7 +608,7 @@ Expected: everything passes, and `go test -v -run Sentinel ./internal/api` shows
 
 - [ ] **Step 3: Write the README**
 
-Cover: what the app does; install (Go, Node.js, and GDAL with its PATH entry); build and run (`npm --prefix web install`, `npm --prefix web run build`, `go run ./cmd/server`, open `http://127.0.0.1:8080`); development with `npm run dev`; all tests and one test (`go test ./internal/raster -run TestSelectBands`); known limits; and that the app has no login, so it must stay on the local machine. Add the credit `Contains modified Copernicus Sentinel data 2024` for any screenshot of the Sentinel-2 image.
+Cover: what the app does; install (Go, Node.js, and GDAL with its PATH entry); build and run (`npm --prefix web install`, `npm --prefix web run build`, `go run ./cmd/server`, open `http://127.0.0.1:8080`); development with `npm run dev`; all tests and one test (`go test ./internal/raster -run TestSelectBands`); known limits, including that the delete button does not free disk space; and that the app has no login, so it must stay on the local machine. Add the credit `Contains modified Copernicus Sentinel data 2024` for any screenshot of the Sentinel-2 image.
 
 - [ ] **Step 4: Check the acceptance criteria in a browser**
 
