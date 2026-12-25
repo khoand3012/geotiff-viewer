@@ -18,6 +18,8 @@ Everything else in this document is a proposal that supports these three points.
 
 The project owner makes the decisions. The tech lead grades the finished work.
 
+If sources disagree, the code wins, then this document, then the research report and notes.
+
 **Decided on 25 December 2026:**
 
 | Topic | Decision | Reason |
@@ -38,7 +40,7 @@ The project owner makes the decisions. The tech lead grades the finished work.
 | Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand |
 | Network access | The default address is this computer only (`127.0.0.1:8080`). Start with `-addr 0.0.0.0:8080` to open the app to the office network | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
 | Uploads sent by other websites | Not blocked | This is a demo. Known risk: a web page open in the user's browser could add files. Add a check before any production use |
-| Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner. Where the report and this document differ, follow this document |
+| Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
 **Assumptions, used unless the project owner changes them:**

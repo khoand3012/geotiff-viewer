@@ -7,4 +7,12 @@ Read these two files before you change anything. Do not copy their content here.
 - [REQUIREMENTS.md](REQUIREMENTS.md): what to build and why. It has the decisions, scope, acceptance criteria, display rules, GDAL commands, API and test files.
 - [Implementation plan](docs/superpowers/plans/2026-12-25-geotiff-viewer.md): how to build it. It has the file structure, interfaces, tasks, and the build and test commands. Its checkboxes show the progress.
 
-If they disagree, follow REQUIREMENTS.md and tell the user.
+## Source of truth
+
+When two sources disagree, the higher one wins:
+
+1. The code
+2. [REQUIREMENTS.md](REQUIREMENTS.md)
+3. The research: `reports/Displaying GeoTIFF images on the web.md` and the notes in `research_notes/`
+
+The implementation plan is a work list, not a source of truth. When you find a difference, tell the user and correct the lower document. Do not change working code only to match a document. A requirement that is not built yet is not a difference: it is work to do.
