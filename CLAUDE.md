@@ -13,6 +13,6 @@ When two sources disagree, the higher one wins:
 
 1. The code
 2. [REQUIREMENTS.md](REQUIREMENTS.md)
-3. The research: `reports/Displaying GeoTIFF images on the web.md` and the notes in `research_notes/`
+3. The research: [the report](docs/research/displaying-geotiff-on-the-web.md) and the notes in `docs/research/notes/`
 
 The implementation plan is a work list, not a source of truth. When you find a difference, tell the user and correct the lower document. Do not change working code only to match a document. A requirement that is not built yet is not a difference: it is work to do.
