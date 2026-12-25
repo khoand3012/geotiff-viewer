@@ -24,7 +24,8 @@ The project owner makes the decisions. The tech lead grades the finished work.
 | --- | --- | --- |
 | Whole image | One picture that fits the page. Full-detail zoom is phase 2 | Meets the task. Zoom can be added after phase 1 works |
 | Picture format | WebP for both pictures | Small files, with transparency. One format is simpler to create and test |
-| Thumbnail | 256 pixels, made from the large picture | Avoids reading the GeoTIFF twice |
+| Thumbnail | 256 pixels, made from the large picture with average resampling | Avoids reading the GeoTIFF twice. Averaging prevents a grainy thumbnail |
+| Resampling of the large picture | GDAL's default (nearest pixel) | Does not slow down the first read of a large file |
 | Backend | Go, which runs the GDAL command-line tools to read GeoTIFFs and create pictures | Chosen by the project owner. Go has no equivalent of rasterio, and the GDAL tools need no C compiler |
 | Image processing | GDAL commands run as separate programs, with a time limit | A slow command can be stopped, and a GDAL crash does not stop the server |
 | Complex-number data | Reject with a clear message | Needs special handling that is not in the task |
@@ -32,7 +33,7 @@ The project owner makes the decisions. The tech lead grades the finished work.
 | Pixel limit | None. The file size limit and the time limit for each GDAL command still apply | Chosen by the project owner. Known risk: a small harmful file can use a lot of time or memory |
 | Damaged pixel data | Reject with status 422 and a clear message | The user learns that the file is the problem |
 | Transparency | Use the file's mask: declared NoData, alpha band or internal mask | GDAL gives this mask directly |
-| Research report | Of its nine suggested changes, only two are added: transparency from the mask, and 422 for damaged pixel data. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner. Where the report and this document differ, follow this document |
+| Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner. Where the report and this document differ, follow this document |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
 **Assumptions, used unless the project owner changes them:**
@@ -130,7 +131,7 @@ Checked with GDAL 3.13.4 on 25 December 2026. The full chain gave the expected c
 2. `gdal_translate -if GTiff -ot Float64 -b ... -b mask,N -outsize ...` makes one small temporary GeoTIFF with the chosen bands. The last band is the mask. For a grey picture, repeat the band three times, because WebP needs 3 or 4 bands. Leave out `-outsize` if the image is already small enough. Otherwise give both width and height, at least 1 pixel each.
 3. For types other than `uint8`, convert the small file to raw values (`-of ENVI`). Go calculates the percentiles from them, without masked pixels.
 4. `gdal_translate -ot Byte -scale_1 ... -a_nodata none -colorinterp red,green,blue,alpha -of WEBP -co QUALITY=80` makes the large picture. For `uint8`, leave out the `-scale` options.
-5. `gdal_translate -outsize ... -of WEBP -co QUALITY=80` makes the thumbnail from the large picture.
+5. `gdal_translate -r average -outsize ... -of WEBP -co QUALITY=80` makes the thumbnail from the large picture.
 
 Rules for running them:
 

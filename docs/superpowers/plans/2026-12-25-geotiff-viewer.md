@@ -20,7 +20,7 @@
 - No limit on the number of pixels (owner's decision).
 - The server listens on `127.0.0.1` only.
 - Save the database record last. After any failure, delete the image's folder.
-- Phase 2 items (REQUIREMENTS section 3) are not built. Of the research report's nine changes, only two are built: transparency from the file's mask, and 422 for damaged pixel data.
+- Phase 2 items (REQUIREMENTS section 3) are not built. Of the research report's nine changes, only three are built, one of them in part: transparency from the file's mask, 422 for damaged pixel data, and average resampling for the thumbnail only.
 - If `go` is not found in a terminal, restart the terminal or app, or use `C:\Program Files\Go\bin\go.exe`.
 
 ## Known limits, accepted by the owner
@@ -205,6 +205,7 @@ For every row: the thumbnail is 256 × 256, and `dir` holds only the two picture
 - One band (`-b 1`): succeeds, and red, green and blue are nearly equal (difference of 3 or less).
 - 10,000 × 1 pixels (`-b 1 -outsize 10000 1`): succeeds.
 - Every pixel is NoData: succeeds.
+- Stripes: a 1,024 × 1,024 one-band 8-bit image whose columns repeat 0, 0, 200, 200. Thumbnail pixel (128,128) is between 60 and 140 in red, green and blue, which proves average resampling.
 - Damaged: `multispectral_4band.tif` with `-co COMPRESS=DEFLATE`, then 4,000 bytes of `0xFF` written from the middle of the file. `Inspect` succeeds, `Render` returns `ErrUnreadable`, and `dir` is empty.
 
 - [ ] **Step 3: Run the tests and see them fail**
