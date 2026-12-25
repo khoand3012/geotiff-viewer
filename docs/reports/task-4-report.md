@@ -117,3 +117,61 @@ ok  	geotiff-viewer/internal/store	1.801s
      - C. In the handler, after a failed `Insert`, look for the record and keep the folder if it exists.
      - D. Accept it as a known limit.
 2. For Task 6: the real-connection check used the Go client only. A browser can behave differently when the server answers before it has read the whole body. The check in the page before sending is still needed.
+
+## Step 7: Write the failing tests
+
+- Added `TestHide` and `TestHideUnknown` to `internal/store/store_test.go` (new import `slices`).
+- Added `TestDeleteImage` to `internal/api/api_test.go`, with a small `delete` helper.
+- Checked first: REQUIREMENTS Story 4 and the API table agree with the brief. No `*.db` file exists in the project, so no migration is needed.
+- Inconsistencies or choices: None.
+
+## Step 8: Run the tests and see them fail
+
+- Command: `CGO_ENABLED=0 go test -count=1 ./internal/store/ ./internal/api/`
+- Output (shortened):
+
+```
+internal\store\store_test.go:196:15: s.Hide undefined (type *Store has no field or method Hide)
+internal\store\store_test.go:199:17: s.AllIDs undefined (type *Store has no field or method AllIDs)
+(...)
+FAIL	geotiff-viewer/internal/store [build failed]
+--- FAIL: TestDeleteImage (0.62s)
+    api_test.go:336: delete = 404 "{\"error\":\"Not found.\"}\n", want 204 with no body
+FAIL	geotiff-viewer/internal/api	5.603s
+```
+
+- This is expected: the store has no `Hide` or `AllIDs`, and there is no `DELETE` route, so the `/api/` fallback answers.
+- Inconsistencies or choices: None.
+
+## Step 9: Implement
+
+- `internal/store/store.go`: new column `hidden INTEGER NOT NULL DEFAULT 0`; `List` and `Get` leave hidden records out; new `Hide` and `AllIDs`. `store.Image` did not change. `Insert` did not change.
+- `internal/api/api.go`: new route `DELETE /api/images/{id}`. It returns 204 with no body, or 404 `Image not found.`. It deletes no files.
+- I made these edits with a small Go program in the scratch folder. Each text to replace had to occur exactly once.
+- Choices: `AllIDs` returns the ids in no set order. `DELETE /api/images` (no id) still returns 404 `Not found.`.
+- Inconsistencies: None.
+
+## Step 10: Run all tests and commit
+
+- Command: `CGO_ENABLED=0 go test -count=1 ./...`
+- Output:
+
+```
+ok  	geotiff-viewer/internal/api	5.806s
+ok  	geotiff-viewer/internal/raster	6.588s
+ok  	geotiff-viewer/internal/store	2.217s
+```
+
+- `gofmt -l .` printed nothing. `go vet ./...` passed.
+- Files: `internal/store`, `internal/api` and this report. Message: `feat: hide an image with the delete route`, with the co-author line. A new commit, not an amend.
+
+### Self-review (steps 7 to 10)
+
+- Hidden images are left out of `List` and `Get`, so the details and both picture routes return 404.
+- The files and the record stay. `TestDeleteImage` and `TestHide` check this.
+
+### Open points (update)
+
+- **Open point 1, owner's decision: option D.** A cancel during `Insert` is an accepted known limit (REQUIREMENTS section 2). The code did not change. The user can remove such an entry with the new delete route.
+- Open point 2 (browser check, Task 6) stays as written.
+- No new open points.

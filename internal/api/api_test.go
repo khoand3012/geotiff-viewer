@@ -318,3 +318,36 @@ func TestUnknownImage(t *testing.T) {
 		})
 	}
 }
+
+func (a app) delete(path string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, path, nil))
+	return rec
+}
+
+func TestDeleteImage(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	source := readFile(t, testdata("scene_c_utm.tif"))
+	first := decode[store.Image](t, a.upload(t, "first.tif", source), http.StatusCreated)
+	second := decode[store.Image](t, a.upload(t, "second.tif", source), http.StatusCreated)
+
+	rec := a.delete("/api/images/" + first.ID)
+	if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+		t.Fatalf("delete = %d %q, want 204 with no body", rec.Code, rec.Body)
+	}
+
+	list := decode[[]store.Image](t, a.get("/api/images"), http.StatusOK)
+	if len(list) != 1 || list[0].ID != second.ID {
+		t.Errorf("list = %+v, want the second image only", list)
+	}
+	for _, suffix := range []string{"", "/thumbnail", "/preview"} {
+		checkError(t, a.get("/api/images/"+first.ID+suffix), http.StatusNotFound, "Image not found.")
+	}
+	for _, name := range []string{"original.tif", "preview.webp", "thumbnail.webp"} {
+		if _, err := os.Stat(filepath.Join(a.dataDir, "images", first.ID, name)); err != nil {
+			t.Errorf("file of the hidden image: %v", err)
+		}
+	}
+	checkError(t, a.delete("/api/images/"+first.ID), http.StatusNotFound, "Image not found.")
+	checkError(t, a.delete("/api/images/nope"), http.StatusNotFound, "Image not found.")
+}

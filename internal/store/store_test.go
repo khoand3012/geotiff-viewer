@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -170,5 +171,57 @@ func TestConcurrentUse(t *testing.T) {
 	}
 	if len(list) != 50 {
 		t.Errorf("list has %d items, want 50", len(list))
+	}
+}
+
+func TestHide(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "viewer.db")
+	a, b := fullImage(), fullImage()
+	a.ID, b.ID = "A", "B"
+
+	// check reports whether s shows B only, and still knows both ids.
+	check := func(s *Store) {
+		t.Helper()
+		list, err := s.List(ctx)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		if len(list) != 1 || list[0].ID != "B" {
+			t.Errorf("list = %+v, want B only", list)
+		}
+		if _, err := s.Get(ctx, "A"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Get(A) err = %v, want ErrNotFound", err)
+		}
+		if err := s.Hide(ctx, "A"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("second Hide(A) err = %v, want ErrNotFound", err)
+		}
+		ids, err := s.AllIDs(ctx)
+		if err != nil {
+			t.Fatalf("AllIDs: %v", err)
+		}
+		slices.Sort(ids)
+		if want := []string{"A", "B"}; !slices.Equal(ids, want) {
+			t.Errorf("AllIDs = %v, want %v", ids, want)
+		}
+	}
+
+	first := openStore(t, path)
+	insert(t, first, a)
+	insert(t, first, b)
+	if err := first.Hide(ctx, "A"); err != nil {
+		t.Fatalf("Hide: %v", err)
+	}
+	check(first)
+	if err := first.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	check(openStore(t, path))
+}
+
+func TestHideUnknown(t *testing.T) {
+	err := newStore(t).Hide(context.Background(), "no-such-id")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }

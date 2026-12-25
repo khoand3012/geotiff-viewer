@@ -51,7 +51,8 @@ const createTable = `CREATE TABLE IF NOT EXISTS images (
 	nodata        TEXT,
 	crs           TEXT,
 	pixel_size    TEXT,             -- JSON
-	bands_assumed INTEGER NOT NULL
+	bands_assumed INTEGER NOT NULL,
+	hidden        INTEGER NOT NULL DEFAULT 0
 )`
 
 // columns is in the order that scanImage reads.
@@ -101,9 +102,9 @@ func (s *Store) Insert(ctx context.Context, img Image) error {
 	return nil
 }
 
-// List returns all records, newest first. It never returns a nil slice.
+// List returns the records that are not hidden, newest first. It never returns a nil slice.
 func (s *Store) List(ctx context.Context) ([]Image, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM images ORDER BY uploaded_at DESC, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM images WHERE hidden = 0 ORDER BY uploaded_at DESC, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list images: %w", err)
 	}
@@ -123,9 +124,9 @@ func (s *Store) List(ctx context.Context) ([]Image, error) {
 	return images, nil
 }
 
-// Get returns one record, or ErrNotFound.
+// Get returns one record, or ErrNotFound when it is unknown or hidden.
 func (s *Store) Get(ctx context.Context, id string) (Image, error) {
-	img, err := scanImage(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM images WHERE id = ?`, id))
+	img, err := scanImage(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM images WHERE id = ? AND hidden = 0`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Image{}, ErrNotFound
 	}
@@ -133,6 +134,45 @@ func (s *Store) Get(ctx context.Context, id string) (Image, error) {
 		return Image{}, fmt.Errorf("get image: %w", err)
 	}
 	return img, nil
+}
+
+// Hide keeps the record but removes it from List and Get.
+// It returns ErrNotFound when the id is unknown or already hidden.
+func (s *Store) Hide(ctx context.Context, id string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE images SET hidden = 1 WHERE id = ? AND hidden = 0`, id)
+	if err != nil {
+		return fmt.Errorf("hide image: %w", err)
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("hide image: %w", err)
+	}
+	if changed == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// AllIDs returns the id of every record, hidden ones included.
+func (s *Store) AllIDs(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM images`)
+	if err != nil {
+		return nil, fmt.Errorf("list image ids: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list image ids: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list image ids: %w", err)
+	}
+	return ids, nil
 }
 
 // Close closes the database.
