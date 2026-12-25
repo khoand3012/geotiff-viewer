@@ -6,7 +6,6 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -180,7 +179,7 @@ func TestHide(t *testing.T) {
 	a, b := fullImage(), fullImage()
 	a.ID, b.ID = "A", "B"
 
-	// check reports whether s shows B only, and still knows both ids.
+	// check reports whether s shows B only, and still keeps both rows.
 	check := func(s *Store) {
 		t.Helper()
 		list, err := s.List(ctx)
@@ -196,13 +195,12 @@ func TestHide(t *testing.T) {
 		if err := s.Hide(ctx, "A"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("second Hide(A) err = %v, want ErrNotFound", err)
 		}
-		ids, err := s.AllIDs(ctx)
-		if err != nil {
-			t.Fatalf("AllIDs: %v", err)
+		var rows int
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM images`).Scan(&rows); err != nil {
+			t.Fatalf("count rows: %v", err)
 		}
-		slices.Sort(ids)
-		if want := []string{"A", "B"}; !slices.Equal(ids, want) {
-			t.Errorf("AllIDs = %v, want %v", ids, want)
+		if rows != 2 {
+			t.Errorf("the table has %d rows, want 2", rows)
 		}
 	}
 

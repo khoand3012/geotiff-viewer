@@ -153,28 +153,6 @@ func (s *Store) Hide(ctx context.Context, id string) error {
 	return nil
 }
 
-// AllIDs returns the id of every record, hidden ones included.
-func (s *Store) AllIDs(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM images`)
-	if err != nil {
-		return nil, fmt.Errorf("list image ids: %w", err)
-	}
-	defer rows.Close()
-
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("list image ids: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list image ids: %w", err)
-	}
-	return ids, nil
-}
-
 // Close closes the database.
 func (s *Store) Close() error {
 	return s.db.Close()
