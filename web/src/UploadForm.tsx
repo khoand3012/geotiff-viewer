@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { ApiError, MAX_FILE_BYTES, uploadImage, type ImageRecord } from './api.ts'
 
 const notSent = 'The upload did not finish. Check that the server is running and try again.'
+const limit = `${MAX_FILE_BYTES / 1_000_000} MB`
 
 // These checks save the user a long upload. The server's own checks protect
 // the app. The size check matters most: the server closes the connection for a
@@ -9,21 +10,37 @@ const notSent = 'The upload did not finish. Check that the server is running and
 function problemWith(file: File): string | null {
   if (!/\.tiff?$/i.test(file.name)) return 'Choose a .tif or .tiff file.'
   if (file.size === 0) return 'This file is empty.'
-  if (file.size > MAX_FILE_BYTES) return 'The file is too large. The limit is 500 MB.'
+  if (file.size > MAX_FILE_BYTES) return `The file is too large. The limit is ${limit}.`
   return null
 }
 
-// Decimal units, like the 500 MB limit.
+// Decimal units, like the limit.
 function fileSize(bytes: number): string {
   if (bytes < 1000) return `${bytes} B`
   if (bytes < 1_000_000) return `${(bytes / 1000).toFixed(1)} kB`
   return `${(bytes / 1_000_000).toFixed(1)} MB`
 }
 
+function Progress({ sent, size }: { sent: number; size: number }) {
+  const complete = sent >= 1
+  return (
+    <div className="upload-progress">
+      {/* Without a value, the bar moves but shows no part. */}
+      <progress aria-label="Upload progress" value={complete ? undefined : sent} />
+      <p>
+        {complete
+          ? 'Upload complete. The server is making the pictures…'
+          : `${Math.floor(sent * 100)}% (${fileSize(Math.round(sent * size))} of ${fileSize(size)})`}
+      </p>
+    </div>
+  )
+}
+
 export default function UploadForm({ onUploaded }: { onUploaded: (image: ImageRecord) => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [sent, setSent] = useState(0) // the sent part of the file, from 0 to 1
   const input = useRef<HTMLInputElement>(null)
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -38,9 +55,10 @@ export default function UploadForm({ onUploaded }: { onUploaded: (image: ImageRe
     setMessage(problem)
     if (problem) return
 
+    setSent(0)
     setUploading(true)
     try {
-      onUploaded(await uploadImage(file))
+      onUploaded(await uploadImage(file, setSent))
       if (input.current) input.current.value = '' // empties the file input
       setFile(null)
     } catch (error) {
@@ -61,7 +79,7 @@ export default function UploadForm({ onUploaded }: { onUploaded: (image: ImageRe
             <span className="file-name">
               {file ? `${file.name} (${fileSize(file.size)})` : 'Choose a file or drop it here'}
             </span>
-            <label htmlFor="file">GeoTIFF file (.tif or .tiff, up to 500 MB)</label>
+            <label htmlFor="file">GeoTIFF file (.tif or .tiff, up to {limit})</label>
           </div>
           <input ref={input} id="file" type="file" accept=".tif,.tiff" disabled={uploading} onChange={choose} />
         </div>
@@ -75,6 +93,7 @@ export default function UploadForm({ onUploaded }: { onUploaded: (image: ImageRe
           {message}
         </p>
       )}
+      {uploading && file && <Progress sent={sent} size={file.size} />}
     </form>
   )
 }

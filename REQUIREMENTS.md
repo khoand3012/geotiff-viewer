@@ -35,6 +35,7 @@ If sources disagree, the code wins, then this document, then the research report
 | Complex-number data | Reject with a clear message | Needs special handling that is not in the task |
 | Colour table | Show the file's own colours, in the thumbnail, the large picture and zoom | Chosen by the project owner. The values are class numbers, not brightness: shown as grey, the classes 1 and 2 look black |
 | 8-bit brightness | Show the values as they are | Simple. Known limit: a low-contrast 8-bit image stays low-contrast |
+| Largest file | 5000 MB (5,000,000,000 bytes) | Chosen by the project owner. It was 500 MB before |
 | Pixel limit | None. The file size limit and the time limit for each GDAL command still apply | Chosen by the project owner. Known risk: a small harmful file can use a lot of time or memory |
 | Damaged pixel data | Reject with status 422 and a clear message | The user learns that the file is the problem |
 | Transparency | Use the file's mask: declared NoData, alpha band or internal mask | GDAL gives this mask directly |
@@ -53,7 +54,6 @@ If sources disagree, the code wins, then this document, then the research report
 | Question | Assumption |
 | --- | --- |
 | Should the image be shown on a map, with a basemap? | No. Some files have no CRS and could not be placed on a map |
-| What is the largest file we must accept? | 500 MB |
 | Does the grading require the course stack (FastAPI and rasterio)? | No |
 | Must uploads still be there after a restart? | Yes |
 | Who will use it, and where will it run? | One user on a local machine, and viewers on the office network during the demo. No login |
@@ -76,6 +76,7 @@ If sources disagree, the code wins, then this document, then the research report
 As a user, I want to upload a GeoTIFF, so that I can view it in my browser.
 
 - [x] I can choose one `.tif` or `.tiff` file from my computer.
+- [x] A progress bar at the bottom of the form shows how much of the file is sent. After that, it shows that the server is making the pictures.
 - [x] I can see that the upload is in progress, and I cannot send the same form twice by accident.
 - [x] When it succeeds, the image appears in the list without a page reload.
 - [x] The page checks the file before it sends it: a file is chosen, its name ends in `.tif` or `.tiff`, it is not empty, and it is not over the size limit. The server checks again.
@@ -173,13 +174,13 @@ For zoom, one command cuts an area from the original file:
 
 6. `gdal_translate -if GTiff -ot Byte -b ... -b mask,N -scale_1 ... -srcwin X Y WIDTH HEIGHT -outsize ... -a_nodata none -colorinterp red,green,blue,alpha -of WEBP -co QUALITY=80`. The bands and the `-scale` values are the ones used for the large picture. The upload saves them in `display.json` in the image's folder. For `uint8`, leave out the `-scale` options. Checked on `multispectral_4band.tif`: the result has the same pixels as steps 2 and 4.
 
-Rules for running them:
 For a band with a colour table, steps 2 and 6 first make a temporary GeoTIFF in colour, because `-expand` cannot write the mask as a band:
 
 - `gdal_translate -if GTiff -of GTiff --config GDAL_TIFF_INTERNAL_MASK YES -b N -expand rgb -mask mask,N -a_nodata none`, with the `-outsize` of step 2, or the `-srcwin` and `-outsize` of step 6.
 - Leave out step 3. The WebP is then made from the temporary file with `-b 1 -b 2 -b 3 -b mask,1` and no `-scale` options.
 - `display.json` has `"palette": true`. An image uploaded before this rule does not have it and stays grey. Upload the file again to see its colours.
 
+Rules for running them:
 
 - Pass arguments as a list, never through a shell. Never put the user's file name in a command.
 - Set a time limit for each command. Proposal: 60 seconds.
@@ -243,9 +244,9 @@ The first six are in `E:\GIS-Developer-Course\sample-data`. The Sentinel-2 image
 | `scene_c_utm.tif` | A normal 8-bit image | Displays normally |
 | `S2A_51PTS_20240416_0_L2A_TCI.tif` | 334 MB, 10,980 × 10,980 pixels | Uploads without high memory use. The whole scene is visible |
 
-Also test: a text file renamed to `.tif` (rejected), a file over the limit (rejected), the same file uploaded twice (two entries), and an upload cancelled halfway (no entry).
 The automated tests make small files with a colour table: 8-bit, 16-bit, with NoData, with an internal mask, and wider than 2048 pixels. Expected result: the colours of the table in the thumbnail, the large picture and zoom.
 
+Also test: a text file renamed to `.tif` (rejected), a file over the limit (rejected), the same file uploaded twice (two entries), and an upload cancelled halfway (no entry).
 
 ## 10. Definition of done
 

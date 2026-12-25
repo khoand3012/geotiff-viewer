@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	maxFileBytes      = 500_000_000 // 500 MB
+	maxFileBytes      = 5_000_000_000 // 5000 MB
 	gdalTimeout       = 60 * time.Second
 	readHeaderTimeout = 10 * time.Second
 )

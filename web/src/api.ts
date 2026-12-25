@@ -16,7 +16,7 @@ export interface ImageRecord {
   bands_assumed: boolean
 }
 
-export const MAX_FILE_BYTES = 500_000_000 // same value as the server
+export const MAX_FILE_BYTES = 5_000_000_000 // same value as the server
 
 // An answer of the server with an error status. The message is the server's
 // own text, or empty when the answer has none.
@@ -58,10 +58,33 @@ export async function getRegion(
   return (await send(`/api/images/${encodeURIComponent(id)}/region?${query}`, { signal })).blob()
 }
 
-export async function uploadImage(file: File): Promise<ImageRecord> {
+// Uses XMLHttpRequest, because fetch does not report how much is sent.
+// onProgress gets the sent part, from 0 to 1. After 1, the server still has to
+// make the pictures.
+export function uploadImage(file: File, onProgress: (sent: number) => void): Promise<ImageRecord> {
   const form = new FormData()
   form.append('file', file)
-  return (await send('/api/images', { method: 'POST', body: form })).json()
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.upload.addEventListener('progress', ({ lengthComputable, loaded, total }) => {
+      if (lengthComputable) onProgress(loaded / total)
+    })
+    request.addEventListener('load', () => {
+      let body: unknown = null
+      try {
+        body = JSON.parse(request.responseText)
+      } catch {
+        // Not an answer of the server itself. The error below has no message.
+      }
+      if (request.status === 201 && body) resolve(body as ImageRecord)
+      else reject(new ApiError(request.status, (body as { error?: string } | null)?.error ?? ''))
+    })
+    for (const failure of ['error', 'abort']) {
+      request.addEventListener(failure, () => reject(new TypeError('The upload failed')))
+    }
+    request.open('POST', '/api/images')
+    request.send(form)
+  })
 }
 
 export async function deleteImage(id: string): Promise<void> {

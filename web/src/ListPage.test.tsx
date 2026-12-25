@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { ApiError, getImage, MAX_FILE_BYTES, type ImageRecord } from './api.ts'
@@ -44,10 +44,46 @@ function deferred() {
 }
 
 let fetchMock: Mock<typeof fetch>
+let lastUpload: FakeRequest
+
+// An upload uses XMLHttpRequest, because fetch does not report progress. This
+// one takes its answer from fetchMock, like all other requests.
+class FakeRequest extends EventTarget {
+  upload = new EventTarget()
+  status = 0
+  responseText = ''
+  private method = ''
+  private url = ''
+
+  open(method: string, url: string) {
+    this.method = method
+    this.url = url
+  }
+
+  send(body: FormData) {
+    fetch(this.url, { method: this.method, body }).then(
+      async (response) => {
+        this.status = response.status
+        this.responseText = await response.text()
+        this.dispatchEvent(new Event('load'))
+      },
+      () => this.dispatchEvent(new Event('error')),
+    )
+  }
+
+  progress(loaded: number, total: number) {
+    act(() => {
+      this.upload.dispatchEvent(new ProgressEvent('progress', { lengthComputable: true, loaded, total }))
+    })
+  }
+}
 
 beforeEach(() => {
   fetchMock = vi.fn<typeof fetch>()
   vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('XMLHttpRequest', function () {
+    return (lastUpload = new FakeRequest())
+  })
   // jsdom has no ResizeObserver, and its dialog cannot open or close.
   vi.stubGlobal(
     'ResizeObserver',
@@ -226,6 +262,54 @@ describe('upload', () => {
     expect(requests()).toHaveLength(2) // no reload of the list
   })
 
+  it('shows the progress while it sends, then that the server works', async () => {
+    const user = showPage()
+    await screen.findByText(emptyText)
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    const answer = deferred()
+    fetchMock.mockReturnValueOnce(answer.promise)
+    await user.upload(fileInput(), sized(2_000_000_000))
+    await user.click(uploadButton())
+
+    const bar = screen.getByRole('progressbar', { name: 'Upload progress' })
+    expect(bar).toHaveAttribute('value', '0')
+    expect(screen.getByText('0% (0 B of 2000.0 MB)')).toBeInTheDocument()
+
+    lastUpload.progress(1, 4)
+    expect(bar).toHaveAttribute('value', '0.25')
+    expect(screen.getByText('25% (500.0 MB of 2000.0 MB)')).toBeInTheDocument()
+
+    // Not 100% before everything is sent.
+    lastUpload.progress(999, 1000)
+    expect(screen.getByText('99% (1998.0 MB of 2000.0 MB)')).toBeInTheDocument()
+
+    // A bar without a value moves, but shows no part.
+    lastUpload.progress(4, 4)
+    expect(bar).not.toHaveAttribute('value')
+    expect(screen.getByText('Upload complete. The server is making the pictures…')).toBeInTheDocument()
+
+    answer.resolve(json(201, record('2', 'new.tif')))
+    await screen.findByText('new.tif')
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+  })
+
+  it('removes the progress after a failure, and starts again at 0', async () => {
+    const user = showPage()
+    await screen.findByText(emptyText)
+    const answer = deferred()
+    fetchMock.mockReturnValueOnce(answer.promise)
+    await user.upload(fileInput(), tiff())
+    await user.click(uploadButton())
+    lastUpload.progress(1, 2)
+    answer.resolve(json(422, { error: 'Bad file.' }))
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+
+    fetchMock.mockReturnValueOnce(deferred().promise)
+    await user.click(uploadButton())
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '0')
+  })
+
   it('keeps a new image when the list arrives after the upload', async () => {
     const list = deferred()
     fetchMock.mockReturnValueOnce(list.promise)
@@ -257,6 +341,7 @@ describe('upload', () => {
   it.each([
     ['the request fails without an answer', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['the answer has no message', () => Promise.resolve(new Response('Bad Gateway', { status: 502 }))],
+    ['the answer is not a record', () => Promise.resolve(new Response('<html>', { status: 200 }))],
   ])('says that the upload did not finish when %s', async (_, answer) => {
     const user = showPage()
     await screen.findByText(emptyText)
@@ -278,7 +363,7 @@ describe('upload', () => {
   it.each([
     ['a wrong name', () => new File(['data'], 'photo.png'), 'Choose a .tif or .tiff file.'],
     ['an empty file', () => new File([], 'a.tif'), 'This file is empty.'],
-    ['a file over the limit', () => sized(MAX_FILE_BYTES + 1), 'The file is too large. The limit is 500 MB.'],
+    ['a file over the limit', () => sized(MAX_FILE_BYTES + 1), 'The file is too large. The limit is 5000 MB.'],
   ])('does not send %s', async (_, makeFile, message) => {
     const user = showPage()
     await screen.findByText(emptyText)

@@ -16,7 +16,7 @@
 - GDAL tools must be on the PATH. Checked version: 3.13.4.
 - Run GDAL only by the steps and rules in REQUIREMENTS section 6, "GDAL commands".
 - Pictures: WebP, `QUALITY=80`. Longest side 2048 pixels (preview) and 256 pixels (thumbnail). Never enlarge.
-- Maximum file size: 500 MB = `500_000_000` bytes. Time limit: 60 seconds for each GDAL command.
+- Maximum file size: 5000 MB = `5_000_000_000` bytes. Time limit: 60 seconds for each GDAL command.
 - No limit on the number of pixels (owner's decision).
 - The server listens on `127.0.0.1:8080` by default. The `-addr` flag can open it to the office network, for example `-addr 0.0.0.0:8080`.
 - The pages must also work over plain HTTP from another computer. Do not use browser functions that need HTTPS or localhost, such as `crypto.randomUUID` or the clipboard, and use only relative addresses such as `/api/images`.
@@ -334,7 +334,7 @@ The upload is `multipart/form-data` with one field named `file`. Every error res
 
 | Case | Status | Message |
 | --- | --- | --- |
-| File over the limit | 413 | `The file is too large. The limit is 500 MB.` (from `MaxFileBytes`) |
+| File over the limit | 413 | `The file is too large. The limit is 5000 MB.` (from `MaxFileBytes`) |
 | `ErrNotTIFF` | 422 | `This file is not a readable GeoTIFF or TIFF.` |
 | `ErrUnreadable` | 422 | `The image data in this file is damaged and cannot be read.` |
 | `ErrComplex` | 422 | `Files with complex numbers are not supported.` |
@@ -517,7 +517,7 @@ Replace `fetch` with a fake in each test.
   - No file chosen: the upload button is disabled.
   - Name `photo.png`: `Choose a .tif or .tiff file.` The names `A.TIF` and `a.tiff` are accepted.
   - Size 0: `This file is empty.`
-  - Larger than `MAX_FILE_BYTES` (define `size` on the `File`): `The file is too large. The limit is 500 MB.`
+  - Larger than `MAX_FILE_BYTES` (define `size` on the `File`): `The file is too large. The limit is 5000 MB.`
   - Choosing a correct file afterwards removes the message.
 - The upload request fails without an answer (`fetch` rejects): shows `The upload did not finish. Check that the server is running and try again.`, and the button works again.
 - Delete: each image has a `Delete` button. It calls `window.confirm` with `Remove this image from the list? The file stays on the server.`
