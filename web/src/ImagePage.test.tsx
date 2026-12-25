@@ -37,6 +37,14 @@ let fetchMock: Mock<typeof fetch>
 beforeEach(() => {
   fetchMock = vi.fn<typeof fetch>()
   vi.stubGlobal('fetch', fetchMock)
+  // jsdom has no ResizeObserver.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
   document.title = 'GeoTIFF Viewer'
 })
 
@@ -70,6 +78,13 @@ describe('the image page', () => {
     )
     expect(document.title).toBe('river.tif')
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/images/abc'])
+  })
+
+  it('has the zoom buttons over the picture', async () => {
+    await showImage()
+    for (const name of ['Zoom in', 'Zoom out', 'Fit']) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    }
   })
 
   it('says that it is loading until the record arrives', () => {

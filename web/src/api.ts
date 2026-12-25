@@ -1,3 +1,5 @@
+import type { Area } from './view.ts'
+
 export interface ImageRecord {
   id: string
   original_name: string
@@ -44,6 +46,16 @@ export async function listImages(): Promise<ImageRecord[]> {
 
 export async function getImage(id: string): Promise<ImageRecord> {
   return (await send(`/api/images/${encodeURIComponent(id)}`)).json()
+}
+
+// A sharp WebP picture of one area, given in pixels of the original image.
+export async function getRegion(
+  id: string,
+  { x, y, width, height }: Area,
+  signal: AbortSignal,
+): Promise<Blob> {
+  const query = `x=${x}&y=${y}&width=${width}&height=${height}`
+  return (await send(`/api/images/${encodeURIComponent(id)}/region?${query}`, { signal })).blob()
 }
 
 export async function uploadImage(file: File): Promise<ImageRecord> {

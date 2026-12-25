@@ -5,6 +5,7 @@ A local web app for GeoTIFF images. You can:
 - upload a `.tif` or `.tiff` file (500 MB at most),
 - see a list of your images with thumbnails,
 - open a whole image in a new browser tab,
+- zoom in and move around that image, down to single pixels of the original file,
 - remove an image from the list.
 
 A Go server uses the GDAL command-line tools to make WebP pictures. The web pages use React. [REQUIREMENTS.md](REQUIREMENTS.md) has the scope and the decisions.
@@ -99,7 +100,7 @@ go run ./cmd/server -addr 0.0.0.0:8080
 - If you cancel an upload while the server saves the record, the list can show an entry without files. This is very rare. Remove it with the delete button.
 - A web page open in your browser can add files to the app. This is not blocked. Add a check before any production use.
 - There is no limit on the number of pixels. A small harmful file can use much time or memory. Each GDAL command stops after 60 seconds.
-- You see one picture, at most 2048 pixels on the longest side. There is no zoom to full detail.
+- Zoom with two fingers on a touch screen (pinch zoom) is not included. Use the "+" and "−" buttons.
 - 8-bit values are shown as they are. A low-contrast image stays low-contrast.
 - If the file does not say which bands are red, green and blue, the app uses the first three.
 - A file with a colour table shows wrong greys.

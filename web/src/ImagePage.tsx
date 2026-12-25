@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getImage, type ImageRecord } from './api.ts'
 import { bandCount } from './bandCount.ts'
+import PictureViewer from './PictureViewer.tsx'
 
 // "4 bands (blue, unnamed, red, nir)". A file without names gives an empty list.
 function bandText({ band_count, band_names }: ImageRecord): string {
@@ -70,9 +71,7 @@ export default function ImagePage({ id }: { id: string }) {
         </dd>
       </dl>
       {image.bands_assumed && <p>Band order assumed</p>}
-      <div className="picture">
-        <img src={`/api/images/${image.id}/preview`} alt={image.original_name} />
-      </div>
+      <PictureViewer key={image.id} image={image} />
     </main>
   )
 }
