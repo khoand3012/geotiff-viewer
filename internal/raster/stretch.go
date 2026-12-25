@@ -19,12 +19,12 @@ func FitSize(width, height, longest int) (int, int) {
 }
 
 // Percentiles returns the values at the low and high fractions (0 to 1) of the
-// sorted values. It skips values where mask is 0. ok is false when no value is
-// left.
+// sorted values. It skips values where mask is 0, and NaN and infinite values.
+// ok is false when no value is left.
 func Percentiles(values, mask []float64, low, high float64) (lo, hi float64, ok bool) {
 	kept := make([]float64, 0, len(values))
 	for i, v := range values {
-		if mask[i] != 0 {
+		if mask[i] != 0 && !math.IsNaN(v) && !math.IsInf(v, 0) {
 			kept = append(kept, v)
 		}
 	}

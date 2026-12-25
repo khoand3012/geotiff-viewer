@@ -104,7 +104,7 @@ go run ./cmd/server -addr 0.0.0.0:8080
 - 8-bit values are shown as they are. A low-contrast image stays low-contrast.
 - If the file does not say which bands are red, green and blue, the app uses the first three.
 - A file with a colour table shows wrong greys.
-- NaN ("not a number") values that the file does not declare as NoData can spoil the brightness.
+- NaN ("not a number") values that the file does not declare as NoData appear black, not transparent.
 - Files with complex numbers are rejected.
 - Upload one file at a time.
 - Not included: login, map view, editing or analysis, search, and formats other than GeoTIFF and TIFF.

@@ -27,7 +27,7 @@
 
 ## Known limits, accepted by the owner
 
-Do not fix these without a request: files with a colour table show wrong greys, undeclared NaN values can spoil the brightness, and a cancel during the few milliseconds of `store.Insert` can leave a list entry without files. If the server stops during an upload, the unfinished folder stays: there is no clean-up at start-up. Such a file must still not crash the server.
+Do not fix these without a request: files with a colour table show wrong greys, undeclared NaN values appear black, and a cancel during the few milliseconds of `store.Insert` can leave a list entry without files. If the server stops during an upload, the unfinished folder stays: there is no clean-up at start-up. Such a file must still not crash the server.
 
 ## Review Focus
 

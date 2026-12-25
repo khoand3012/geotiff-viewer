@@ -41,7 +41,8 @@ If sources disagree, the code wins, then this document, then the research report
 | Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand |
 | Network access | The default address is this computer only (`127.0.0.1:8080`). Start with `-addr 0.0.0.0:8080` to open the app to the office network | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
 | Uploads sent by other websites | Not blocked | This is a demo. Known risk: a web page open in the user's browser could add files. Add a check before any production use |
-| Colour tables and undeclared NaN | No special handling | Accepted by the project owner. Known limits: a file with a colour table shows wrong greys, and undeclared NaN ("not a number") values can spoil the brightness |
+| Colour tables | No special handling | Accepted by the project owner. Known limit: a file with a colour table shows wrong greys |
+| Undeclared NaN and infinite values | Leave them out when calculating the brightness | Chosen by the project owner. Before this, many such values made the upload fail. Known limit: undeclared NaN ("not a number") appears black, not transparent |
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
@@ -129,7 +130,7 @@ These rules apply to both the thumbnail and the large picture. They were tested 
    2. Colour tags in the file, if they mark red, green and blue.
    3. Otherwise, the first three bands. Show the note "Band order assumed".
    4. With one or two bands, show the first band in grey.
-2. **Set the brightness.** Show `uint8` values as they are. For other types, stretch each band from its 2nd to its 98th percentile, without NoData. Without this, a 16-bit image looks almost black.
+2. **Set the brightness.** Show `uint8` values as they are. For other types, stretch each band from its 2nd to its 98th percentile, without NoData, NaN and infinite values. Without this, a 16-bit image looks almost black.
 3. **Make missing areas transparent.** Use the file's mask: declared NoData, alpha band or internal mask. If the file does not declare a NoData value, do not guess one.
 4. **Reduce the size while reading.** Read the image at the small size directly. Do not load the full image into memory first.
 5. **Never enlarge** a small image on the server.
@@ -161,7 +162,7 @@ Checked with GDAL 3.13.4 on 25 December 2026. The full chain gave the expected c
 
 1. `gdalinfo -json -if GTiff` reads the size, bands, band names, colour tags, data type, NoData, CRS and pixel size. It fails if the file is not a TIFF.
 2. `gdal_translate -if GTiff -ot Float64 -b ... -b mask,N -outsize ...` makes one small temporary GeoTIFF with the chosen bands. The last band is the mask. For a grey picture, repeat the band three times, because WebP needs 3 or 4 bands. Leave out `-outsize` if the image is already small enough. Otherwise give both width and height, at least 1 pixel each.
-3. For types other than `uint8`, convert the small file to raw values (`-of ENVI`). Go calculates the percentiles from them, without masked pixels.
+3. For types other than `uint8`, convert the small file to raw values (`-of ENVI`). Go calculates the percentiles from them, without masked pixels, NaN and infinite values.
 4. `gdal_translate -ot Byte -scale_1 ... -a_nodata none -colorinterp red,green,blue,alpha -of WEBP -co QUALITY=80` makes the large picture. For `uint8`, leave out the `-scale` options.
 5. `gdal_translate -r average -outsize ... -of WEBP -co QUALITY=80` makes the thumbnail from the large picture.
 

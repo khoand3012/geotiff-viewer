@@ -1,6 +1,9 @@
 package raster
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestFitSize(t *testing.T) {
 	tests := []struct {
@@ -32,5 +35,21 @@ func TestPercentiles(t *testing.T) {
 
 	if _, _, ok := Percentiles(values, make([]float64, 6), 0.02, 0.98); ok {
 		t.Error("Percentiles() with every value masked: ok = true, want false")
+	}
+}
+
+// NaN and infinite values cannot be a brightness limit: GDAL refuses them.
+func TestPercentilesSkipsNonFinite(t *testing.T) {
+	nan, inf := math.NaN(), math.Inf(1)
+	values := []float64{nan, 20, inf, 10, -inf, 30}
+	mask := []float64{255, 255, 255, 255, 255, 255}
+
+	lo, hi, ok := Percentiles(values, mask, 0, 1)
+	if lo != 10 || hi != 30 || !ok {
+		t.Errorf("Percentiles() = %v, %v, %v, want 10, 30, true", lo, hi, ok)
+	}
+
+	if _, _, ok := Percentiles([]float64{nan, inf, -inf}, mask[:3], 0, 1); ok {
+		t.Error("Percentiles() without a finite value: ok = true, want false")
 	}
 }
