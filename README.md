@@ -102,6 +102,8 @@ go run ./cmd/server -addr 0.0.0.0:8080
 - You see one picture, at most 2048 pixels on the longest side. There is no zoom to full detail.
 - 8-bit values are shown as they are. A low-contrast image stays low-contrast.
 - If the file does not say which bands are red, green and blue, the app uses the first three.
+- A file with a colour table shows wrong greys.
+- NaN ("not a number") values that the file does not declare as NoData can spoil the brightness.
 - Files with complex numbers are rejected.
 - Upload one file at a time.
 - Not included: login, map view, editing or analysis, search, and formats other than GeoTIFF and TIFF.

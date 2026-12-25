@@ -40,6 +40,7 @@ If sources disagree, the code wins, then this document, then the research report
 | Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand |
 | Network access | The default address is this computer only (`127.0.0.1:8080`). Start with `-addr 0.0.0.0:8080` to open the app to the office network | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
 | Uploads sent by other websites | Not blocked | This is a demo. Known risk: a web page open in the user's browser could add files. Add a check before any production use |
+| Colour tables and undeclared NaN | No special handling | Accepted by the project owner. Known limits: a file with a colour table shows wrong greys, and undeclared NaN ("not a number") values can spoil the brightness |
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See `reports/Displaying GeoTIFF images on the web.md` | Reviewed by the project owner |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
@@ -90,7 +91,7 @@ As a user, I want to see a list of my images with thumbnails, so that I can find
 ### Story 3: View the whole image
 As a user, I want to click a thumbnail and see the whole image in a new tab, so that I can look at it without losing the list.
 
-- [ ] Clicking a thumbnail opens a new tab. The list stays open in the first tab.
+- [x] Clicking a thumbnail opens a new tab. The list stays open in the first tab.
 - [x] The whole image is visible and fits the window, with no part cut off.
 - [x] The page shows the file name, size in pixels, bands, data type, CRS and pixel size.
 - [x] If there is no CRS, the page says "No CRS" and still shows the image.
@@ -219,7 +220,7 @@ Also test: a text file renamed to `.tif` (rejected), a file over the limit (reje
 
 ## 10. Definition of done
 
-- [ ] All acceptance criteria in section 4 pass.
+- [x] All acceptance criteria in section 4 pass.
 - [x] Every file in section 9 gives the expected result.
 - [x] Automated tests cover band choice, brightness, NoData, missing CRS and rejected files.
 - [x] The README explains how to install (including GDAL), run and test the app.

@@ -606,7 +606,7 @@ Expected: everything passes, and `go test -v -run Sentinel ./internal/api` shows
 
 Cover: what the app does; install (Go, Node.js, and GDAL with its PATH entry); build and run (`npm --prefix web install`, `npm --prefix web run build`, `go run ./cmd/server`, open `http://127.0.0.1:8080`); development with `npm run dev`; all tests and one test (`go test ./internal/raster -run TestSelectBands`); known limits, including that the delete button does not free disk space; how to open the app to the office network (`go run ./cmd/server -addr 0.0.0.0:8080`, find this computer's address with `ipconfig`, and allow the program in Windows Firewall on private networks only); and that the app has no login, so anyone on that network can see, upload and remove images, and it must never be opened to the internet. Add the credit `Contains modified Copernicus Sentinel data 2024` for any screenshot of the Sentinel-2 image.
 
-- [ ] **Step 4: Check the acceptance criteria in a browser**
+- [x] **Step 4: Check the acceptance criteria in a browser**
 
 Start the app from the README's instructions only. Upload all seven files from REQUIREMENTS section 9 and compare each with its expected result. Do the four extra checks below that table, including cancelling an upload halfway by closing the tab. Also start it with `-addr 0.0.0.0:8080` and open it through this computer's network address. Tick each box in REQUIREMENTS section 4 only after you have seen it work.
 
