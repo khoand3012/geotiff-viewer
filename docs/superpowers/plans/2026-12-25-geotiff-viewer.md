@@ -556,7 +556,7 @@ git commit -m "feat: add list page with upload"
 - Consumes: `getImage`, `ApiError`, `ImageRecord`
 - Produces: `ImagePage({ id }: { id: string })`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 - Full record: shows the name, `480 × 480 pixels`, `4 bands (blue, green, red, nir)`, `UInt16`, the CRS and `10 × 10 (CRS units)`. With `band_names: []`, it shows `4 bands`. The picture uses `/api/images/{id}/preview`. The tab title is the file name.
 - `crs: null`: shows `No CRS` and still shows the picture. `pixel_size: null`: shows `Not known`.
@@ -564,21 +564,21 @@ git commit -m "feat: add list page with upload"
 - `getImage` gives a 404: shows `Image not found`.
 - `App`: `/` shows the list, `/images/abc` shows `ImagePage` with id `abc`, and `/other` shows `Page not found`.
 
-- [ ] **Step 2: Run the tests and see them fail**
+- [x] **Step 2: Run the tests and see them fail**
 
 Run in `web/`: `npm test`
 Expected: FAIL, `ImagePage` cannot be found
 
-- [ ] **Step 3: Implement the page**
+- [x] **Step 3: Implement the page**
 
 `App` reads `window.location.pathname`; two pages do not need a router package. The page fills the window height without scrolling. The picture uses `max-width: 100%`, `max-height: 100%` and `object-fit: contain`. Use a light grey background (`#e5e5e5`), so that transparent areas look different from black ones.
 
-- [ ] **Step 4: Run the tests and the build**
+- [x] **Step 4: Run the tests and the build**
 
 Run in `web/`: `npm test`, then `npm run build`
 Expected: all tests pass, and the build succeeds
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web
