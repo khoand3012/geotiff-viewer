@@ -116,4 +116,57 @@ multispectral_bad_no_crs corner: 0 0 0  circle: 255 255 255  river: 70 18 18
 These are not differences from the brief. The owner may want to know them.
 
 - A non-8-bit image with one single value (2nd percentile equals 98th) is shown black.
-- The plan and REQUIREMENTS name no resampling method, so GDAL's default (nearest neighbour) is used. Thumbnails of detailed images may look rough.
+- Resampling is now decided: the thumbnail uses average (see Fix 1) and the large picture keeps GDAL's default (nearest pixel). The earlier note about rough thumbnails is closed.
+
+## Fix 1: average resampling for the thumbnail
+
+The owner decided that the thumbnail must use average resampling (commit f302731: REQUIREMENTS section 6, step 5, and the plan's Task 2 "Stripes" case).
+
+### Fix 1, step 1: add the failing test
+
+- Added the "stripes" case to `TestRenderSpecialFiles` in `internal/raster/render_test.go`. The test writes a 1,024 x 1,024 PGM file (columns 0, 0, 200, 200) and converts it to TIFF with `gdal_translate`.
+- Command: `go test -count=1 -run 'TestRenderSpecialFiles' -v ./internal/raster/`
+- Output (exit code 1, shortened):
+
+```
+    render_test.go:237: thumbnail pixel (128,128) = [199 199 199], want 60 to 140 in red, green and blue
+    --- FAIL: TestRenderSpecialFiles/stripes (0.48s)
+FAIL	geotiff-viewer/internal/raster	3.907s
+```
+
+- Why it is expected: the thumbnail used nearest pixel, so it took one stripe value (about 200) and not the average (100). The other subtests passed.
+- Inconsistencies or choices: None.
+
+### Fix 1, step 2: add `-r average` to the thumbnail command
+
+- Changed one line in `internal/raster/render.go`: the thumbnail arguments start with `"-q", "-r", "average"`. The preview command is unchanged.
+- Command: `go test -count=1 -run 'TestRenderSpecialFiles' -v ./internal/raster/`
+- Output (shortened):
+
+```
+    --- PASS: TestRenderSpecialFiles/stripes (0.49s)
+ok  	geotiff-viewer/internal/raster	4.281s
+```
+
+- Inconsistencies or choices: None. The expected values were not changed.
+
+### Fix 1, step 3: run all checks
+
+- Commands: `gofmt -l internal`, `go vet ./...`, `go test -count=1 ./internal/raster/`, `go test -count=1 ./...`
+- Output: `gofmt` and `go vet` printed nothing.
+
+```
+ok  	geotiff-viewer/internal/raster	7.175s
+ok  	geotiff-viewer/internal/raster	7.588s
+```
+
+- Inconsistencies or choices: None.
+
+### Fix 1, step 4: update the report
+
+- Added these Fix 1 sections and corrected the resampling item under "Open points".
+
+### Fix 1, step 5: commit
+
+- New commit (no amend): `fix: average the pixels in the thumbnail`, with `internal/raster/render.go`, `internal/raster/render_test.go` and this report.
+- Inconsistencies or choices: None.

@@ -217,6 +217,27 @@ func TestRenderSpecialFiles(t *testing.T) {
 		render(t, translate(t, "scene_c_utm.tif", "-ot", "UInt16", "-scale", "0", "255", "0", "0", "-a_nodata", "0"))
 	})
 
+	t.Run("stripes", func(t *testing.T) {
+		// Columns repeat 0, 0, 200, 200. The thumbnail is 4 times smaller, so
+		// the nearest pixel is 0 or 200 and the average is 100. PGM is a small
+		// header followed by the raw bytes.
+		const side = 1024
+		row := bytes.Repeat([]byte{0, 0, 200, 200}, side/4)
+		pgm := append([]byte("P5\n1024 1024\n255\n"), bytes.Repeat(row, side)...)
+		dir := t.TempDir()
+		source, src := filepath.Join(dir, "stripes.pgm"), filepath.Join(dir, "stripes.tif")
+		if err := os.WriteFile(source, pgm, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		gdal(t, "gdal_translate", source, src)
+
+		_, out := render(t, src)
+		p := pixel(t, filepath.Join(out, "thumbnail.webp"), 128, 128)
+		if len(p) < 3 || slices.Min(p[:3]) < 60 || slices.Max(p[:3]) > 140 {
+			t.Errorf("thumbnail pixel (128,128) = %v, want 60 to 140 in red, green and blue", p)
+		}
+	})
+
 	t.Run("damaged pixels", func(t *testing.T) {
 		src := translate(t, "multispectral_4band.tif", "-co", "COMPRESS=DEFLATE")
 		data, err := os.ReadFile(src)

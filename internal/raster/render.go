@@ -97,7 +97,7 @@ func (r Renderer) Render(ctx context.Context, src string, info Info, dir string)
 		return Selection{}, err
 	}
 
-	args = []string{"-q"}
+	args = []string{"-q", "-r", "average"}
 	if w, h := FitSize(width, height, thumbnailSide); w != width || h != height {
 		args = append(args, "-outsize", strconv.Itoa(w), strconv.Itoa(h))
 	}
