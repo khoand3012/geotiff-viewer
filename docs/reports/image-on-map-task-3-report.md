@@ -114,6 +114,29 @@ Inconsistencies or choices: None.
 
 ## Open points
 
-- `MapView.test.tsx` (Task 2) is flaky: sometimes one uncaught error, `TypeError: Cannot read properties of null (reading 'canvas')`, while all tests pass. `npm test` then fails. Seen in 3 of 15 runs of that file before this task. The cause: the test `fits at once when the frame already has a size` lets OpenLayers draw, and the canvas mock returns no context for a layer canvas. It depends on timing. Not changed here, because it is outside this task.
+- The unstable test in `MapView.test.tsx` is fixed. See "Fix: unstable test" below.
 - The layout was not checked in a real browser in this task.
 - `lazy` keeps a failed load. After `The map could not be loaded.`, later placed images show the same message until the page is loaded again.
+
+## Fix: unstable test
+
+Asked for after Task 3. File: `web/src/MapView.test.tsx`. No product code changed, and no assertion changed.
+
+Cause: when the frame had a size, OpenLayers drew the map in a later animation frame. The canvas mock returns no context for a layer canvas, so `CanvasTileLayerRenderer.useContainer` failed. It depended on timing.
+
+Fix: in `beforeEach`, `vi.stubGlobal('requestAnimationFrame', () => 0)`, so no frame ever comes and OpenLayers does not draw. The canvas mock stays, because a failed tile still needs its blank one-pixel picture.
+
+`web/src/mapSetup.test.ts` is unchanged: a temporary counter showed 0 drawn frames in 3 runs. Its tests are synchronous and dispose each map at once.
+
+Proof:
+
+| Check | Before | After |
+| --- | --- | --- |
+| `MapView.test.tsx`, 4 processes at a time, runs with the error | 8 of 24 | 0 of 48 (all 48 runs: 10 tests passed) |
+| Frames drawn in one run of the file | 2 or 3 | 0 |
+
+Whole `npm test`, three times: `Test Files 8 passed (8)`, `Tests 142 passed (142)`, no errors. `npm run lint` and `tsc -b`: no findings.
+
+The temporary counter was removed after the check.
+
+Inconsistencies or choices: None.

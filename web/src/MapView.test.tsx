@@ -107,8 +107,10 @@ beforeEach(() => {
   fetchMock = vi.fn<typeof fetch>(async () => Response.json(config))
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
-  // jsdom cannot draw. OpenLayers draws a blank picture of one pixel for a
-  // failed tile. Its other canvases stay without a context.
+  // jsdom cannot draw. OpenLayers draws the map in an animation frame, so no
+  // frame ever comes. It also draws a blank picture of one pixel for a failed
+  // tile, without a frame. Its other canvases stay without a context.
+  vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
     this: HTMLCanvasElement,
   ) {
