@@ -167,8 +167,9 @@ func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([
 var expandedBands = [3]int{1, 2, 3}
 
 // expandArgs returns the options of gdal_translate that turn the colour table of
-// a band into red, green and blue bands, in a file of the format. The result keeps the mask as an internal
-// mask, because -expand cannot write the mask as a band.
+// a band into red, green and blue bands, in a file of the format. The result
+// keeps the mask as an internal mask, because -expand cannot write the mask as
+// a band.
 func expandArgs(format string, band int) []string {
 	return []string{"-q", "-if", "GTiff", "-of", format, "--config", "GDAL_TIFF_INTERNAL_MASK", "YES",
 		"-b", strconv.Itoa(band), "-expand", "rgb", "-mask", "mask," + strconv.Itoa(band), "-a_nodata", "none"}

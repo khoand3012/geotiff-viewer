@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -180,6 +181,17 @@ func TestPrepareMapPlaced(t *testing.T) {
 		}
 	})
 
+	// Wide images with good extents, which the check for 180 must let through.
+	for _, ullr := range []string{"0 80 360 -80", "-180 90 180 0", "-90 89 90 60", "-75 84 -10 59"} {
+		t.Run("degrees "+ullr, func(t *testing.T) {
+			t.Parallel()
+			got, _ := place(t, located(t, "EPSG:4326", ullr))
+			if !got.Placed {
+				t.Errorf("PrepareMap() = %+v, want placed", got)
+			}
+		})
+	}
+
 	t.Run("no grid files", func(t *testing.T) {
 		t.Parallel()
 		src := located(t, "EPSG:26714", "500000 4300000 540000 4260000")
@@ -209,6 +221,8 @@ func TestPrepareMapNotPlaced(t *testing.T) {
 		{"at the north pole", "EPSG:3413", "-300000 300000 300000 -300000", ReasonOutsideMap},
 		{"UTM across 180", "EPSG:32701", "100000 8200000 240000 8060000", ReasonCrosses180},
 		{"degrees across 180", "EPSG:4326", "179 -10 181 -12", ReasonCrosses180},
+		{"the world from 0 to 360", "EPSG:4326", "0 90 360 -90", ReasonCrosses180},
+		{"on the moon", "IAU_2015:30100", "10 20 20 10", ReasonNotConvertible},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -222,6 +236,29 @@ func TestPrepareMapNotPlaced(t *testing.T) {
 			}
 		})
 	}
+}
+
+// cancelledInWork is a context that is cancelled from the moment PrepareMap
+// has made its temporary folder in dir. A command that starts then is stopped.
+type cancelledInWork struct {
+	context.Context
+	dir string
+}
+
+func (c cancelledInWork) Err() error {
+	if found, _ := filepath.Glob(filepath.Join(c.dir, "map-*")); len(found) > 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func (c cancelledInWork) Done() <-chan struct{} {
+	if c.Err() == nil {
+		return nil
+	}
+	done := make(chan struct{})
+	close(done)
+	return done
 }
 
 // folderContent returns the content of every file in dir, without the folders.
@@ -319,6 +356,21 @@ func TestPrepareMapFolder(t *testing.T) {
 		if _, err := testRenderer.PrepareMap(ctx, src, dir); err == nil {
 			t.Error("PrepareMap() error = nil, want an error")
 		}
+		if after := fileNames(t, dir); !slices.Equal(after, before) {
+			t.Errorf("files in dir = %v, want %v", after, before)
+		}
+	})
+
+	t.Run("cancelled during the work", func(t *testing.T) {
+		t.Parallel()
+		src := testdata("multispectral_4band.tif")
+		_, dir := render(t, src)
+		before := fileNames(t, dir)
+		ctx := cancelledInWork{context.Background(), dir}
+		if p, err := testRenderer.PrepareMap(ctx, src, dir); !errors.Is(err, context.Canceled) {
+			t.Errorf("PrepareMap() = %+v, %v, want context.Canceled", p, err)
+		}
+		// No map folder, so no saved reason, and no temporary folder.
 		if after := fileNames(t, dir); !slices.Equal(after, before) {
 			t.Errorf("files in dir = %v, want %v", after, before)
 		}

@@ -90,3 +90,40 @@ The server uses relative paths. A temporary test (removed after the run) gave `P
 - Two calls at the same time for one new image: the second rename fails with an error. Task 4 adds the lock.
 - A server that is stopped during the preparation can leave a `map-*` folder. It does no harm, and the next request prepares the image again.
 - A whole-world image that is only 1 or 2 pixels wide can get `crosses_180`, because one pixel is half of the world or more.
+- A world image with longitudes from 0 to 360 that reaches the poles gets `crosses_180`. This follows the spec.
+
+## Fixes after the review
+
+The review found four points.
+
+1. A world image with longitudes from 0 to 360 that reaches the poles was placed wrongly: GDAL gave an extent of half of the world, with pixels that were too large. This was a mistake of the plan. The new rule of the spec: check when the extent is at least 25% of the world wide (before: 99%), and answer `crosses_180` when the resolution is more than 4 times the real pixel (before: 2). New test rows, all made from `scene_a_no_crs.tif` in EPSG:4326: `0 90 360 -90` gives `crosses_180`; `0 80 360 -80`, `-180 90 180 0`, `-90 89 90 60` and `-75 84 -10 59` are placed.
+2. New test "cancelled during the work": the context is cancelled from the moment the temporary folder exists. It checks for `context.Canceled` and that `dir` has no new entry, so no `map.json` with a reason was saved.
+3. New test row for `not_convertible`: the CRS of the Moon (`IAU_2015:30100`). `gdalwarp` cannot convert it to a map of the Earth.
+4. The long comment line in `render.go` is now wrapped.
+
+Failing run, with the new tests and the old code. Command: `go test -count=1 ./internal/raster/ -run PrepareMap`
+
+```
+--- FAIL: TestPrepareMapNotPlaced
+    --- FAIL: TestPrepareMapNotPlaced/the_world_from_0_to_360
+        place_test.go:232: PrepareMap() = {Placed:true ... Resolution:842083.7305391554 ...}, want {Placed:false Reason:crosses_180 ...}
+FAIL
+```
+
+The tests for points 2 and 3 passed at once, because the code already did this correctly. To check that the test for point 2 can fail, I changed `if isExit(err)` to `if err != nil` for one run:
+
+```
+--- FAIL: TestPrepareMapFolder/cancelled_during_the_work
+    place_test.go:371: PrepareMap() = {Placed:false Reason:not_convertible ...}, <nil>, want context.Canceled
+    place_test.go:375: files in dir = [display.json map preview.webp thumbnail.webp], want [display.json preview.webp thumbnail.webp]
+```
+
+I then removed this change.
+
+Passing run, same command:
+
+```
+ok  	geotiff-viewer/internal/raster	14.754s
+```
+
+`go test -count=1 ./...` passed (`api`, `raster`, `store`). `go vet ./...` passed. `gofmt -l internal cmd` printed nothing.

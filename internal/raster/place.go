@@ -121,12 +121,12 @@ func (r Renderer) position(ctx context.Context, src, tmp string, info Info) (Pla
 	if south >= worldHalf || north <= -worldHalf {
 		return Placement{Reason: ReasonOutsideMap}, nil
 	}
-	if east-west >= 0.99*2*worldHalf {
+	if east-west >= 0.25*2*worldHalf {
 		pixel, ok, err := r.centrePixelWidth(ctx, src, info, tps)
 		if err != nil {
 			return Placement{}, err
 		}
-		if !ok || resolution > 2*pixel {
+		if !ok || resolution > 4*pixel {
 			return Placement{Reason: ReasonCrosses180}, nil
 		}
 	}
