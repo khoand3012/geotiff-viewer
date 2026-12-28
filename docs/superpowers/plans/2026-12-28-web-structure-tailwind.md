@@ -48,10 +48,11 @@ web/src/
 
 ```
 App ──> list ──> image ──> image/picture ──> shared
-                   └─────> image/map ──────> shared
+ │                ^ └────> image/map ──────> shared
+ └────────────────┘
 ```
 
-`list` uses `image` in one place only: the lazy import of `ImageDialog`. Every folder may use `shared`.
+`App` also loads `image/ImagePage`. `list` uses `image` in one place only: the lazy import of `ImageDialog`. Every folder may use `shared`.
 
 **What gets better:** today all 23 files of `src` are in one folder, and `api.ts` imports a type from `view.ts`, so the API code depends on the zoom code.
 
@@ -134,6 +135,8 @@ Run in the project folder. The first three do not depend on each other, so run t
 | `src/list/**` | `image/picture`, `image/map`, `ol` |
 | Files directly in `src` | `ol` |
 | Files directly in `src/image` | `ol` |
+| `src/image/picture/**`, `src/image/map/**` | the files directly in `src/image` |
+| `src/shared/**`, `src/list/**`, `src/image/**` | `App.tsx`, `main.tsx` |
 
 - [x] **Step 2: Prove that it works.** For each row, add one forbidden import for a moment and run lint. Expected: an error each time. Remove the import. If a later override replaces an earlier one for the same file, repeat the needed patterns in the later one.
 - [x] **Step 3: Describe the folders.** Add the folder tree (folders only, one line each) and the dependency rule to `README.md`. Correct the paths in the file table of the first plan.

@@ -17,7 +17,8 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?(list|image)(/|$)", "message": "shared may not use list or image." },
-          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
+          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
+          { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." }
         ] }]
       }
     },
@@ -26,7 +27,8 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?list(/|$)", "message": "image may not use list." },
-          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
+          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
+          { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." }
         ] }]
       }
     },
@@ -35,7 +37,9 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?(list|map)(/|$)", "message": "image/picture may not use list or image/map." },
-          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
+          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
+          { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." },
+          { "regex": "^\\.\\./(\\.\\./image/)?[^./][^/]*$", "message": "image/picture and image/map may not use the files directly in image." }
         ] }]
       }
     },
@@ -43,7 +47,9 @@
       "files": ["src/image/map/**"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
-          { "regex": "^\\.\\.?/(.*/)?(list|picture)(/|$)", "message": "image/map may not use list or image/picture." }
+          { "regex": "^\\.\\.?/(.*/)?(list|picture)(/|$)", "message": "image/map may not use list or image/picture." },
+          { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." },
+          { "regex": "^\\.\\./(\\.\\./image/)?[^./][^/]*$", "message": "image/picture and image/map may not use the files directly in image." }
         ] }]
       }
     },
@@ -52,7 +58,8 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?(picture|map)(/|$)", "message": "list may not use image/picture or image/map." },
-          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
+          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
+          { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." }
         ] }]
       }
     },

@@ -90,3 +90,32 @@ The first probe ran again: all 12 pairs fail with `import`, `import type` and `i
 **Checks:** web tests `Tests 169 passed (169)`; lint exit 0, no warning; build exit 0 with `MapView-BIOFrP6o.js` separate and the only file with `ol-viewport`; `go test ./...` and `go vet ./...` exit 0; `gofmt -l cmd internal` no output.
 
 **Not checked:** `web/vite.config.ts` is now also covered by the top-level rule; no probe was run on it.
+
+## Fixes after review
+
+**1. Imports against the arrows (Important).** More patterns in the same `no-restricted-imports` rule:
+
+- `shared`, `list`, `image`, `picture` and `map` may not import `App` or `main`: `^\.\.?/(.*/)?(App|main)(\.[jt]sx?)?$`. Unlike the suggested pattern, it matches relative paths only, also without the ending.
+- `picture` and `map` may not import a file directly in `image`: `^\.\./(\.\./image/)?[^./][^/]*$`. The suggested pattern needed a `.ts` or `.tsx` ending and missed `../../image/ImageView.tsx`.
+
+A second probe script ran before and after the change, each case one file:
+
+| Files | Forbidden import | `import`, `import type`, `import()` before | after |
+| --- | --- | --- | --- |
+| `picture`, `map` | `../ImageDialog.tsx`, `../ImageView.tsx`, `../ImagePage.tsx` | clean | error |
+| `shared`, `list`, `image` | `../App.tsx`, `../main.tsx` | clean | error |
+| `picture`, `map` | `../../App.tsx`, `../../main.tsx` | clean | error |
+
+Also clean before and errors after (`import()` only): `../ImageView`, `../../image/ImageView.tsx` and `../App`. In total 51 cases went from `exit=0` to `exit=1`.
+
+Still clean after the change: `../../styles.css`, `../../shared/...` and `./...` in `picture` and `map`; `./ImageView.tsx`, `../shared/api.ts` and `./picture/view.ts` in `image`; `App`, `ImagePage` and `ListPage` from a file directly in `src`; and a test file with forbidden imports.
+
+The earlier runs again: the output of the first probe is the same as after the last commit (12 pairs fail with all three forms), the `ol` cases give the same results, and `npm run lint` on the real code is clean.
+
+**2. The diagram (Minor).** `README.md` and the plan now show `App` loading `image` (`image/ImagePage`). `README.md` also says that no import goes against an arrow. The two new rows are in the table of Task 2 in the plan.
+
+**3. The limits (Minor).** The sentence in `README.md` now also names a dynamic import with a template literal and `import.meta.glob`. I did not probe these two; they come from the review.
+
+**Checks:** web tests `Tests 169 passed (169)`; lint exit 0, no warning; build exit 0 with `MapView-BIOFrP6o.js` separate and the only file with `ol-viewport`; `go test ./...` and `go vet ./...` exit 0; `gofmt -l cmd internal` no output.
+
+**Not checked:** paths that no code here uses, such as `/src/App.tsx` or `./../ImageView.tsx`, are not matched by the patterns.

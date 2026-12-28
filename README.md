@@ -121,15 +121,17 @@ The dependencies go one way:
 
 ```
 App ──> list ──> image ──> image/picture ──> shared
-                   └─────> image/map ──────> shared
+ │                ^ └────> image/map ──────> shared
+ └────────────────┘
 ```
 
+- No import goes against an arrow. `App` also loads `image/ImagePage`.
 - Every folder may use `shared`. `shared` uses no other folder.
 - `list` uses `image` only to open the dialog. It does not use `picture` or `map`.
 - `picture` and `map` do not use each other.
 - Only `image/map` uses OpenLayers (`ol`).
 
-`npm --prefix web run lint` checks these rules, except in test files. The rule is in `web/.oxlintrc.json`. It does not see the type `typeof import('...')`. It also does not check which file of `image` the list opens.
+`npm --prefix web run lint` checks these rules, except in test files. The rule is in `web/.oxlintrc.json`. It does not see the type `typeof import('...')`, a dynamic import with a template literal, or `import.meta.glob`. It also does not check which file of `image` the list opens.
 
 ## Tests
 
