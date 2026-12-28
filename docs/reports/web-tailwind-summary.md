@@ -49,5 +49,5 @@ Commit `3cf558e` is also on this branch: the workflow now runs only the checks o
 
 ## Open points
 
-- **A logo in the map credit covers the text.** This was so before Tailwind, and the look was kept. The default credit has no logo. The Task 5 report says how to put the logo in the line of text. The owner decides.
+- **A logo in the map credit covers the text.** This was so before Tailwind. The owner decided on 28 December 2026 to leave it: no logo is needed. The Task 5 report says how to change it.
 - `geotiff-viewer-map.html` still shows the old file paths. The owner updates it later.
