@@ -1,6 +1,6 @@
 # Map tiles on request: design
 
-Status: **draft, waiting for the owner's approval**, 28 December 2026. Part 1 of 2. Part 2 is [Image on the world map](2026-12-28-image-on-map-design.md), which needs this part.
+Status: **approved by the owner**, 28 December 2026. **Built.** Part 1 of 2. Part 2 is [Image on the world map](2026-12-28-image-on-map-design.md), which needs this part.
 
 ## Intent
 

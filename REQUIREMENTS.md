@@ -203,11 +203,11 @@ Rules for running them:
 
 Added on 28 December 2026. They use GDAL 3.13.4 and the same rules as above. The server now needs `gdalwarp` and `gdaltransform` too.
 
-The first request for an image on the map prepares it, also for old uploads. The server writes `data/images/{id}/map/`:
+The first map or tile request for an image prepares it, also for old uploads. The server writes `data/images/{id}/map/`:
 
-1. `gdalinfo -json -if GTiff` decides if the image can be placed: it needs a CRS that is not local, and a geotransform or control points. Never decide this from the exit code of `gdalwarp`.
-2. `gdalwarp -q -of VRT -t_srs EPSG:3857 [-tps] original.tif grid.vrt`, then `gdalinfo -json grid.vrt`, gives the extent and the pixel width on the map. `-tps` is used only for control points.
-3. Only for an extent at least 25% of the world wide: `gdaltransform -t_srs EPSG:3857 -output_xy [-tps] original.tif` converts the image centre and the point one pixel to its right. This finds images that cross the 180° line.
+1. `gdalinfo -json -if GTiff` is the first check: the image needs a CRS that is not local, and a geotransform or control points. Never decide this from the exit code of `gdalwarp`.
+2. `gdalwarp -q -of VRT -t_srs EPSG:3857 [-tps] original.tif grid.vrt`, then `gdalinfo -json grid.vrt`, gives the extent and the pixel width on the map. `-tps` is used only for control points. If the command fails, the reason is `not_convertible`. If the extent is completely north or south of the map, it is `outside_map`.
+3. Only for an extent at least 25% of the world wide: `gdaltransform -t_srs EPSG:3857 -output_xy [-tps] original.tif` converts the image centre and the point one pixel to its right. This finds images that cross the 180° line (`crosses_180`).
 4. The command of step 2 again, with `-to ONLY_BEST=YES -to ALLOW_BALLPARK=NO`. If only this one fails, the position is marked as approximate.
 5. `level-0.vrt`, `level-1.vrt`, …: `gdal_translate -of VRT` with the bands, mask and `-scale` values of `display.json`, as in step 6. Level `k` is 2^k times smaller. Level 0 is always made, and more levels while the longest side is over 2048 pixels. For a colour table, an `expanded-K.vrt` in colour comes first.
 6. `base.vrt`: `preview.webp` with the position data of the original. Zoomed-out tiles use it, so they do not read the large original.
@@ -219,7 +219,7 @@ One tile is one command:
 
 `gdalwarp -q -of WEBP -co QUALITY=80 -t_srs EPSG:3857 -te WEST SOUTH EAST NORTH -ts 512 512 -dstalpha -r near [-tps] level-K.vrt tile.webp`
 
-It uses the largest level whose pixels are not larger than the pixels of the tile. If that level is not made, it uses `base.vrt` with `-r average`. The tile is written to the temporary folder of the system. At most 8 tile commands run at the same time, or the number of processors if that is lower.
+It uses the largest level whose pixels are not larger than the pixels of the tile. When the map is zoomed in further than the original, it uses level 0. If the level is not made, it uses `base.vrt` with `-r average`. The tile is written to the temporary folder of the system. At most 8 tile commands run at the same time, or the number of processors if that is lower.
 
 `EMPTY_DIR` is on for every command that opens the upload, directly or through a VRT.
 
@@ -248,7 +248,7 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 
 ### Image record
 
-`id` (UUID), `original_name`, `uploaded_at` (UTC), `file_size`, `width`, `height`, `band_count`, `band_names`, `data_type`, `nodata`, `crs` (can be empty; for new uploads, the CRS of the control points when there is no other), `pixel_size` (can be empty), `bands_assumed` (true or false). The database also keeps `hidden`, which the API does not return.
+`id` (UUID), `original_name`, `uploaded_at` (UTC), `file_size`, `width`, `height`, `band_count`, `band_names`, `data_type`, `nodata`, `crs` (can be empty; for new uploads, the CRS of the control points when they place the image, or when there is no other), `pixel_size` (can be empty), `bands_assumed` (true or false). The database also keeps `hidden`, which the API does not return.
 
 ## 7. Quality and safety
 
