@@ -1,22 +1,18 @@
 package raster
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal"
 )
 
 const (
@@ -24,6 +20,7 @@ const (
 	thumbnailSide = 256
 	lowFraction   = 0.02
 	highFraction  = 0.98
+	webpQuality   = 80
 	// displayFile holds how Render showed the image, for Region.
 	displayFile = "display.json"
 )
@@ -41,37 +38,56 @@ type display struct {
 type Renderer struct {
 	Timeout time.Duration // for each GDAL command
 
-	trace func(command) // for tests, to record each command; nil records nothing
+	trace func(gdal.Command) // for tests, to record each command; nil records nothing
 }
 
-// command is one start of a GDAL tool. Env has only the settings that we add.
-type command struct {
-	Tool      string
-	Args, Env []string
-	Stdin     string
+func (r Renderer) gdal() gdal.Client {
+	return gdal.Client{Timeout: r.Timeout, Trace: r.trace}
+}
+
+// upload is the input for the uploaded file, which must be a GeoTIFF.
+func upload(path string) gdal.Input {
+	return gdal.Input{Path: path, Upload: true, TIFFOnly: true}
+}
+
+// domainError adds domain.ErrTimeout to a time limit of GDAL, because the API
+// looks for it. Every exported function of Renderer passes its error through
+// here.
+func domainError(err error) error {
+	if errors.Is(err, gdal.ErrTimeout) && !errors.Is(err, domain.ErrTimeout) {
+		return fmt.Errorf("%w: %w", domain.ErrTimeout, err)
+	}
+	return err
+}
+
+// markFailure marks err with kind when the tool ran and reported failure. Other
+// errors, such as a time limit or a missing tool, stay as they are.
+func markFailure(err, kind error) error {
+	if errors.Is(err, gdal.ErrFailed) {
+		return fmt.Errorf("%w: %w", kind, err)
+	}
+	return err
 }
 
 // Inspect reads the metadata of the TIFF file at src.
-func (r Renderer) Inspect(ctx context.Context, src string) (domain.Info, error) {
-	out, err := r.run(ctx, true, "gdalinfo", "-json", "-if", "GTiff", src)
+func (r Renderer) Inspect(ctx context.Context, src string) (_ domain.Info, err error) {
+	defer func() { err = domainError(err) }()
+	meta, err := r.gdal().Info(ctx, upload(src))
 	if err != nil {
-		return domain.Info{}, markExit(err, domain.ErrNotTIFF)
+		return domain.Info{}, markFailure(err, domain.ErrNotTIFF)
 	}
-	info, err := ParseInfo(out)
-	if err != nil {
-		return domain.Info{}, err
-	}
-	for _, b := range info.Bands {
-		if strings.HasPrefix(b.DataType, "C") {
+	for _, b := range meta.Bands {
+		if b.Type.Complex() {
 			return domain.Info{}, domain.ErrComplex
 		}
 	}
-	return info, nil
+	return describe(meta), nil
 }
 
 // Render writes preview.webp, thumbnail.webp and display.json in dir, and removes its
 // temporary files. info must come from Inspect on the same file.
-func (r Renderer) Render(ctx context.Context, src string, info domain.Info, dir string) (domain.Selection, error) {
+func (r Renderer) Render(ctx context.Context, src string, info domain.Info, dir string) (_ domain.Selection, err error) {
+	defer func() { err = domainError(err) }()
 	if len(info.Bands) == 0 {
 		return domain.Selection{}, fmt.Errorf("%w: no bands", domain.ErrUnreadable)
 	}
@@ -87,17 +103,15 @@ func (r Renderer) Render(ctx context.Context, src string, info domain.Info, dir 
 	// The picture bands and the mask, at the size of the preview.
 	width, height := domain.FitSize(info.Width, info.Height, previewSide)
 	small := filepath.Join(tmp, "small.tif")
-	var args []string
+	options := gdal.TranslateOptions{Format: gdal.GTiff, DataType: gdal.Float64, Bands: pictureBands(sel.Bands)}
 	if shown.Palette {
-		args = expandArgs("GTiff", sel.Bands[0])
-	} else {
-		args = append([]string{"-q", "-if", "GTiff", "-of", "GTiff", "-ot", "Float64"}, bandArgs(sel.Bands)...)
+		options = expanded(gdal.GTiff, sel.Bands[0])
 	}
 	if width != info.Width || height != info.Height {
-		args = append(args, "-outsize", strconv.Itoa(width), strconv.Itoa(height))
+		options.Size = &gdal.Size{Width: width, Height: height}
 	}
-	if _, err := r.run(ctx, true, "gdal_translate", append(args, src, small)...); err != nil {
-		return domain.Selection{}, markExit(err, domain.ErrUnreadable)
+	if err := r.gdal().Translate(ctx, upload(src), small, options); err != nil {
+		return domain.Selection{}, markFailure(err, domain.ErrUnreadable)
 	}
 
 	if !shown.Palette && !is8Bit(info.Bands, sel) {
@@ -106,23 +120,24 @@ func (r Renderer) Render(ctx context.Context, src string, info domain.Info, dir 
 			return domain.Selection{}, err
 		}
 	}
-	args = append([]string{"-q", "-ot", "Byte"}, scaleArgs(shown.Scale)...)
+	options = gdal.TranslateOptions{
+		Format: gdal.WebP, DataType: gdal.Byte, Scale: ranges(shown.Scale),
+		RemoveNoData: true, RGBA: true, Quality: webpQuality,
+	}
 	if shown.Palette {
-		args = append(args, bandArgs(expandedBands)...)
+		options.Bands = pictureBands(expandedBands)
 	}
 	preview := filepath.Join(dir, domain.PreviewFile)
-	args = append(args, "-a_nodata", "none", "-colorinterp", "red,green,blue,alpha",
-		"-of", "WEBP", "-co", "QUALITY=80", small, preview)
-	if _, err := r.run(ctx, false, "gdal_translate", args...); err != nil {
+	if err := r.gdal().Translate(ctx, gdal.Input{Path: small}, preview, options); err != nil {
 		return domain.Selection{}, err
 	}
 
-	args = []string{"-q", "-r", "average"}
+	options = gdal.TranslateOptions{Format: gdal.WebP, Resampling: gdal.Average, Quality: webpQuality}
 	if w, h := domain.FitSize(width, height, thumbnailSide); w != width || h != height {
-		args = append(args, "-outsize", strconv.Itoa(w), strconv.Itoa(h))
+		options.Size = &gdal.Size{Width: w, Height: h}
 	}
-	args = append(args, "-of", "WEBP", "-co", "QUALITY=80", preview, filepath.Join(dir, domain.ThumbnailFile))
-	if _, err := r.run(ctx, false, "gdal_translate", args...); err != nil {
+	thumbnail := filepath.Join(dir, domain.ThumbnailFile)
+	if err := r.gdal().Translate(ctx, gdal.Input{Path: preview}, thumbnail, options); err != nil {
 		return domain.Selection{}, err
 	}
 	data, err := json.Marshal(shown)
@@ -140,7 +155,8 @@ func (r Renderer) Render(ctx context.Context, src string, info domain.Info, dir 
 // to raw. pixels is the number of pixels in one band.
 func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([3]*[2]float64, error) {
 	var scale [3]*[2]float64
-	_, err := r.run(ctx, false, "gdal_translate", "-q", "-of", "ENVI", "-co", "INTERLEAVE=BSQ", small, raw)
+	err := r.gdal().Translate(ctx, gdal.Input{Path: small}, raw,
+		gdal.TranslateOptions{Format: gdal.ENVI, BandAfterBand: true})
 	if err != nil {
 		return scale, err
 	}
@@ -167,92 +183,36 @@ func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([
 	return scale, nil
 }
 
-// expandedBands are the picture bands of a file made with expandArgs.
+// expandedBands are the picture bands of a file made with expanded.
 var expandedBands = [3]int{1, 2, 3}
 
-// expandArgs returns the options of gdal_translate that turn the colour table of
-// a band into red, green and blue bands, in a file of the format. The result
-// keeps the mask as an internal mask, because -expand cannot write the mask as
-// a band.
-func expandArgs(format string, band int) []string {
-	return []string{"-q", "-if", "GTiff", "-of", format, "--config", "GDAL_TIFF_INTERNAL_MASK", "YES",
-		"-b", strconv.Itoa(band), "-expand", "rgb", "-mask", "mask," + strconv.Itoa(band), "-a_nodata", "none"}
-}
-
-// bandArgs returns the options of gdal_translate that choose the picture bands
-// and, as the last band, the mask.
-func bandArgs(bands [3]int) []string {
-	var args []string
-	for _, band := range bands {
-		args = append(args, "-b", strconv.Itoa(band))
+// expanded returns the options that turn the colour table of a band into red,
+// green and blue bands, in a file of the format. The result keeps the mask.
+func expanded(format gdal.Format, band int) gdal.TranslateOptions {
+	return gdal.TranslateOptions{
+		Format: format, Bands: []gdal.Band{{Number: band}}, ExpandRGB: true,
+		Mask: &gdal.Band{Number: band, Mask: true}, RemoveNoData: true,
 	}
-	return append(args, "-b", "mask,"+strconv.Itoa(bands[0]))
 }
 
-// scaleArgs returns the -scale options of gdal_translate for the picture bands.
-func scaleArgs(scale [3]*[2]float64) []string {
-	var args []string
+// pictureBands chooses the picture bands and, as the last band, the mask.
+func pictureBands(bands [3]int) []gdal.Band {
+	var out []gdal.Band
+	for _, band := range bands {
+		out = append(out, gdal.Band{Number: band})
+	}
+	return append(out, gdal.Band{Number: bands[0], Mask: true})
+}
+
+// ranges returns the brightness of the picture bands as GDAL takes it.
+func ranges(scale [3]*[2]float64) []*gdal.Range {
+	out := make([]*gdal.Range, len(scale))
 	for band, s := range scale {
 		if s != nil {
-			args = append(args, "-scale_"+strconv.Itoa(band+1),
-				formatFloat(s[0]), formatFloat(s[1]), "0", "255")
+			out[band] = &gdal.Range{Low: s[0], High: s[1]}
 		}
 	}
-	return args
-}
-
-// run runs one GDAL tool and returns its standard output. Only the exit code
-// decides failure: GDAL can print errors and still succeed. readsUpload is true
-// when the command opens the uploaded file.
-func (r Renderer) run(ctx context.Context, readsUpload bool, tool string, args ...string) ([]byte, error) {
-	return r.runInput(ctx, nil, readsUpload, tool, args...)
-}
-
-// runInput is run with stdin as the standard input of the tool.
-func (r Renderer) runInput(ctx context.Context, stdin io.Reader, readsUpload bool, tool string, args ...string) ([]byte, error) {
-	limited, cancel := context.WithTimeout(ctx, r.Timeout)
-	defer cancel()
-
-	cmd := exec.CommandContext(limited, tool, args...)
-	cmd.Env = append(os.Environ(), "GDAL_PAM_ENABLED=NO")
-	if readsUpload {
-		cmd.Env = append(cmd.Env, "GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR")
-	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, &stdout, &stderr
-
-	if r.trace != nil {
-		var input []byte
-		if stdin != nil {
-			var err error
-			if input, err = io.ReadAll(stdin); err != nil {
-				return nil, err
-			}
-			cmd.Stdin = bytes.NewReader(input)
-		}
-		r.trace(command{Tool: tool, Args: args, Env: cmd.Env[len(os.Environ()):], Stdin: string(input)})
-	}
-
-	err := cmd.Run()
-	switch {
-	case err == nil:
-		return stdout.Bytes(), nil
-	case ctx.Err() != nil:
-		return nil, ctx.Err()
-	case errors.Is(limited.Err(), context.DeadlineExceeded):
-		return nil, fmt.Errorf("%s: %w", tool, domain.ErrTimeout)
-	}
-	return nil, fmt.Errorf("%s: %w: %s", tool, err, bytes.TrimSpace(stderr.Bytes()))
-}
-
-// markExit marks err with kind when the tool ran and reported failure. Other
-// errors, such as a time limit or a missing tool, stay as they are.
-func markExit(err, kind error) error {
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return fmt.Errorf("%w: %w", kind, err)
-	}
-	return err
+	return out
 }
 
 // hasPalette reports whether the picture is the first band, shown with its
@@ -264,13 +224,9 @@ func hasPalette(bands []domain.Band) bool {
 // is8Bit reports whether every chosen band holds unsigned 8-bit values.
 func is8Bit(bands []domain.Band, sel domain.Selection) bool {
 	for _, band := range sel.Bands {
-		if t := bands[band-1].DataType; t != "Byte" && t != "UInt8" {
+		if !gdal.DataType(bands[band-1].DataType).Is8Bit() {
 			return false
 		}
 	}
 	return true
-}
-
-func formatFloat(v float64) string {
-	return strconv.FormatFloat(v, 'g', -1, 64)
 }

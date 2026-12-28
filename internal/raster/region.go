@@ -6,15 +6,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal"
 )
 
 // Region writes the area win of the TIFF file at src to dst as a WebP file, with
 // the bands and brightness that Render saved in dir. The longest side is at
 // most 2048 pixels, and the area is never enlarged. win must be inside the image.
-func (r Renderer) Region(ctx context.Context, src, dir string, win domain.Window, dst string) error {
+func (r Renderer) Region(ctx context.Context, src, dir string, win domain.Window, dst string) (err error) {
+	defer func() { err = domainError(err) }()
 	data, err := os.ReadFile(filepath.Join(dir, displayFile))
 	if err != nil {
 		return err
@@ -24,10 +25,11 @@ func (r Renderer) Region(ctx context.Context, src, dir string, win domain.Window
 		return fmt.Errorf("read %s: %w", displayFile, err)
 	}
 
-	cut := []string{"-srcwin", strconv.Itoa(win.X), strconv.Itoa(win.Y),
-		strconv.Itoa(win.Width), strconv.Itoa(win.Height)}
+	window := gdal.Window(win)
+	cut := &window
+	var size *gdal.Size
 	if w, h := domain.FitSize(win.Width, win.Height, previewSide); w != win.Width || h != win.Height {
-		cut = append(cut, "-outsize", strconv.Itoa(w), strconv.Itoa(h))
+		size = &gdal.Size{Width: w, Height: h}
 	}
 
 	bands := d.Bands
@@ -37,20 +39,18 @@ func (r Renderer) Region(ctx context.Context, src, dir string, win domain.Window
 			return err
 		}
 		defer os.RemoveAll(tmp)
-		expanded := filepath.Join(tmp, "expanded.tif")
-		args := append(expandArgs("GTiff", d.Bands[0]), cut...)
-		if _, err := r.run(ctx, true, "gdal_translate", append(args, src, expanded)...); err != nil {
+		colours := filepath.Join(tmp, "expanded.tif")
+		options := expanded(gdal.GTiff, d.Bands[0])
+		options.Window, options.Size = cut, size
+		if err := r.gdal().Translate(ctx, upload(src), colours, options); err != nil {
 			return err
 		}
 		// The area is already cut, and in colour.
-		src, cut, bands = expanded, nil, expandedBands
+		src, cut, size, bands = colours, nil, nil, expandedBands
 	}
 
-	args := append([]string{"-q", "-if", "GTiff", "-ot", "Byte"}, bandArgs(bands)...)
-	args = append(args, scaleArgs(d.Scale)...)
-	args = append(args, cut...)
-	args = append(args, "-a_nodata", "none", "-colorinterp", "red,green,blue,alpha",
-		"-of", "WEBP", "-co", "QUALITY=80", src, dst)
-	_, err = r.run(ctx, true, "gdal_translate", args...)
-	return err
+	return r.gdal().Translate(ctx, upload(src), dst, gdal.TranslateOptions{
+		Format: gdal.WebP, DataType: gdal.Byte, Bands: pictureBands(bands), Scale: ranges(d.Scale),
+		Window: cut, Size: size, RemoveNoData: true, RGBA: true, Quality: webpQuality,
+	})
 }

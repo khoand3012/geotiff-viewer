@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
 
 // floatImage makes a 200 x 200 Float32 GeoTIFF without declared NoData. The
@@ -36,7 +37,7 @@ func floatImage(t *testing.T, special float32, columns int) string {
 		}
 	}
 	src := filepath.Join(t.TempDir(), "image.tif")
-	gdal(t, "gdal_translate", "-q", raw, src)
+	gdaltest.Run(t, "gdal_translate", "-q", raw, src)
 	return src
 }
 

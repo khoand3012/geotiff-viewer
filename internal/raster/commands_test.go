@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
 
 var update = flag.Bool("update", false, "write testdata/commands.golden")
@@ -34,7 +36,7 @@ var randomPart = regexp.MustCompile(`\b(render|map|region)-[0-9]+`)
 // commandText writes one command in a form that does not change between runs.
 // GDAL does not use the order of different options, so they are sorted. A
 // repeated option keeps its order.
-func commandText(t *testing.T, c command, root string) string {
+func commandText(t *testing.T, c gdal.Command, root string) string {
 	t.Helper()
 	clean := func(s string) string {
 		s = strings.ReplaceAll(filepath.ToSlash(s), filepath.ToSlash(root), "<tmp>")
@@ -79,7 +81,7 @@ type recorder struct {
 	text     *strings.Builder
 	root     string
 	name     string
-	commands []command
+	commands []gdal.Command
 	renderer Renderer
 	// dir is the folder of the image, and src the original in it, as the server
 	// stores them. out is for the files of Region and Tile.
@@ -89,9 +91,7 @@ type recorder struct {
 func newRecorder(t *testing.T, text *strings.Builder, root, name, src string) *recorder {
 	t.Helper()
 	r := &recorder{t: t, text: text, root: root, name: name}
-	r.renderer = Renderer{Timeout: time.Minute, trace: func(c command) {
-		// The caller can change its slice later, so keep a copy.
-		c.Args = slices.Clone(c.Args)
+	r.renderer = Renderer{Timeout: time.Minute, trace: func(c gdal.Command) {
 		r.commands = append(r.commands, c)
 	}}
 	r.dir = filepath.Join(root, strings.ReplaceAll(name, " ", "-"), "image")
@@ -198,7 +198,7 @@ func emptyBand(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	gdal(t, "gdal_translate", "-q", raw, src)
+	gdaltest.Run(t, "gdal_translate", "-q", raw, src)
 	return src
 }
 

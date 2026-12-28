@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
 
 // place renders src into a new folder, copies src there as original.tif, as the
@@ -86,7 +87,7 @@ func corners(t *testing.T, path string) (size []int, upperLeft, lowerRight [2]fl
 			LowerRight [2]float64 `json:"lowerRight"`
 		} `json:"cornerCoordinates"`
 	}
-	if err := json.Unmarshal(gdal(t, "gdalinfo", "-json", path), &doc); err != nil {
+	if err := json.Unmarshal(gdaltest.Run(t, "gdalinfo", "-json", path), &doc); err != nil {
 		t.Fatal(err)
 	}
 	return doc.Size, doc.Corners.UpperLeft, doc.Corners.LowerRight
@@ -108,7 +109,7 @@ func checkLevels(t *testing.T, dir string, p domain.Placement) {
 	}
 
 	base := filepath.Join(dir, "map", "base.vrt")
-	info, err := ParseInfo(gdal(t, "gdalinfo", "-json", base))
+	info, err := ParseInfo(gdaltest.Run(t, "gdalinfo", "-json", base))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +345,7 @@ func TestPrepareMapFolder(t *testing.T) {
 			}
 			for _, name := range tt.files {
 				if strings.HasSuffix(name, ".vrt") {
-					gdal(t, "gdalinfo", "-checksum", filepath.Join(moved, "map", name))
+					gdaltest.Run(t, "gdalinfo", "-checksum", filepath.Join(moved, "map", name))
 				}
 			}
 		})
@@ -408,7 +409,7 @@ func TestPrepareMapMetadataNotUTF8(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gdal(t, "gdal_translate", "-of", "VRT", "-mo", "TIFFTAG_SOFTWARE=marker", source, vrt)
+	gdaltest.Run(t, "gdal_translate", "-of", "VRT", "-mo", "TIFFTAG_SOFTWARE=marker", source, vrt)
 	data, err := os.ReadFile(vrt)
 	if err != nil {
 		t.Fatal(err)
@@ -417,7 +418,7 @@ func TestPrepareMapMetadataNotUTF8(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := filepath.Join(t.TempDir(), "latin1.tif")
-	gdal(t, "gdal_translate", vrt, src)
+	gdaltest.Run(t, "gdal_translate", vrt, src)
 	if data, err = os.ReadFile(src); err != nil || !bytes.Contains(data, []byte(software)) {
 		t.Fatalf("the test file does not have the Latin-1 text (error: %v)", err)
 	}

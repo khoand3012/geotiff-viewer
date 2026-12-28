@@ -8,13 +8,13 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"syscall"
 	"time"
 
 	"geotiff-viewer/internal/api"
 	"geotiff-viewer/internal/config"
+	"geotiff-viewer/internal/gdal"
 	"geotiff-viewer/internal/raster"
 	"geotiff-viewer/internal/service"
 	"geotiff-viewer/internal/store"
@@ -32,10 +32,8 @@ func main() {
 		fail(err.Error())
 	}
 
-	for _, tool := range []string{"gdalinfo", "gdal_translate", "gdalwarp", "gdaltransform"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			fail("GDAL was not found. Install GDAL and add its tools to the PATH.")
-		}
+	if err := gdal.Check(); err != nil {
+		fail("GDAL was not found. Install GDAL and add its tools to the PATH.")
 	}
 
 	// Nothing is deleted at start-up: an unfinished folder of an earlier run

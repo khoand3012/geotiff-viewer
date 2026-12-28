@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
 
 // region cuts win from src into a new file, and checks that dir is unchanged.
@@ -38,7 +39,7 @@ func checkSize(t *testing.T, path string, width, height int) {
 func rawPixels(t *testing.T, path string) []byte {
 	t.Helper()
 	raw := filepath.Join(t.TempDir(), "pixels.raw")
-	gdal(t, "gdal_translate", "-q", "-of", "ENVI", path, raw)
+	gdaltest.Run(t, "gdal_translate", "-q", "-of", "ENVI", path, raw)
 	data, err := os.ReadFile(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +62,7 @@ func checkDisplay(t *testing.T, dir, want string) {
 func blockColour(t *testing.T, path string, x, y int) []int {
 	t.Helper()
 	one := filepath.Join(t.TempDir(), "one.tif")
-	gdal(t, "gdal_translate", "-q", "-srcwin", strconv.Itoa(x-4), strconv.Itoa(y-4), "9", "9",
+	gdaltest.Run(t, "gdal_translate", "-q", "-srcwin", strconv.Itoa(x-4), strconv.Itoa(y-4), "9", "9",
 		"-outsize", "1", "1", "-r", "average", path, one)
 	return pixel(t, one, 0, 0)
 }

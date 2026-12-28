@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
 
 // classMap makes a 600 x 300 TIFF with a colour table. From left to right it has
@@ -42,7 +43,7 @@ func classMap(t *testing.T, options ...string) string {
 		}
 	}
 	src := filepath.Join(dir, "classes.tif")
-	gdal(t, "gdal_translate", append(options, filepath.Join(dir, "classes.vrt"), src)...)
+	gdaltest.Run(t, "gdal_translate", append(options, filepath.Join(dir, "classes.vrt"), src)...)
 	return src
 }
 

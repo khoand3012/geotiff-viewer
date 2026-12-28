@@ -194,13 +194,13 @@ The code of `raster` is copied, not moved, so that the program works after this 
 - Consumes: Task 2. `Renderer{Timeout}` and its five functions keep their signatures, so `service` and `api` do not change.
 - Produces: `func (r Renderer) gdal() gdal.Client`; `func describe(gdal.Info) domain.Info` in place of the main part of `raster.ParseInfo`; `func domainError(err error) error`, which adds `domain.ErrTimeout` to `gdal.ErrTimeout` and keeps other errors. `raster.ParseInfo` stays until Task 4, as `gdal.ParseInfo` and `describe`, because tests use it.
 
-- [ ] **Step 1: Point `TestCommands` to `Client.Trace`.** Do not change the golden file, in this task or in Task 4.
-- [ ] **Step 2: Change `info.go` and `Inspect`.** `gdal.ErrFailed` becomes `domain.ErrNotTIFF`. A complex type stays `domain.ErrComplex`.
-- [ ] **Step 3: Change `Render`, `Region` and `Tile`.** Only the first command of `Render` turns `gdal.ErrFailed` into `domain.ErrUnreadable`, as now.
-- [ ] **Step 4: Change `place.go`.** `not_convertible` and `approximate` come only from `gdal.ErrFailed`. `gdal.ErrNotConverted` gives `crosses_180`. A warped VRT without a geotransform stays an error.
-- [ ] **Step 5: Remove the old code** (the helper `transform` in `tile_test.go` uses it, and changes to `gdaltest.Transform`)**:** `run`, `runInput`, `markExit`, `isExit`, `expandArgs`, `bandArgs`, `scaleArgs`, `formatFloat`, `vrtParts`, `setSource`, and the old hook. `main.go` calls `gdal.Check()` and shows the same message: `GDAL was not found. Install GDAL and add its tools to the PATH.`
-- [ ] **Step 6: Check.** `go test -count=1 ./...` and `go vet ./...`. Expected: PASS, and `git diff --exit-code <Task 1> -- internal/raster/testdata/commands.golden` prints nothing.
-- [ ] **Step 7: Commit** `refactor: run GDAL only through its package`
+- [x] **Step 1: Point `TestCommands` to `Client.Trace`.** Do not change the golden file, in this task or in Task 4.
+- [x] **Step 2: Change `info.go` and `Inspect`.** `gdal.ErrFailed` becomes `domain.ErrNotTIFF`. A complex type stays `domain.ErrComplex`.
+- [x] **Step 3: Change `Render`, `Region` and `Tile`.** Only the first command of `Render` turns `gdal.ErrFailed` into `domain.ErrUnreadable`, as now.
+- [x] **Step 4: Change `place.go`.** `not_convertible` and `approximate` come only from `gdal.ErrFailed`. `gdal.ErrNotConverted` gives `crosses_180`. A warped VRT without a geotransform stays an error.
+- [x] **Step 5: Remove the old code** (the helper `transform` in `tile_test.go` uses it, and changes to `gdaltest.Transform`)**:** `run`, `runInput`, `markExit`, `isExit`, `expandArgs`, `bandArgs`, `scaleArgs`, `formatFloat`, `vrtParts`, `setSource`, and the old hook. `main.go` calls `gdal.Check()` and shows the same message: `GDAL was not found. Install GDAL and add its tools to the PATH.`
+- [x] **Step 6: Check.** `go test -count=1 ./...` and `go vet ./...`. Expected: PASS, and `git diff --exit-code <Task 1> -- internal/raster/testdata/commands.golden` prints nothing.
+- [x] **Step 7: Commit** `refactor: run GDAL only through its package`
 
 ### Task 4: The limit, the documents and the proof
 

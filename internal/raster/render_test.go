@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
 
 var testRenderer = Renderer{Timeout: time.Minute}
@@ -22,32 +22,18 @@ func testdata(name string) string {
 	return filepath.Join("..", "..", "testdata", name)
 }
 
-// gdal runs a GDAL tool for the test itself and returns its standard output.
-func gdal(t *testing.T, tool string, args ...string) []byte {
-	t.Helper()
-	cmd := exec.Command(tool, args...)
-	cmd.Env = append(os.Environ(), "GDAL_PAM_ENABLED=NO")
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("%s %v: %v: %s", tool, args, err, stderr.String())
-	}
-	return out
-}
-
 // translate makes a new TIFF from a testdata file in a temporary folder.
 func translate(t *testing.T, name string, options ...string) string {
 	t.Helper()
 	dst := filepath.Join(t.TempDir(), "made.tif")
-	gdal(t, "gdal_translate", append(options, testdata(name), dst)...)
+	gdaltest.Run(t, "gdal_translate", append(options, testdata(name), dst)...)
 	return dst
 }
 
 // pictureInfo returns the size and bands of a WebP picture.
 func pictureInfo(t *testing.T, path string) domain.Info {
 	t.Helper()
-	info, err := ParseInfo(gdal(t, "gdalinfo", "-json", path))
+	info, err := ParseInfo(gdaltest.Run(t, "gdalinfo", "-json", path))
 	if err != nil {
 		t.Fatalf("ParseInfo(%s): %v", path, err)
 	}
@@ -57,7 +43,7 @@ func pictureInfo(t *testing.T, path string) domain.Info {
 // pixel returns the value of each band at one pixel.
 func pixel(t *testing.T, path string, x, y int) []int {
 	t.Helper()
-	out := gdal(t, "gdallocationinfo", "-valonly", path, strconv.Itoa(x), strconv.Itoa(y))
+	out := gdaltest.Run(t, "gdallocationinfo", "-valonly", path, strconv.Itoa(x), strconv.Itoa(y))
 	var values []int
 	for _, field := range strings.Fields(string(out)) {
 		v, err := strconv.Atoi(field)
@@ -231,7 +217,7 @@ func TestRenderSpecialFiles(t *testing.T) {
 		if err := os.WriteFile(source, pgm, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		gdal(t, "gdal_translate", source, src)
+		gdaltest.Run(t, "gdal_translate", source, src)
 
 		_, out := render(t, src)
 		p := pixel(t, filepath.Join(out, "thumbnail.webp"), 128, 128)

@@ -12,23 +12,9 @@ import (
 	"testing"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
-
-// transform converts one point with gdaltransform. The arguments say from what.
-func transform(t *testing.T, x, y float64, args ...string) (float64, float64) {
-	t.Helper()
-	point := strings.NewReader(fmt.Sprintf("%v %v\n", x, y))
-	args = append([]string{"-t_srs", "EPSG:3857", "-output_xy"}, args...)
-	out, err := testRenderer.runInput(context.Background(), point, false, "gdaltransform", args...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var mx, my float64
-	if _, err := fmt.Sscan(string(out), &mx, &my); err != nil {
-		t.Fatalf("gdaltransform %v: %q: %v", args, out, err)
-	}
-	return mx, my
-}
 
 // makeTile writes one tile into a new folder.
 func makeTile(t *testing.T, dir string, p domain.Placement, z, x, y int) string {
@@ -85,7 +71,7 @@ func marker(t *testing.T, options ...string) string {
 	if err := os.WriteFile(source, pgm, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	gdal(t, "gdal_translate", append(options, source, src)...)
+	gdaltest.Run(t, "gdal_translate", append(options, source, src)...)
 	return src
 }
 
@@ -147,7 +133,7 @@ func TestTilePosition(t *testing.T) {
 			if !p.Placed {
 				t.Fatalf("PrepareMap() = %+v, want placed", p)
 			}
-			mx, my := transform(t, 100.5, 300.5, src)
+			mx, my := gdaltest.Transform(t, 100.5, 300.5, src)
 			checkMarker(t, dir, p, mx, my, 0.5)
 		})
 	}
@@ -168,7 +154,7 @@ func TestTileControlPoints(t *testing.T) {
 	if !p.Placed || p.Source != domain.SourceControlPoints {
 		t.Fatalf("PrepareMap() = %+v, want placed by control points", p)
 	}
-	mx, my := transform(t, 601205, 6996995, "-s_srs", "EPSG:32633")
+	mx, my := gdaltest.Transform(t, 601205, 6996995, "-s_srs", "EPSG:32633")
 	checkMarker(t, dir, p, mx, my, 1)
 }
 
@@ -192,12 +178,12 @@ func TestTile(t *testing.T) {
 		src := testdata("multispectral_4band.tif")
 		p, dir := place(t, src)
 
-		mx, my := transform(t, 2, 2, src)
+		mx, my := gdaltest.Transform(t, 2, 2, src)
 		corner, col, row := tileAt(t, dir, p, p.MinZoom, mx, my)
 		checkSize(t, corner, domain.TileSize, domain.TileSize)
 		checkColour(t, corner, col, row, nil)
 
-		mx, my = transform(t, 240, 240, src)
+		mx, my = gdaltest.Transform(t, 240, 240, src)
 		centre, col, row := tileAt(t, dir, p, p.MinZoom, mx, my)
 		checkSameColour(t, centre, col, row, filepath.Join(dir, "preview.webp"), 240, 240)
 	})
@@ -214,11 +200,11 @@ func TestTile(t *testing.T) {
 			t.Fatalf("zoom %d uses %s, want %s", p.MinZoom-2, file, baseFile)
 		}
 		for _, z := range []int{p.MinZoom, p.MinZoom - 2} {
-			mx, my := transform(t, -20, -20, src)
+			mx, my := gdaltest.Transform(t, -20, -20, src)
 			outside, col, row := tileAt(t, dir, p, z, mx, my)
 			checkColour(t, outside, col, row, nil)
 
-			mx, my = transform(t, 200, 200, src)
+			mx, my = gdaltest.Transform(t, 200, 200, src)
 			inside, col, row := tileAt(t, dir, p, z, mx, my)
 			if got := pixel(t, inside, col, row); len(got) == 4 && got[3] != 255 {
 				t.Errorf("zoom %d: pixel inside = %v, want opaque", z, got)
@@ -249,7 +235,7 @@ func TestTile(t *testing.T) {
 			want := [][]int{tt.left, {255, 255, 255}, {255, 0, 0}}
 			for _, z := range []int{p.MaxZoom, small} {
 				for i, colour := range want {
-					mx, my := transform(t, float64(100+200*i), 150, src)
+					mx, my := gdaltest.Transform(t, float64(100+200*i), 150, src)
 					path, col, row := tileAt(t, dir, p, z, mx, my)
 					checkColour(t, path, col, row, colour)
 				}
@@ -262,7 +248,7 @@ func TestTile(t *testing.T) {
 		src := translate(t, "multispectral_4band.tif", "-outsize", "9000", "9000",
 			"-co", "COMPRESS=DEFLATE", "-co", "TILED=YES")
 		p, dir := place(t, src)
-		mx, my := transform(t, 4500, 4500, src)
+		mx, my := gdaltest.Transform(t, 4500, 4500, src)
 		// The preview is 2048 x 2048, so this is the same point.
 		preview, at := filepath.Join(dir, "preview.webp"), 4500*previewSide/9000
 		// The first zoom, from the closest one, that uses level-1.vrt.
@@ -302,7 +288,7 @@ func TestTileSource(t *testing.T) {
 	tests := []struct {
 		z          int
 		file       string
-		resampling string
+		resampling gdal.Resampling
 	}{
 		{18, "level-0.vrt", "near"}, // tile pixels smaller than image pixels
 		{14, "level-0.vrt", "near"},
