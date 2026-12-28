@@ -17,7 +17,7 @@
 ## Checks
 
 - On `ceff8f7`: `go vet`, all Go tests, 162 web tests, lint and build pass.
-- Every part had an independent review. The reviews found two important problems: the basemap that does not answer, and `godotenv`, which changed values silently. Both are fixed and were reviewed again.
+- Every part had an independent review. The reviews found two important problems: the basemap that does not answer, and `godotenv`, which changed values silently. The first is fixed. For the second, the owner decided to keep `godotenv` and to write paths in the Linux form (see "Decisions").
 - The Sentinel-1 check with a file of the owner passed.
 
 **Not checked:** zoom with two fingers, tiles from the browser cache after a reload, and the new tab of the OpenStreetMap link (the test browser blocks new tabs; the link has the right attributes).
@@ -39,7 +39,7 @@
 | The points that the last reviewer did not judge stay as they are | Other checks cover them, or they are listed under "Not checked" | A gap that is visible here |
 | The basemap uses `ImageTile` in place of the deprecated option | The owner asked, and OpenLayers recommends it | One function |
 | An unknown name in `.env` stops the start | `BASEMAP_ULR=` would send locations to OpenStreetMap without a warning | One check |
-| Our own `.env` reader in place of `godotenv` | Values stay exactly as written | About 60 lines to maintain |
+| `godotenv` reads `.env`. Our own reader (`3bbb66a`) was removed again | Decision of the owner: no reader of our own. Paths in `.env` are written in the Linux form, with `/` | A path with `\` in double quotes, or a `$` outside single quotes, is changed without a message |
 
 ## Known small points, not fixed
 
@@ -52,10 +52,6 @@
 
 **Settings**
 - A wrong `WEB_DIR` starts the server, but the pages give 404.
-- `DATA_DIR="a" # was "b"`: the comment becomes a part of the value, because the line also ends with a quote.
-- A file with old Mac line ends (CR only) that starts with a comment counts as empty, so the defaults are used, also the online basemap.
-- The message for an unknown name shows this name. In a rare case, it can be a part of a key that continues on a new line.
-- `README.md` does not say that ` #` after a value stops the start, and `REQUIREMENTS.md` does not name the rule for unknown names. The messages of the server do.
 - The development server (Vite) always uses `127.0.0.1`, also reads `.env.local`, and its port has no test.
 
 **Tests**

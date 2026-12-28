@@ -43,7 +43,7 @@ Rules that are not settings stay in the code, for example the size of the previe
 | `.env.example`, `.env` (new) | The settings |
 | `README.md`, `REQUIREMENTS.md`, the image-on-map design | The table of settings, the privacy text (`BASEMAP_URL=`), the network text, the new link |
 
-A small reader in `internal/config` reads `.env`, and it does not change the process environment. Each line is `NAME=value`, and a value is used exactly as written, without one pair of quotes. The first version used `github.com/joho/godotenv`, which changed values without a word: it removed backslashes in double quotes and read `$NAME` as a variable.
+Read `.env` with `github.com/joho/godotenv` (MIT, no dependencies of its own). Use `godotenv.Read`, so that the process environment is not changed. **Decision of the owner,** 28 December 2026: no reader of our own (commit `3bbb66a` had one). `godotenv` removes `\` in double quotes and reads `$NAME` as a variable, so the person who writes `.env` uses paths in the Linux form (`D:/maps/images`), and single quotes for a value with `$`.
 
 ## Steps
 

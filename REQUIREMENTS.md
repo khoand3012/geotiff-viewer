@@ -63,7 +63,7 @@ If sources disagree, the code wins, then this document, then the research report
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
-| Settings | All settings of the app are in the file `.env` in the project folder: `ADDR`, `DATA_DIR`, `WEB_DIR`, `BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `MAX_FILE_MB`, `GDAL_TIMEOUT`. The server program has no command-line options. An environment variable wins over `.env`, and `.env` over the default. A wrong value stops the start. Git keeps `.env.example`, not `.env` | Chosen by the project owner |
+| Settings | All settings of the app are in the file `.env` in the project folder: `ADDR`, `DATA_DIR`, `WEB_DIR`, `BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `MAX_FILE_MB`, `GDAL_TIMEOUT`. The server program has no command-line options. An environment variable wins over `.env`, and `.env` over the default. A wrong value or an unknown name in `.env` stops the start. Paths are written in the Linux form, with `/`. Git keeps `.env.example`, not `.env` | Chosen by the project owner |
 | The link of the basemap credit | Opens in a new tab, so that the image stays open | Chosen by the project owner |
 
 **Assumptions, used unless the project owner changes them:**

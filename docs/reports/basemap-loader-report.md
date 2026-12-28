@@ -1,5 +1,7 @@
 # Report: basemap loader, the .env reader and the Sentinel-1 record
 
+> **Later change, 28 December 2026:** the owner decided to use `godotenv` again. Our own `.env` reader in part B2 is removed. The check for unknown names stays.
+
 ## Step A1: failing tests for the recommended basemap source
 
 Files: `web/src/mapSetup.test.ts`, `web/src/MapView.test.tsx`.

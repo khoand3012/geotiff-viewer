@@ -3,17 +3,19 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
+
+	"github.com/joho/godotenv"
 )
 
 // Config holds the settings of the server.
@@ -102,83 +104,47 @@ func Load(envFile string) (Config, error) {
 }
 
 // readFile reads the settings of the file. Without the file, there are none.
-//
-// Each line is NAME=value. Empty lines and lines that start with "#" are
-// skipped. A value is used exactly as it is written, without its spaces around
-// it and without one pair of quotes: there are no escapes and no variables. A
-// message never repeats a value.
 func readFile(path string) (map[string]string, error) {
-	content, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	values, err := godotenv.Read(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil
+	case err != nil && hasByteOrderMark(path):
+		return nil, fmt.Errorf("Cannot read %s: it starts with a byte order mark. Save it as UTF-8 without BOM.", path)
+	case err != nil:
+		// A parse error quotes the rest of the file, on many lines.
+		reason, _, _ := strings.Cut(err.Error(), " near ")
+		if strings.HasPrefix(reason, "unterminated quoted value") {
+			reason = "a quote is not closed"
+		}
+		return nil, fmt.Errorf("Cannot read %s: %s.", path, reason)
 	}
-	if err != nil {
-		// The path is in the message once.
-		var pathError *fs.PathError
-		if errors.As(err, &pathError) {
-			err = pathError.Err
-		}
-		return nil, fmt.Errorf("Cannot read %s: %v.", path, err)
+	// godotenv accepts a last line without "=" and gives it no name.
+	if _, ok := values[""]; ok {
+		return nil, fmt.Errorf("Cannot read %s: a line has no \"=\".", path)
 	}
-	// Windows PowerShell writes the mark of UTF-8.
-	content = bytes.TrimPrefix(content, []byte("\ufeff"))
-	// UTF-16 without its mark is valid UTF-8, but it has zero bytes.
-	if !utf8.Valid(content) || bytes.IndexByte(content, 0) >= 0 {
-		return nil, fmt.Errorf("Cannot read %s: it is not UTF-8 text. Save it as UTF-8.", path)
-	}
-
-	values := map[string]string{}
-	number := 0
-	for line := range strings.Lines(string(content)) {
-		number++
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		wrong := func(format string, args ...any) (map[string]string, error) {
-			return nil, fmt.Errorf("%s line %d"+format, append([]any{path, number}, args...)...)
-		}
-
-		name, rest, found := strings.Cut(line, "=")
-		if !found {
-			return wrong(` has no "=".`)
-		}
-		name = strings.TrimSpace(name)
+	// A typing mistake must not give the default without a word.
+	for _, name := range slices.Sorted(maps.Keys(values)) {
 		if _, known := fallbacks[name]; !known {
-			// Other text before "=" can be a part of a value.
-			if !isName(name) {
-				return wrong(" has an unknown setting.")
-			}
-			return wrong(" has an unknown setting %q.", name)
+			return nil, fmt.Errorf("%s has an unknown setting %q.", path, name)
 		}
-		if _, twice := values[name]; twice {
-			return wrong(" sets %s a second time.", name)
-		}
-
-		value := strings.TrimSpace(rest)
-		switch {
-		case strings.HasPrefix(value, `"`) || strings.HasPrefix(value, "'"):
-			if len(value) < 2 || value[len(value)-1] != value[0] {
-				return wrong(": the quote of %s is not closed at the end of the line.", name)
-			}
-			value = value[1 : len(value)-1]
-		// A comment here would become a part of the value.
-		case strings.Contains(rest, " #") || strings.Contains(rest, "\t#"):
-			return wrong(`: %s has " #" in its value. Put a comment on its own line.`, name)
-		}
-		values[name] = value
 	}
 	return values, nil
 }
 
-// isName tells whether text can be the name of a setting.
-func isName(text string) bool {
-	for _, r := range text {
-		if r != '_' && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') && (r < '0' || r > '9') {
-			return false
+// hasByteOrderMark tells whether the file starts with the mark of UTF-8 or
+// UTF-16. godotenv cannot read such a file.
+func hasByteOrderMark(path string) bool {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	for _, mark := range []string{"\xef\xbb\xbf", "\xff\xfe", "\xfe\xff"} {
+		if strings.HasPrefix(string(content), mark) {
+			return true
 		}
 	}
-	return text != ""
+	return false
 }
 
 // isAddress tells whether addr is "host:port" with a port number. The host can
