@@ -25,6 +25,9 @@ const (
 	baseFile  = "base.vrt"
 )
 
+// standardOutput is the name that GDAL gives to its standard output.
+const standardOutput = "/vsistdout/"
+
 // Placement is the content of map.json.
 type Placement struct {
 	Placed      bool       `json:"placed"`
@@ -103,13 +106,19 @@ func (r Renderer) position(ctx context.Context, src, tmp string, info Info) (Pla
 	if info.Source == SourceControlPoints {
 		tps = []string{"-tps"}
 	}
+	// GDAL writes the VRT to its standard output, not to a file. So a full disk
+	// is never the reason that the tool fails.
+	warp := append([]string{"-q", "-of", "VRT", "-t_srs", "EPSG:3857"}, tps...)
+	vrt, err := r.run(ctx, true, "gdalwarp", append(warp, src, standardOutput)...)
+	if isExit(err) {
+		return Placement{Reason: ReasonNotConvertible}, nil
+	}
+	if err != nil {
+		return Placement{}, err
+	}
 	grid := filepath.Join(tmp, "grid.vrt")
 	defer os.Remove(grid)
-	warp := append([]string{"-q", "-of", "VRT", "-t_srs", "EPSG:3857"}, tps...)
-	if _, err := r.run(ctx, true, "gdalwarp", append(warp, src, grid)...); err != nil {
-		if isExit(err) {
-			return Placement{Reason: ReasonNotConvertible}, nil
-		}
+	if err := os.WriteFile(grid, vrt, 0o600); err != nil {
 		return Placement{}, err
 	}
 	extent, resolution, err := r.gridExtent(ctx, grid)
@@ -141,10 +150,8 @@ func (r Renderer) position(ctx context.Context, src, tmp string, info Info) (Pla
 	p.MinZoom, p.MaxZoom = zoomRange(extent, resolution)
 
 	// The same command, without the less exact methods.
-	strict := filepath.Join(tmp, "strict.vrt")
-	defer os.Remove(strict)
 	warp = append(warp, "-to", "ONLY_BEST=YES", "-to", "ALLOW_BALLPARK=NO")
-	if _, err := r.run(ctx, true, "gdalwarp", append(warp, src, strict)...); err != nil {
+	if _, err := r.run(ctx, true, "gdalwarp", append(warp, src, standardOutput)...); err != nil {
 		if !isExit(err) {
 			return Placement{}, err
 		}
@@ -272,6 +279,9 @@ func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info Info
 // positionElements are the parts of a VRT that say where the image is.
 var positionElements = map[string]bool{"SRS": true, "GeoTransform": true, "GCPList": true}
 
+// replacement takes the place of bytes that are not UTF-8.
+var replacement = []byte("\uFFFD")
+
 // writeBase writes base.vrt in tmp: the preview with the position of src.
 func (r Renderer) writeBase(ctx context.Context, src string, info Info, preview, fromMap, tmp string) error {
 	base := filepath.Join(tmp, baseFile)
@@ -292,7 +302,9 @@ func (r Renderer) writeBase(ctx context.Context, src string, info Info, preview,
 	if err != nil {
 		return err
 	}
-	_, elements, err := vrtParts(from)
+	// GDAL copies metadata as it is, also text that is not UTF-8. The XML decoder
+	// refuses that.
+	_, elements, err := vrtParts(bytes.ToValidUTF8(from, replacement))
 	if err != nil {
 		return err
 	}
@@ -300,6 +312,7 @@ func (r Renderer) writeBase(ctx context.Context, src string, info Info, preview,
 	if err != nil {
 		return err
 	}
+	to = bytes.ToValidUTF8(to, replacement)
 	rootEnd, _, err := vrtParts(to)
 	if err != nil {
 		return err

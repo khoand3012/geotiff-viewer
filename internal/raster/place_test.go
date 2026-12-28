@@ -223,6 +223,7 @@ func TestPrepareMapNotPlaced(t *testing.T) {
 		{"degrees across 180", "EPSG:4326", "179 -10 181 -12", ReasonCrosses180},
 		{"the world from 0 to 360", "EPSG:4326", "0 90 360 -90", ReasonCrosses180},
 		{"on the moon", "IAU_2015:30100", "10 20 20 10", ReasonNotConvertible},
+		{"geocentric CRS", "EPSG:4978", "0 400 400 0", ReasonNotConvertible},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -392,4 +393,50 @@ func TestPrepareMapFolder(t *testing.T) {
 			t.Errorf("files in dir = %v, want %v", after, before)
 		}
 	})
+}
+
+// GDAL copies the metadata of a file into its VRT files as it is. Old programs
+// write text that is not UTF-8.
+func TestPrepareMapMetadataNotUTF8(t *testing.T) {
+	t.Parallel()
+	const software = "caf\xe9" // Latin-1
+	vrt := filepath.Join(t.TempDir(), "in.vrt")
+	source, err := filepath.Abs(testdata("scene_c_utm.tif"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gdal(t, "gdal_translate", "-of", "VRT", "-mo", "TIFFTAG_SOFTWARE=marker", source, vrt)
+	data, err := os.ReadFile(vrt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(vrt, bytes.Replace(data, []byte("marker"), []byte(software), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(t.TempDir(), "latin1.tif")
+	gdal(t, "gdal_translate", vrt, src)
+	if data, err = os.ReadFile(src); err != nil || !bytes.Contains(data, []byte(software)) {
+		t.Fatalf("the test file does not have the Latin-1 text (error: %v)", err)
+	}
+
+	p, dir := place(t, src)
+	if !p.Placed {
+		t.Errorf("PrepareMap() = %+v, want placed", p)
+	}
+	checkLevels(t, dir, p)
+}
+
+// Only a CRS that cannot be converted is a reason. A full disk, for example, is
+// an error, so that it is not saved as the answer.
+func TestPositionCannotWrite(t *testing.T) {
+	t.Parallel()
+	src := testdata("scene_c_utm.tif")
+	info, err := testRenderer.Inspect(context.Background(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "missing")
+	if p, err := testRenderer.position(context.Background(), src, missing, info); err == nil {
+		t.Errorf("position() = %+v, want an error", p)
+	}
 }

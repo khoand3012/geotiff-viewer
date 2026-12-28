@@ -33,7 +33,7 @@ After my review, the task 3 implementer added a test that draws a tile from a mi
 ## Small points that stay open
 
 - The first preparation of an image does not count in the limit of 8 commands. The design says this. It took 0.78 seconds for the 334 MB image, and it happens once for each image.
-- If `gdalwarp` fails for another reason, for example a full disk, the answer `not_convertible` is saved. To try again, remove the `map` folder of the image.
+- Fixed after this review: a full disk is no longer saved as the answer `not_convertible`. An image that got this answer by mistake before the fix keeps it. To try again, remove the `map` folder of the image.
 - On Linux, only the user of the server can read the `map` folders. This does not matter on Windows.
 - Not tested automatically: a time limit during the preparation, a cancelled tile command, and tiles exactly at the edges of the image through the web address. I checked the cancelled command by hand. The edge rule has its own test.
 
