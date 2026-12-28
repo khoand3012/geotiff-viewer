@@ -4,5 +4,57 @@
   "rules": {
     "react/rules-of-hooks": "error",
     "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
+  },
+  // The dependencies between the folders of src, see README.md.
+  // A later override replaces an earlier one for the same file, so each one lists all its patterns.
+  "overrides": [
+    {
+      "files": ["src/shared/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "^\\.\\.?/(.*/)?(list|image)(/|$)", "message": "shared may not use list or image." },
+          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
+        ] }]
+      }
+    },
+    {
+      "files": ["src/image/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "^\\.\\.?/(.*/)?list(/|$)", "message": "image may not use list." }
+        ] }]
+      }
+    },
+    {
+      "files": ["src/image/picture/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "^\\.\\.?/(.*/)?(list|map)(/|$)", "message": "image/picture may not use list or image/map." },
+          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
+        ] }]
+      }
+    },
+    {
+      "files": ["src/image/map/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "^\\.\\.?/(.*/)?(list|picture)(/|$)", "message": "image/map may not use list or image/picture." }
+        ] }]
+      }
+    },
+    {
+      "files": ["src/list/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": [
+          { "regex": "^\\.\\.?/(.*/)?(picture|map)(/|$)", "message": "list may not use image/picture or image/map." },
+          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
+        ] }]
+      }
+    },
+    {
+      // Tests may cross folders: ImageView.test.tsx opens the list.
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": { "no-restricted-imports": "off" }
+    }
+  ]
 }

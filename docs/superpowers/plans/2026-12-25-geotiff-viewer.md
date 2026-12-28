@@ -52,10 +52,10 @@ Do not fix these without a request: undeclared NaN values appear black, and a ca
 | `internal/raster/region.go`, `internal/api/region.go` | Cut one area from the original file, for zoom |
 | `internal/api/static.go` | Serve the built React files |
 | `testdata/` | The six small synthetic test files |
-| `web/src/api.ts` | API calls and types |
-| `web/src/view.ts`, `PictureViewer.tsx` | Zoom and pan: the calculations and the component |
-| `web/src/UploadForm.tsx`, `ListPage.tsx`, `ImagePage.tsx`, `App.tsx` | The two pages |
-| `web/src/ImageView.tsx`, `ImageDialog.tsx` | The whole image with its details, and the modal that shows it over the list |
+| `web/src/shared/api.ts` | API calls and types |
+| `web/src/image/picture/view.ts`, `PictureViewer.tsx` | Zoom and pan: the calculations and the component |
+| `web/src/list/UploadForm.tsx`, `ListPage.tsx`, `web/src/image/ImagePage.tsx`, `web/src/App.tsx` | The two pages |
+| `web/src/image/ImageView.tsx`, `ImageDialog.tsx` | The whole image with its details, and the modal that shows it over the list |
 
 Data on disk: `data/viewer.db`, and `data/images/{id}/` with `original.tif`, `preview.webp`, `thumbnail.webp` and `display.json` (the bands and brightness, for zoom).
 

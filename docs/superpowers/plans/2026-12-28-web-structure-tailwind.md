@@ -123,7 +123,7 @@ Run in the project folder. The first three do not depend on each other, so run t
 **Files:**
 - Modify: `web/.oxlintrc.json`, `README.md`, `docs/superpowers/plans/2026-12-25-geotiff-viewer.md` (the four rows of its file table that name `web/src`)
 
-- [ ] **Step 1: Add the rule** `no-restricted-imports` in `overrides`, as errors, with `patterns`. Files named `*.test.ts` and `*.test.tsx` are not checked, because `ImageView.test.tsx` opens the list.
+- [x] **Step 1: Add the rule** `no-restricted-imports` in `overrides`, as errors, with `patterns`. Files named `*.test.ts` and `*.test.tsx` are not checked, because `ImageView.test.tsx` opens the list.
 
 | Files | May not import |
 | --- | --- |
@@ -133,10 +133,10 @@ Run in the project folder. The first three do not depend on each other, so run t
 | `src/image/map/**` | `list`, `image/picture` |
 | `src/list/**` | `image/picture`, `image/map`, `ol` |
 
-- [ ] **Step 2: Prove that it works.** For each row, add one forbidden import for a moment and run lint. Expected: an error each time. Remove the import. If a later override replaces an earlier one for the same file, repeat the needed patterns in the later one.
-- [ ] **Step 3: Describe the folders.** Add the folder tree (folders only, one line each) and the dependency rule to `README.md`. Correct the paths in the file table of the first plan.
-- [ ] **Step 4: Run tests, lint and build.** Expected: all pass.
-- [ ] **Step 5: Commit:** `chore: check the dependencies between the web folders`
+- [x] **Step 2: Prove that it works.** For each row, add one forbidden import for a moment and run lint. Expected: an error each time. Remove the import. If a later override replaces an earlier one for the same file, repeat the needed patterns in the later one.
+- [x] **Step 3: Describe the folders.** Add the folder tree (folders only, one line each) and the dependency rule to `README.md`. Correct the paths in the file table of the first plan.
+- [x] **Step 4: Run tests, lint and build.** Expected: all pass.
+- [x] **Step 5: Commit:** `chore: check the dependencies between the web folders`
 
 ---
 

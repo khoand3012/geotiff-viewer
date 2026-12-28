@@ -12,7 +12,7 @@ The sections were written together after the checks, not one after each step.
 
 ## Step 3: files moved
 
-21 files moved with `git mv` into `shared/`, `list/`, `image/`, `image/picture/` and `image/map/`, as in the plan. Paths corrected with `sed`, also in `App.tsx` and `App.test.tsx`. In the test files, only lines with a module path changed (checked with a filter on `git diff -M`: no other line).
+19 files moved with `git mv` into `shared/`, `list/`, `image/`, `image/picture/` and `image/map/`, as in the plan. Paths corrected with `sed`, also in `App.tsx` and `App.test.tsx`. In the test files, only lines with a module path changed (checked with a filter on `git diff -M`: no other line).
 
 ## Step 4: tests, lint and build
 

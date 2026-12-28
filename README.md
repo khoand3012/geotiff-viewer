@@ -106,6 +106,31 @@ Without Make, run `go run ./cmd/server` in one terminal and `npm --prefix web ru
 
 The web development server sends API calls to `127.0.0.1`, at the port of `ADDR`.
 
+### Web folders
+
+```
+web/src/              start of the app: main.tsx, App.tsx and the styles
+  shared/             used by every part: API calls and small helpers
+  list/               the start page with the upload form
+  image/              one whole image: details, dialog and page
+    picture/          the plain picture with zoom and pan
+    map/              the world map
+```
+
+The dependencies go one way:
+
+```
+App ──> list ──> image ──> image/picture ──> shared
+                   └─────> image/map ──────> shared
+```
+
+- Every folder may use `shared`. `shared` uses no other folder.
+- `list` uses `image` only to open the dialog. It does not use `picture` or `map`.
+- `picture` and `map` do not use each other.
+- Only `image/map` uses OpenLayers (`ol`).
+
+`npm --prefix web run lint` checks these rules, except in test files. The rule is in `web/.oxlintrc.json`. It does not see the type `typeof import('...')`. It also does not check which file of `image` the list opens, or `ol` in the files directly in `src` and `image`.
+
 ## Tests
 
 ```powershell
