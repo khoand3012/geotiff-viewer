@@ -47,7 +47,7 @@ An image that passes can still fail these checks:
 | --- | --- |
 | GDAL cannot convert the CRS to Web Mercator (exit code not 0) | `not_convertible` |
 | The whole image is north or south of the edge of Web Mercator (about 85.05°) | `outside_map` |
-| The extent is at least 99% of the world wide, and the pixels of the extent are more than 2 times larger than the real pixels at the image centre | `crosses_180`. GDAL gives a wrong extent and resolution there. A real world image passes this check |
+| The extent is at least 25% of the world wide, and the pixels of the extent are more than 4 times larger than the real pixels at the image centre. The distance between two points is measured the short way around the world | `crosses_180`. GDAL gives a wrong extent and resolution there. A real world image passes this check. Measured on 19 images: 1.0 to 1.7 times for good extents, 10 times or more for wrong ones. A world image with longitudes from 0° to 360° that reaches the poles is also rejected here |
 
 **Approximate positions.** Some old national CRSs need grid files that may not be installed. GDAL then uses a less exact method and says nothing. The server runs the position command a second time with `-to ONLY_BEST=YES -to ALLOW_BALLPARK=NO`. If only that one fails, `approximate` is true. On the development computer this was so for NAD27 and the British National Grid.
 
