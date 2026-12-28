@@ -61,3 +61,32 @@ The table of the plan does not forbid `ol` in the files directly in `src/image` 
 ## Step 5: commit
 
 `chore: check the dependencies between the web folders`, only the files of this task. `CLAUDE.md` and `.claude/` stay uncommitted.
+
+## Changes after the first commit
+
+The lead decided to close the `ol` gap of the concern above: the plan says that `image/map` is the only part with OpenLayers, so the table was incomplete.
+
+**Change in `web/.oxlintrc.json`:**
+
+- The top-level `rules` now forbid `ol`. This covers the files that no override matches, such as `App.tsx` and `main.tsx`. No glob for the files directly in `src` is needed, so none can replace the patterns of a subfolder.
+- The `src/image/**` override forbids `ol` too. The `src/image/map/**` override comes later and replaces it, so `ol` stays allowed there.
+
+**Proof** (`ol/Map.js`; a line added to the real file for a moment, then the file restored):
+
+| File | `import` | `import type` | `import()` |
+| --- | --- | --- | --- |
+| `src/App.tsx` | clean, then error | clean, then error | clean, then error |
+| `src/main.tsx` | clean, then error | clean, then error | clean, then error |
+| `src/image/ImageView.tsx` | clean, then error | clean, then error | clean, then error |
+
+"Clean" is the run before the change (`exit=0`), "error" the run after it (`exit=1`). `import 'ol'` in `App.tsx` also fails now.
+
+Still clean after the change: `ol` in `MapView.tsx`, `mapSetup.ts`, a new file in `image/map` and in a subfolder of it, and `App.test.tsx`.
+
+The first probe ran again: all 12 pairs fail with `import`, `import type` and `import()`, the other forms and the allowed cases give the same results as before (`typeof import()` is still not seen).
+
+**Documents:** the sentence in `README.md` about what lint does not check no longer names `ol`. The table of Task 2 in the plan has the two new rows. The "Concern for the owner" above is closed.
+
+**Checks:** web tests `Tests 169 passed (169)`; lint exit 0, no warning; build exit 0 with `MapView-BIOFrP6o.js` separate and the only file with `ol-viewport`; `go test ./...` and `go vet ./...` exit 0; `gofmt -l cmd internal` no output.
+
+**Not checked:** `web/vite.config.ts` is now also covered by the top-level rule; no probe was run on it.

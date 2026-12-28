@@ -3,7 +3,11 @@
   "plugins": ["react", "typescript", "oxc"],
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    // For the files that no override below matches, such as App.tsx and main.tsx.
+    "no-restricted-imports": ["error", { "patterns": [
+      { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
+    ] }]
   },
   // The dependencies between the folders of src, see README.md.
   // A later override replaces an earlier one for the same file, so each one lists all its patterns.
@@ -21,7 +25,8 @@
       "files": ["src/image/**"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
-          { "regex": "^\\.\\.?/(.*/)?list(/|$)", "message": "image may not use list." }
+          { "regex": "^\\.\\.?/(.*/)?list(/|$)", "message": "image may not use list." },
+          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
         ] }]
       }
     },
