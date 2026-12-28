@@ -28,8 +28,12 @@ A small gap that does not change the approach: choose the simplest way and name 
 
 ## Work
 - Test first: see each new test fail for the right reason, then write the code. Never weaken or delete an existing assertion.
-- Go: `CGO_ENABLED=0`. Before a commit, run all Go tests, `go vet ./...` and `gofmt -l cmd internal`. For a change in `web/`, also run `npm test`, `npm run lint` and `npm run build` there.
-- Run slow, independent commands at the same time in one call. Do not leave out a check to save time.
+- Before a commit, run the checks of the part that you changed, and only those:
+  - Backend (`cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/`): all Go tests, `go vet ./...` and `gofmt -l cmd internal`, with `CGO_ENABLED=0`.
+  - Frontend (`web/`): `npm test`, `npm run lint` and `npm run build` there.
+  - Both parts, or the format of the API (addresses, fields, status codes): all of them. Also when you are not sure.
+  - Only documents or comments: no tests. For a comment in code or configuration, run lint or `go vet`.
+- Run slow, independent commands at the same time in one call. Within the part that you changed, do not leave out a check to save time. Name in the report the part that you did not check, and why.
 - Code comments and documents: short, simple English, like the text around them. Comments say why, not what.
 
 ## Report and commit

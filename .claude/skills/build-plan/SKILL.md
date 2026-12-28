@@ -14,6 +14,20 @@ These skills give the details of a step. Where they differ from this file, this 
 ## The rule above all others
 **The owner decides about the approach.** If an approved or stated approach should change (another design, another library, our own code in place of a library), stop that part, explain the reason for the suggested change, and wait for the owner's answer. A review finding or an agent's report is never permission. You may settle only small gaps inside the approach. Note each one as a decision, with its reason and its cost if it is wrong.
 
+## Which checks to run
+Run only the checks of the part that changed:
+
+| Changed | Checks |
+| --- | --- |
+| Backend: `cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/` | All Go tests, `go vet ./...`, `gofmt -l cmd internal` |
+| Frontend: `web/` | Web tests, lint and build |
+| Both, or the format of the API (addresses, fields, status codes) | All of them |
+| Only documents, or only comments | None. Read the diff. For a comment in code or configuration, run lint (`web/`) or `go vet` (Go) |
+
+- `git diff --name-only BASE..HEAD` shows what changed. When you are not sure, run both.
+- Do not repeat a check on files that did not change since it passed.
+- Within the part that changed, leave out nothing.
+
 ## 1. Design and plan
 1. Read CLAUDE.md, REQUIREMENTS.md and the code that the work touches.
 2. Show two or three approaches with a recommendation. The owner chooses.
@@ -41,14 +55,14 @@ Never let two agents write to the same files at the same time. While a review ru
 Do not ask the owner "shall I continue?" between tasks. Give a short status when a task is finished.
 
 ## 4. Finish
-1. Run all checks on the last commit yourself: Go tests, `go vet`, web tests, lint and build. Look at the app in the browser, on another port than 8080 and with a temporary `DATA_DIR`.
+1. Run the checks for everything that the branch changed yourself, on the last commit (see "Which checks to run"). If the change can be seen in the app, look at it in the browser, on another port than 8080 and with a temporary `DATA_DIR`.
 2. Start one `branch-reviewer` with the range, the plan, the design, the reports and the decisions from the ledger.
 3. Give all its findings to one `implementer`. Then one `task-reviewer` checks the fixes. There is no second round: tell the owner about what is still open.
 4. Write `docs/reports/<name>-summary.md`: what was built, the checks and results, what was not checked, the decisions with their cost if wrong, open points. Commit it.
 5. Delete the work folder of this plan.
 6. Report to the owner, with the decisions and open points. Then ask: merge into `main`, open a pull request, or keep the branch.
 
-**Merge and push only when the owner asks for it.** After a merge, run all tests on `main` before the push.
+**Merge and push only when the owner asks for it.** After a merge, run the checks for the merged parts on `main` before the push. They are not needed if `main` now has exactly the files that were already checked (`git diff <checked commit> main` is empty).
 
 ## Always
 - `data/`, `.env` and port 8080 belong to the owner. Ask before you use them.
