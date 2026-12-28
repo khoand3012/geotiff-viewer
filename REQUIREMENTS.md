@@ -161,6 +161,7 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 | --- | --- | --- |
 | Frontend | React with Vite | Used in the course |
 | Backend | Go 1.27.5 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
+| Structure | `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` | The rules can be tested without HTTP, SQLite or GDAL |
 | Read GeoTIFF | `gdalinfo -json` and `gdal_translate` | Read metadata and small versions of large files |
 | Brightness | Go calculates the percentiles, and `gdal_translate -scale` applies them | GDAL has no direct option for a 2nd to 98th percentile stretch |
 | Create WebP | `gdal_translate`, and `gdalwarp` for map tiles | Go's own packages cannot write WebP |

@@ -8,52 +8,38 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
-	"sync"
 	"time"
 
 	"geotiff-viewer/internal/domain"
-	"geotiff-viewer/internal/raster"
-	"geotiff-viewer/internal/store"
-)
-
-// Config holds the settings of the API.
-type Config struct {
-	DataDir      string // holds images/{id}/
-	MaxFileBytes int64
-}
-
-// The files in the folder of one image.
-const (
-	originalFile = "original.tif"
+	"geotiff-viewer/internal/service"
 )
 
 const (
 	msgImageNotFound = "Image not found."
 	msgNotFound      = "Not found."
 	msgInternal      = "Something went wrong. Please try again."
+	msgOutsideImage  = "The area is not inside the image."
+	msgNoTile        = "This map tile does not exist."
+	msgTimeout       = "The image took too long to process."
 )
 
 type handler struct {
-	store    *store.Store
-	renderer raster.Renderer
-	cfg      Config
-	locks    sync.Map      // image id to the lock of its preparation
-	jobs     chan struct{} // one place for each tile command that runs
+	service      *service.Service
+	maxFileBytes int64
 }
 
-// New returns the handler of the API. It serves /api/ only.
-func New(st *store.Store, r raster.Renderer, cfg Config) http.Handler {
-	h := newHandler(st, r, cfg)
+// New returns the handler of the API. It serves /api/ only. maxFileBytes is the
+// limit of the service for one file.
+func New(svc *service.Service, maxFileBytes int64) http.Handler {
+	h := &handler{service: svc, maxFileBytes: maxFileBytes}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/images", h.upload)
 	mux.HandleFunc("GET /api/images", h.list)
 	mux.HandleFunc("GET /api/images/{id}", h.details)
 	mux.HandleFunc("DELETE /api/images/{id}", h.hide)
-	mux.HandleFunc("GET /api/images/{id}/thumbnail", h.picture(domain.ThumbnailFile))
-	mux.HandleFunc("GET /api/images/{id}/preview", h.picture(domain.PreviewFile))
+	mux.HandleFunc("GET /api/images/{id}/thumbnail", h.picture(svc.Thumbnail))
+	mux.HandleFunc("GET /api/images/{id}/preview", h.picture(svc.Preview))
 	mux.HandleFunc("GET /api/images/{id}/region", h.region)
 	mux.HandleFunc("GET /api/images/{id}/map", h.mapInfo)
 	mux.HandleFunc("GET /api/images/{id}/tiles/{z}/{x}/{y}", h.tile)
@@ -61,11 +47,6 @@ func New(st *store.Store, r raster.Renderer, cfg Config) http.Handler {
 		writeError(w, http.StatusNotFound, msgNotFound)
 	})
 	return mux
-}
-
-func newHandler(st *store.Store, r raster.Renderer, cfg Config) *handler {
-	return &handler{store: st, renderer: r, cfg: cfg,
-		jobs: make(chan struct{}, min(maxJobs, runtime.NumCPU()))}
 }
 
 // imageAnswer is the JSON of one image. It has the fields of domain.Image.
@@ -85,13 +66,8 @@ type imageAnswer struct {
 	BandsAssumed bool        `json:"bands_assumed"`
 }
 
-// imageDir is the folder of one image. id must be an id that the server made.
-func (h *handler) imageDir(id string) string {
-	return filepath.Join(h.cfg.DataDir, "images", id)
-}
-
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
-	images, err := h.store.List(r.Context())
+	images, err := h.service.List(r.Context())
 	if err != nil {
 		internalError(w, err)
 		return
@@ -106,7 +82,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 // find looks up the id of the request. When it returns false, it has already
 // written the error response.
 func (h *handler) find(w http.ResponseWriter, r *http.Request) (domain.Image, bool) {
-	img, err := h.store.Get(r.Context(), r.PathValue("id"))
+	img, err := h.service.Get(r.Context(), r.PathValue("id"))
 	switch {
 	case errors.Is(err, context.Canceled):
 		// The browser cancelled the request. That is not an error.
@@ -128,7 +104,7 @@ func (h *handler) details(w http.ResponseWriter, r *http.Request) {
 
 // hide removes an image from the list. It deletes no files.
 func (h *handler) hide(w http.ResponseWriter, r *http.Request) {
-	err := h.store.Hide(r.Context(), r.PathValue("id"))
+	err := h.service.Hide(r.Context(), r.PathValue("id"))
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		writeError(w, http.StatusNotFound, msgImageNotFound)
@@ -139,15 +115,14 @@ func (h *handler) hide(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// picture serves one of the WebP files of an image.
-func (h *handler) picture(name string) http.HandlerFunc {
+// picture serves one of the WebP files of an image, which open opens.
+func (h *handler) picture(open func(domain.Image) (*os.File, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		img, ok := h.find(w, r)
 		if !ok {
 			return
 		}
-		// The path comes from the stored id, never from the request.
-		file, err := os.Open(filepath.Join(h.imageDir(img.ID), name))
+		file, err := open(img)
 		if err != nil {
 			internalError(w, err)
 			return
@@ -159,7 +134,7 @@ func (h *handler) picture(name string) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Content-Type", "image/webp")
-		http.ServeContent(w, r, name, info.ModTime(), file)
+		http.ServeContent(w, r, "", info.ModTime(), file)
 	}
 }
 
@@ -179,4 +154,23 @@ func writeError(w http.ResponseWriter, status int, message string) {
 func internalError(w http.ResponseWriter, err error) {
 	log.Printf("api: %v", err)
 	writeError(w, http.StatusInternalServerError, msgInternal)
+}
+
+// failure writes the response for an error of the service about one image.
+func failure(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, context.Canceled):
+		// The browser cancelled the request, so nobody waits for an answer.
+	case errors.Is(err, service.ErrOutsideImage):
+		writeError(w, http.StatusBadRequest, msgOutsideImage)
+	case errors.Is(err, service.ErrInvalidTile):
+		writeError(w, http.StatusBadRequest, msgNoTile)
+	case errors.Is(err, service.ErrNoTile):
+		writeError(w, http.StatusNotFound, msgNoTile)
+	case errors.Is(err, domain.ErrTimeout):
+		log.Printf("api: %v", err)
+		writeError(w, http.StatusInternalServerError, msgTimeout)
+	default:
+		internalError(w, err)
+	}
 }

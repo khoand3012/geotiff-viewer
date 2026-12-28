@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -10,9 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -234,19 +231,19 @@ func TestTiles(t *testing.T) {
 			fmt.Sprintf("%d/%d/0", z, side), fmt.Sprintf("%d/0/%d", z, side),
 			fmt.Sprintf("%d/%s/0", z, huge), fmt.Sprintf("%d/0/%s", z, huge),
 		} {
-			checkNoTile(t, "/api/images/"+img.ID+"/tiles/"+tile, http.StatusBadRequest, msgNoTile)
+			checkNoTile(t, "/api/images/"+img.ID+"/tiles/"+tile, http.StatusBadRequest, "This map tile does not exist.")
 		}
 	})
 
 	t.Run("beside the image", func(t *testing.T) {
 		checkNoTile(t, fmt.Sprintf("/api/images/%s/tiles/%d/0/0", img.ID, place.MaxZoom),
-			http.StatusNotFound, msgNoTile)
+			http.StatusNotFound, "This map tile does not exist.")
 	})
 
 	t.Run("not placed", func(t *testing.T) {
 		other := a.uploadFile(t, "scene_a_no_crs.tif")
 		for _, tile := range []string{"0/0/0", "14/1/1"} {
-			checkNoTile(t, "/api/images/"+other.ID+"/tiles/"+tile, http.StatusNotFound, msgNoTile)
+			checkNoTile(t, "/api/images/"+other.ID+"/tiles/"+tile, http.StatusNotFound, "This map tile does not exist.")
 		}
 	})
 
@@ -260,7 +257,7 @@ func TestTiles(t *testing.T) {
 	})
 
 	t.Run("original removed", func(t *testing.T) {
-		if err := os.Remove(filepath.Join(a.dataDir, "images", img.ID, originalFile)); err != nil {
+		if err := os.Remove(filepath.Join(a.dataDir, "images", img.ID, "original.tif")); err != nil {
 			t.Fatal(err)
 		}
 		captureLog(t)
@@ -268,95 +265,10 @@ func TestTiles(t *testing.T) {
 	})
 }
 
-// Tiles that only share an edge or a corner with the extent do not touch it.
-func TestOverlap(t *testing.T) {
-	extent := [4]float64{0, 0, 10, 10}
-	tests := []struct {
-		name string
-		tile [4]float64
-		want bool
-	}{
-		{"inside", [4]float64{2, 2, 3, 3}, true},
-		{"around", [4]float64{-5, -5, 15, 15}, true},
-		{"one corner inside", [4]float64{9, 9, 19, 19}, true},
-		{"west edge", [4]float64{-10, 0, 0, 10}, false},
-		{"east edge", [4]float64{10, 0, 20, 10}, false},
-		{"south edge", [4]float64{0, -10, 10, 0}, false},
-		{"north edge", [4]float64{0, 10, 10, 20}, false},
-		{"corner", [4]float64{10, 10, 20, 20}, false},
-		{"apart", [4]float64{30, 30, 40, 40}, false},
+// The image is looked up before the other values are read.
+func TestUnknownImageFirst(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	for _, rest := range []string{"tiles/a/b/c", "region?x=-1"} {
+		checkError(t, a.get("/api/images/nope/"+rest), http.StatusNotFound, "Image not found.")
 	}
-	for _, tt := range tests {
-		if got := overlap(tt.tile, extent); got != tt.want {
-			t.Errorf("%s: overlap = %v, want %v", tt.name, got, tt.want)
-		}
-	}
-}
-
-// waitsUntilCancelled calls wait with a context that ends while it waits, and
-// checks that it returns the error of the context.
-func waitsUntilCancelled(t *testing.T, wait func(context.Context) error) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := make(chan error, 1)
-	go func() { done <- wait(ctx) }()
-	select {
-	case err := <-done:
-		t.Fatalf("returned %v, want to wait", err)
-	case <-time.After(50 * time.Millisecond):
-	}
-	cancel()
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("error = %v, want context.Canceled", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("still waiting after the cancel")
-	}
-}
-
-func TestTileLimit(t *testing.T) {
-	h := newHandler(nil, raster.Renderer{Timeout: time.Minute}, Config{})
-	if want := min(8, runtime.NumCPU()); cap(h.jobs) != want {
-		t.Fatalf("places = %d, want %d", cap(h.jobs), want)
-	}
-	makeTile := func(ctx context.Context) error {
-		_, err := h.makeTile(ctx, t.TempDir(), domain.Placement{Resolution: 1}, 0, 0, 0)
-		return err
-	}
-
-	// A failed tile gives its place back.
-	for range cap(h.jobs) + 1 {
-		if err := makeTile(context.Background()); err == nil || !strings.Contains(err.Error(), "gdalwarp") {
-			t.Fatalf("error = %v, want a failed gdalwarp", err)
-		}
-	}
-	if len(h.jobs) != 0 {
-		t.Fatalf("%d places are still taken, want 0", len(h.jobs))
-	}
-
-	for range cap(h.jobs) {
-		h.jobs <- struct{}{}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := makeTile(ctx); !errors.Is(err, context.Canceled) {
-		t.Errorf("error = %v, want context.Canceled", err)
-	}
-	waitsUntilCancelled(t, makeTile)
-	if len(h.jobs) != cap(h.jobs) {
-		t.Errorf("%d places are taken, want all %d", len(h.jobs), cap(h.jobs))
-	}
-}
-
-// A request that waits for the preparation of another one can be cancelled.
-func TestMapWaitCancelled(t *testing.T) {
-	h := newHandler(nil, raster.Renderer{Timeout: time.Minute}, Config{DataDir: t.TempDir()})
-	h.lock("one") <- struct{}{}
-	waitsUntilCancelled(t, func(ctx context.Context) error {
-		_, err := h.prepare(ctx, "one")
-		return err
-	})
 }

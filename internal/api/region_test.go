@@ -191,7 +191,7 @@ func TestRegionFailures(t *testing.T) {
 		if err := st.Insert(context.Background(), img); err != nil {
 			t.Fatal(err)
 		}
-		slow := New(st, raster.Renderer{Timeout: time.Nanosecond}, Config{DataDir: a.dataDir})
+		slow := newAPI(st, raster.Renderer{Timeout: time.Nanosecond}, a.dataDir, 0)
 		tmp := tempFolder(t)
 		captureLog(t)
 		rec := httptest.NewRecorder()

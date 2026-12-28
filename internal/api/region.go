@@ -1,19 +1,14 @@
 package api
 
 import (
-	"context"
-	"errors"
+	"bytes"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"time"
 
 	"geotiff-viewer/internal/domain"
 )
-
-const msgOutsideImage = "The area is not inside the image."
 
 // region serves one area of the original image as a WebP file.
 func (h *handler) region(w http.ResponseWriter, r *http.Request) {
@@ -21,41 +16,23 @@ func (h *handler) region(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	win, ok := parseWindow(r.URL.Query(), img.Width, img.Height)
+	win, ok := parseWindow(r.URL.Query())
 	if !ok {
 		writeError(w, http.StatusBadRequest, msgOutsideImage)
 		return
 	}
-
-	// The picture is made in the temporary folder of the system, never in the
-	// data folder.
-	tmp, err := os.MkdirTemp("", "region-*")
+	data, err := h.service.Region(r.Context(), img, win)
 	if err != nil {
-		internalError(w, err)
+		failure(w, err)
 		return
 	}
-	defer os.RemoveAll(tmp)
-
-	dir := h.imageDir(img.ID)
-	dst := filepath.Join(tmp, "region.webp")
-	if err := h.renderer.Region(r.Context(), filepath.Join(dir, originalFile), dir, win, dst); err != nil {
-		h.regionError(w, err)
-		return
-	}
-	// Closed before the folder is removed, which Windows needs.
-	file, err := os.Open(dst)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	defer file.Close()
 	w.Header().Set("Content-Type", "image/webp")
-	http.ServeContent(w, r, "", time.Time{}, file)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
-// parseWindow reads x, y, width and height, and reports whether they give an
-// area inside an image of the given size.
-func parseWindow(query url.Values, width, height int) (domain.Window, bool) {
+// parseWindow reads x, y, width and height, and reports whether all four are
+// whole numbers.
+func parseWindow(query url.Values) (domain.Window, bool) {
 	var values [4]int
 	for i, name := range []string{"x", "y", "width", "height"} {
 		v, err := strconv.Atoi(query.Get(name))
@@ -64,21 +41,5 @@ func parseWindow(query url.Values, width, height int) (domain.Window, bool) {
 		}
 		values[i] = v
 	}
-	win := domain.Window{X: values[0], Y: values[1], Width: values[2], Height: values[3]}
-	// Subtract, because a sum of two large numbers can overflow.
-	ok := win.X >= 0 && win.Y >= 0 && win.Width >= 1 && win.Height >= 1 &&
-		win.Width <= width-win.X && win.Height <= height-win.Y
-	return win, ok
-}
-
-// regionError writes the response for a failed region.
-func (h *handler) regionError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, context.Canceled):
-		// The browser cancelled the request, so nobody waits for an answer.
-	case errors.Is(err, domain.ErrTimeout):
-		h.uploadError(w, err) // the same log line and message as an upload
-	default:
-		internalError(w, err)
-	}
+	return domain.Window{X: values[0], Y: values[1], Width: values[2], Height: values[3]}, true
 }

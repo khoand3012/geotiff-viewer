@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"geotiff-viewer/internal/raster"
+	"geotiff-viewer/internal/service"
 	"geotiff-viewer/internal/store"
 )
 
@@ -25,6 +26,12 @@ type app struct {
 	handler http.Handler
 	root    string // holds only the data folder, to see files that escape it
 	dataDir string
+}
+
+// newAPI connects the parts in the same way as cmd/server.
+func newAPI(st *store.Store, r raster.Renderer, dataDir string, maxFileBytes int64) http.Handler {
+	svc := service.New(st, r, service.Config{DataDir: dataDir, MaxFileBytes: maxFileBytes})
+	return New(svc, maxFileBytes)
 }
 
 func newApp(t *testing.T, maxFileBytes int64) app {
@@ -36,7 +43,7 @@ func newApp(t *testing.T, maxFileBytes int64) app {
 	t.Cleanup(func() { st.Close() })
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "data")
-	handler := New(st, raster.Renderer{Timeout: time.Minute}, Config{DataDir: dataDir, MaxFileBytes: maxFileBytes})
+	handler := newAPI(st, raster.Renderer{Timeout: time.Minute}, dataDir, maxFileBytes)
 	return app{handler: handler, root: root, dataDir: dataDir}
 }
 

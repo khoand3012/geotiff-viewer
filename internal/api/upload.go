@@ -7,94 +7,31 @@ import (
 	"log"
 	"mime/multipart"
 	"net/http"
-	"os"
-	"path/filepath"
-	"slices"
-	"time"
-
-	"github.com/google/uuid"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/service"
 )
 
 // bodyAllowance is what the request body may hold besides the file itself:
 // the multipart boundaries and headers.
 const bodyAllowance = 1 << 20
 
-var (
-	errNoFile   = errors.New("no file in the request")
-	errTooLarge = errors.New("the file is over the limit")
-)
+var errNoFile = errors.New("no file in the request")
 
 func (h *handler) upload(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, h.cfg.MaxFileBytes+bodyAllowance)
-	img, err := h.saveImage(r)
+	r.Body = http.MaxBytesReader(w, r.Body, h.maxFileBytes+bodyAllowance)
+	part, err := filePart(r)
+	if err != nil {
+		h.uploadError(w, err)
+		return
+	}
+	// FileName leaves out any folders.
+	img, err := h.service.Upload(r.Context(), part.FileName(), part)
 	if err != nil {
 		h.uploadError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, imageAnswer(img))
-}
-
-// saveImage receives the file, makes the pictures and saves the record last.
-// After any failure the folder of the image is deleted.
-func (h *handler) saveImage(r *http.Request) (domain.Image, error) {
-	part, err := filePart(r)
-	if err != nil {
-		return domain.Image{}, err
-	}
-
-	id := uuid.NewString()
-	dir := h.imageDir(id)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return domain.Image{}, err
-	}
-	saved := false
-	defer func() {
-		if saved {
-			return
-		}
-		if err := os.RemoveAll(dir); err != nil {
-			log.Printf("api: delete the folder of a failed upload: %v", err)
-		}
-	}()
-
-	src := filepath.Join(dir, originalFile)
-	size, err := writeFile(src, part, h.cfg.MaxFileBytes)
-	if err != nil {
-		return domain.Image{}, err
-	}
-	info, err := h.renderer.Inspect(r.Context(), src)
-	if err != nil {
-		return domain.Image{}, err
-	}
-	sel, err := h.renderer.Render(r.Context(), src, info, dir)
-	if err != nil {
-		return domain.Image{}, err
-	}
-
-	// Render succeeded, so there is at least one band.
-	img := domain.Image{
-		ID:           id,
-		OriginalName: part.FileName(), // without any folders
-		// The store keeps whole microseconds.
-		UploadedAt:   time.Now().UTC().Truncate(time.Microsecond),
-		FileSize:     size,
-		Width:        info.Width,
-		Height:       info.Height,
-		BandCount:    len(info.Bands),
-		BandNames:    bandNames(info.Bands),
-		DataType:     info.Bands[0].DataType,
-		NoData:       info.Bands[0].NoData,
-		CRS:          info.CRS,
-		PixelSize:    info.PixelSize,
-		BandsAssumed: sel.Assumed,
-	}
-	if err := h.store.Insert(r.Context(), img); err != nil {
-		return domain.Image{}, err
-	}
-	saved = true
-	return img, nil
 }
 
 // filePart returns the part of the field "file". It reads the body as a
@@ -119,48 +56,13 @@ func filePart(r *http.Request) (*multipart.Part, error) {
 	}
 }
 
-// writeFile copies at most max bytes from src to a new file at path, and
-// returns the size. The file is closed when it returns, so that its folder can
-// be deleted on Windows.
-func writeFile(path string, src io.Reader, max int64) (size int64, err error) {
-	file, err := os.Create(path)
-	if err != nil {
-		return 0, err
-	}
-	defer func() {
-		if closeErr := file.Close(); err == nil {
-			err = closeErr
-		}
-	}()
-
-	// One byte more than the limit shows that the file is too large.
-	size, err = io.Copy(file, io.LimitReader(src, max+1))
-	if err == nil && size > max {
-		err = errTooLarge
-	}
-	return size, err
-}
-
-// bandNames returns the name of each band, or an empty slice when no band has
-// a name.
-func bandNames(bands []domain.Band) []string {
-	names := make([]string, len(bands))
-	for i, b := range bands {
-		names[i] = b.Name
-	}
-	if !slices.ContainsFunc(names, func(name string) bool { return name != "" }) {
-		return []string{}
-	}
-	return names
-}
-
 // uploadError writes the response for a failed upload.
 func (h *handler) uploadError(w http.ResponseWriter, err error) {
 	var bodyTooLarge *http.MaxBytesError
 	switch {
-	case errors.Is(err, errTooLarge), errors.As(err, &bodyTooLarge):
+	case errors.Is(err, service.ErrTooLarge), errors.As(err, &bodyTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge,
-			"The file is too large. The limit is "+sizeText(h.cfg.MaxFileBytes)+".")
+			"The file is too large. The limit is "+sizeText(h.maxFileBytes)+".")
 	case errors.Is(err, errNoFile):
 		writeError(w, http.StatusBadRequest, "Choose a file to upload.")
 	case errors.Is(err, domain.ErrNotTIFF):
@@ -171,7 +73,7 @@ func (h *handler) uploadError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "Files with complex numbers are not supported.")
 	case errors.Is(err, domain.ErrTimeout):
 		log.Printf("api: %v", err)
-		writeError(w, http.StatusInternalServerError, "The image took too long to process.")
+		writeError(w, http.StatusInternalServerError, msgTimeout)
 	default:
 		internalError(w, err)
 	}

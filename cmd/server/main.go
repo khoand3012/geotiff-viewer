@@ -16,6 +16,7 @@ import (
 
 	"geotiff-viewer/internal/api"
 	"geotiff-viewer/internal/raster"
+	"geotiff-viewer/internal/service"
 	"geotiff-viewer/internal/store"
 )
 
@@ -60,8 +61,9 @@ func main() {
 	}
 	fmt.Printf("GeoTIFF viewer: http://%s\n", listener.Addr())
 
-	apiHandler := api.New(st, raster.Renderer{Timeout: gdalTimeout},
-		api.Config{DataDir: *dataDir, MaxFileBytes: maxFileBytes})
+	svc := service.New(st, raster.Renderer{Timeout: gdalTimeout},
+		service.Config{DataDir: *dataDir, MaxFileBytes: maxFileBytes})
+	apiHandler := api.New(svc, maxFileBytes)
 	// No total read timeout: a large upload takes time.
 	server := &http.Server{
 		Handler:           api.WithStatic(apiHandler, *webDir),
