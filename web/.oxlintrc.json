@@ -11,6 +11,7 @@
   },
   // The dependencies between the folders of src, see README.md.
   // A later override replaces an earlier one for the same file, so each one lists all its patterns.
+  // A new file directly in image needs a name like ImageXyz, or its own pattern.
   "overrides": [
     {
       "files": ["src/shared/**"],
@@ -39,7 +40,7 @@
           { "regex": "^\\.\\.?/(.*/)?(list|map)(/|$)", "message": "image/picture may not use list or image/map." },
           { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
           { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." },
-          { "regex": "^\\.\\./(\\.\\./image/)?[^./][^/]*$", "message": "image/picture and image/map may not use the files directly in image." }
+          { "regex": "^(\\.\\./)+(image/)?Image[A-Z]\\w*(\\.[jt]sx?)?$", "message": "image/picture and image/map may not use the files directly in image." }
         ] }]
       }
     },
@@ -49,7 +50,7 @@
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?(list|picture)(/|$)", "message": "image/map may not use list or image/picture." },
           { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." },
-          { "regex": "^\\.\\./(\\.\\./image/)?[^./][^/]*$", "message": "image/picture and image/map may not use the files directly in image." }
+          { "regex": "^(\\.\\./)+(image/)?Image[A-Z]\\w*(\\.[jt]sx?)?$", "message": "image/picture and image/map may not use the files directly in image." }
         ] }]
       }
     },

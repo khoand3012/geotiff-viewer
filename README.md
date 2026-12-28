@@ -131,7 +131,7 @@ App ──> list ──> image ──> image/picture ──> shared
 - `picture` and `map` do not use each other.
 - Only `image/map` uses OpenLayers (`ol`).
 
-`npm --prefix web run lint` checks these rules, except in test files. The rule is in `web/.oxlintrc.json`. It does not see the type `typeof import('...')`, a dynamic import with a template literal, or `import.meta.glob`. It also does not check which file of `image` the list opens.
+`npm --prefix web run lint` checks these rules, except in test files. The rule is in `web/.oxlintrc.json`. It does not see the type `typeof import('...')`, a dynamic import with a template literal, or `import.meta.glob`. It also does not check which file of `image` the list opens, and `picture` and `map` can import a new file directly in `image` unless its name is like `ImageXyz`.
 
 ## Tests
 

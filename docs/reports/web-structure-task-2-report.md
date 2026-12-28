@@ -119,3 +119,30 @@ The earlier runs again: the output of the first probe is the same as after the l
 **Checks:** web tests `Tests 169 passed (169)`; lint exit 0, no warning; build exit 0 with `MapView-BIOFrP6o.js` separate and the only file with `ol-viewport`; `go test ./...` and `go vet ./...` exit 0; `gofmt -l cmd internal` no output.
 
 **Not checked:** paths that no code here uses, such as `/src/App.tsx` or `./../ImageView.tsx`, are not matched by the patterns.
+
+## Fixes after review, second round
+
+**Finding (Important):** the pattern `^\.\./(\.\./image/)?[^./][^/]*$` read every `../x` as a file directly in `image`, which is wrong in a subfolder of `picture` or `map`.
+
+**Fix (decision of the lead):** both overrides now match these files by name at any depth: `^(\.\./)+(image/)?Image[A-Z]\w*(\.[jt]sx?)?$`. A new file directly in `image` needs a name like `ImageXyz`, or its own pattern. The config comment and the limits sentence of `README.md` say so.
+
+**Proof**, with probe files in `src/image/map/layers/` and `src/image/picture/parts/`, each with `import`, `import type` and `import()`:
+
+| From the subfolder | Import | Must | Before | After |
+| --- | --- | --- | --- | --- |
+| `map/layers` | `../mapSetup.ts` | pass | error | clean |
+| `picture/parts` | `../view.ts` | pass | error | clean |
+| `map/layers` | `../../ImageView.tsx` | fail | clean | error |
+| `picture/parts` | `../../ImageView.tsx` | fail | clean | error |
+
+Also clean before and errors after, from both subfolders (`import()` only): `../../ImageDialog.tsx`, `../../ImagePage.tsx`, `../../ImageView` and `../../../image/ImageView.tsx`.
+
+Clean before and after: `../../shared/api.ts` from `picture` and `map`, and `../../../shared/api.ts` from both subfolders. `../imageGrid.ts` passes after the change, so the match respects case.
+
+**Earlier runs again:** the output of the first and of the second probe is the same as after the last commit, so all earlier allowed and forbidden pairs behave as before. The `ol` run gives 10 errors and the same 5 clean cases.
+
+**Cleanup:** the probe files and folders are deleted. `git status` showed only `README.md`, `web/.oxlintrc.json` and the owner's `CLAUDE.md` and `.claude/`.
+
+**Checks:** web tests `Tests 169 passed (169)`; lint exit 0, no warning; build exit 0 with `MapView-BIOFrP6o.js` separate and the only file with `ol-viewport`; `go test ./...` and `go vet ./...` exit 0; `gofmt -l cmd internal` no output.
+
+**Limit, not probed:** a file inside `picture` or `map` with a name like `ImageXyz`, imported with `../` from a subfolder of it, would be blocked. There is no such file today.
