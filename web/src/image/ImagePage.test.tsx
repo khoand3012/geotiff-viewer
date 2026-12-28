@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import type { ImageRecord } from './api.ts'
+import type { ImageRecord } from '../shared/api.ts'
 import ImagePage from './ImagePage.tsx'
 
 const loadFailedText = 'The image could not be loaded. Is the server running?'

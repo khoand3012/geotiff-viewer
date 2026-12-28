@@ -8,7 +8,7 @@ import XYZ from 'ol/source/XYZ.js'
 import TileGrid from 'ol/tilegrid/TileGrid.js'
 import { expandUrl, pickUrl, renderXYZTemplate } from 'ol/uri.js'
 import View from 'ol/View.js'
-import type { Config, Placed } from './api.ts'
+import type { Config, Placed } from '../../shared/api.ts'
 
 const HALF_WORLD = 20037508.342789244 // metres, in Web Mercator
 const TILE_SIZE = 512 // of the image tiles

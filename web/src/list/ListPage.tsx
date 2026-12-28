@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
-import { ApiError, deleteImage, getConfig, listImages, type ImageRecord } from './api.ts'
-import { bandCount } from './bandCount.ts'
-import LoadBoundary from './LoadBoundary.tsx'
+import { ApiError, deleteImage, getConfig, listImages, type ImageRecord } from '../shared/api.ts'
+import { bandCount } from '../shared/bandCount.ts'
+import LoadBoundary from '../shared/LoadBoundary.tsx'
 import UploadForm from './UploadForm.tsx'
 
-const loadDialog = () => import('./ImageDialog.tsx')
+const loadDialog = () => import('../image/ImageDialog.tsx')
 const ImageDialog = lazy(loadDialog)
 
 export default function ListPage() {

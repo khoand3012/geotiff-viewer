@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { ApiError, getImage, type ImageRecord } from './api.ts'
+import { ApiError, getImage, type ImageRecord } from '../shared/api.ts'
 import ListPage from './ListPage.tsx'
 
 const emptyText = 'No images yet. Upload a GeoTIFF to start.'
@@ -227,7 +227,7 @@ describe('the whole image', () => {
 
   it('keeps the list and a running upload when the code of the dialog cannot be loaded', async () => {
     vi.resetModules()
-    vi.doMock('./ImageDialog.tsx', () => {
+    vi.doMock('../image/ImageDialog.tsx', () => {
       throw new TypeError('Failed to fetch dynamically imported module')
     })
     vi.spyOn(console, 'error').mockImplementation(() => {}) // React logs the error
@@ -252,7 +252,7 @@ describe('the whole image', () => {
       upload.resolve(json(201, record('2', 'new.tif')))
       expect(await screen.findByRole('link', { name: 'new.tif' })).toBeInTheDocument()
     } finally {
-      vi.doUnmock('./ImageDialog.tsx')
+      vi.doUnmock('../image/ImageDialog.tsx')
       vi.resetModules()
     }
   })

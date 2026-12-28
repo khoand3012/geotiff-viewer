@@ -5,7 +5,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type SyntheticEvent,
 } from 'react'
-import { getRegion, type ImageRecord } from './api.ts'
+import { getRegion, type Area, type ImageRecord } from '../../shared/api.ts'
 import {
   fitView,
   MAX_SCALE,
@@ -13,7 +13,6 @@ import {
   needsSharp,
   visibleArea,
   zoomAt,
-  type Area,
   type Size,
   type View,
 } from './view.ts'

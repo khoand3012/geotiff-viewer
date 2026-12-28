@@ -1,5 +1,7 @@
 // The calculations for zoom and pan.
 
+import type { Area } from '../../shared/api.ts'
+
 export interface Size {
   width: number
   height: number
@@ -11,13 +13,6 @@ export interface View {
   scale: number
   x: number
   y: number
-}
-
-export interface Area {
-  x: number
-  y: number
-  width: number
-  height: number
 }
 
 export const MAX_SCALE = 8

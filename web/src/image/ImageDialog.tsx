@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { ImageRecord } from './api.ts'
+import type { ImageRecord } from '../shared/api.ts'
 import ImageView from './ImageView.tsx'
 
 // The whole image over the list. The browser's own dialog closes with Escape,

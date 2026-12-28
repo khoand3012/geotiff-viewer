@@ -5,7 +5,7 @@ import type ImageTileSource from 'ol/source/ImageTile.js'
 import type XYZ from 'ol/source/XYZ.js'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import type { Placed } from './api.ts'
+import type { Placed } from '../../shared/api.ts'
 import MapView from './MapView.tsx'
 import type { ImageMap } from './mapSetup.ts'
 

@@ -1,4 +1,9 @@
-import type { Area } from './view.ts'
+export interface Area {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 export interface ImageRecord {
   id: string

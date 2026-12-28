@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import App from './App.tsx'
-import LoadBoundary from './LoadBoundary.tsx'
+import LoadBoundary from './shared/LoadBoundary.tsx'
 
 let fetchMock: Mock<typeof fetch>
 

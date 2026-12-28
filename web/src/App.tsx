@@ -1,9 +1,9 @@
 import { lazy, Suspense } from 'react'
-import ListPage from './ListPage.tsx'
-import LoadBoundary from './LoadBoundary.tsx'
+import ListPage from './list/ListPage.tsx'
+import LoadBoundary from './shared/LoadBoundary.tsx'
 
 // The list is the start page, so its code is in the first file.
-const ImagePage = lazy(() => import('./ImagePage.tsx'))
+const ImagePage = lazy(() => import('./image/ImagePage.tsx'))
 
 // Two pages do not need a router package.
 function page() {

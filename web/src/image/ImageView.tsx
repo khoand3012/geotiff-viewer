@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { ApiError, getPlacement, type ImageRecord, type NotPlacedReason, type Placement } from './api.ts'
-import { bandCount } from './bandCount.ts'
-import LoadBoundary from './LoadBoundary.tsx'
-import PictureViewer from './PictureViewer.tsx'
+import { ApiError, getPlacement, type ImageRecord, type NotPlacedReason, type Placement } from '../shared/api.ts'
+import { bandCount } from '../shared/bandCount.ts'
+import LoadBoundary from '../shared/LoadBoundary.tsx'
+import PictureViewer from './picture/PictureViewer.tsx'
 
 // The map and OpenLayers are loaded only when an image is placed.
-const MapView = lazy(() => import('./MapView.tsx'))
+const MapView = lazy(() => import('./map/MapView.tsx'))
 
 // Why an image is not on the map.
 const BADGES: Record<NotPlacedReason, string> = {

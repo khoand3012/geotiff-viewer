@@ -4,7 +4,7 @@ import 'ol/ol.css'
 import type ImageTileSource from 'ol/source/ImageTile.js'
 import type XYZ from 'ol/source/XYZ.js'
 import { useEffect, useRef, useState } from 'react'
-import { getConfig, type Placed } from './api.ts'
+import { getConfig, type Placed } from '../../shared/api.ts'
 import { createImageMap, type ImageMap } from './mapSetup.ts'
 
 // Tells when a tile of the source fails or loads. Returns how to stop that.

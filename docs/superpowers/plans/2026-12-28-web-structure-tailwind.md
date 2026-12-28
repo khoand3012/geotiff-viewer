@@ -111,12 +111,12 @@ Run in the project folder. The first three do not depend on each other, so run t
 **Interfaces:**
 - Produces: `shared/api.ts` exports `Area` (`{ x: number; y: number; width: number; height: number }`) in addition to its present exports. All other names and signatures stay the same.
 
-- [ ] **Step 1: Turn the dependency around.** Move the interface `Area` from `view.ts` to `api.ts`. `view.ts` and `PictureViewer.tsx` import the type from `api.ts`. `api.ts` then imports nothing from the project.
-- [ ] **Step 2: Run the tests.** Expected: all pass.
-- [ ] **Step 3: Move the files** with `git mv`, and correct all relative paths. Four kinds are easy to miss: `lazy(() => import(...))`, the plain `import(...)` calls in `ListPage.tsx` and `ImageView.test.tsx`, the paths in `vi.mock` and `vi.doMock`, and `typeof import(...)`. A wrong path in `vi.mock` gives no error: the real module is then used.
-- [ ] **Step 4: Run tests, lint and build.** Expected: all pass, with the same number of tests as before.
-- [ ] **Step 5: Check the start file.** Run `grep -l "ol-viewport" web/dist/assets/*.js` in Git Bash. Expected: only `MapView-*.js`.
-- [ ] **Step 6: Commit:** `refactor: group the web files by part`
+- [x] **Step 1: Turn the dependency around.** Move the interface `Area` from `view.ts` to `api.ts`. `view.ts` and `PictureViewer.tsx` import the type from `api.ts`. `api.ts` then imports nothing from the project.
+- [x] **Step 2: Run the tests.** Expected: all pass.
+- [x] **Step 3: Move the files** with `git mv`, and correct all relative paths. Four kinds are easy to miss: `lazy(() => import(...))`, the plain `import(...)` calls in `ListPage.tsx` and `ImageView.test.tsx`, the paths in `vi.mock` and `vi.doMock`, and `typeof import(...)`. A wrong path in `vi.mock` gives no error: the real module is then used.
+- [x] **Step 4: Run tests, lint and build.** Expected: all pass, with the same number of tests as before.
+- [x] **Step 5: Check the start file.** Run `grep -l "ol-viewport" web/dist/assets/*.js` in Git Bash. Expected: only `MapView-*.js`.
+- [x] **Step 6: Commit:** `refactor: group the web files by part`
 
 ### Task 2: Let lint check the dependencies
 

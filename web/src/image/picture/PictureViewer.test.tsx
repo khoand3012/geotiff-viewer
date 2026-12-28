@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import type { ImageRecord } from './api.ts'
+import type { ImageRecord } from '../../shared/api.ts'
 import PictureViewer from './PictureViewer.tsx'
 
 const failedText = 'The sharp picture could not be loaded.'

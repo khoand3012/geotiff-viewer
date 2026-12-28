@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type SubmitEvent } from 'react'
-import { ApiError, uploadImage, type ImageRecord } from './api.ts'
+import { ApiError, uploadImage, type ImageRecord } from '../shared/api.ts'
 
 const notSent =
   'The upload did not finish. Check that the server is running and try again. If the file has changed, choose it again.'

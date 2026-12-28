@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ApiError, getImage, type ImageRecord } from './api.ts'
+import { ApiError, getImage, type ImageRecord } from '../shared/api.ts'
 import ImageView from './ImageView.tsx'
 
 // One image at its own address. The list shows the same view in a dialog.

@@ -9,7 +9,7 @@ import type XYZ from 'ol/source/XYZ.js'
 import TileQueue from 'ol/TileQueue.js'
 import TileState from 'ol/TileState.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Placed } from './api.ts'
+import type { Placed } from '../../shared/api.ts'
 import { createImageMap, imageTileGrid, type ImageMap } from './mapSetup.ts'
 
 // The example of the spec.

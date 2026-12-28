@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import type { ImageRecord, NotPlacedReason, Placed, Placement } from './api.ts'
+import type { ImageRecord, NotPlacedReason, Placed, Placement } from '../shared/api.ts'
 
 const positionText = 'The map position could not be loaded.'
 const mapText = 'The map could not be loaded.'
@@ -78,7 +78,7 @@ beforeEach(() => {
   mapPlacements = []
   // A new ImageView for each test: lazy() keeps the module that it has loaded.
   vi.resetModules()
-  vi.doMock('./MapView.tsx', () => {
+  vi.doMock('./map/MapView.tsx', () => {
     mapLoads++
     return { default: FakeMap }
   })
@@ -224,14 +224,14 @@ describe('ImageView', () => {
   })
 
   it('shows the plain picture when the code of the map cannot be loaded', async () => {
-    vi.doMock('./MapView.tsx', () => {
+    vi.doMock('./map/MapView.tsx', () => {
       throw new TypeError('Failed to fetch dynamically imported module')
     })
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {}) // React logs the error
     HTMLDialogElement.prototype.showModal = function () {
       this.open = true
     }
-    const ListPage = (await import('./ListPage.tsx')).default
+    const ListPage = (await import('../list/ListPage.tsx')).default
     fetchMock.mockResolvedValueOnce(Response.json([record('abc'), record('def')]))
     fetchMock.mockResolvedValueOnce(Response.json({})) // /api/config
     fetchMock.mockResolvedValueOnce(Response.json(placed()))
