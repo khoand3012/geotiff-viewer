@@ -161,3 +161,14 @@ Skipped, as told. It needs the owner's permission. The box stays unticked. The f
 5. The old "Colour tables" row in `REQUIREMENTS.md`, section 2.
 6. Browser pane: before the check it had one tab on `http://127.0.0.1:8090` that was not mine. Opening my address moved that tab. I closed it at the end. I did not call port 8090.
 7. In task 4 the plain picture was not seen when the map code failed: the server was stopped, so the picture was broken. `Loading…` and a disappearing tile message were not seen in the browser. All three were seen later: see `image-on-map-final-fixes-report.md`.
+
+## Step 4, later: the check with the Sentinel-1 file
+
+Step 4 passed on 28 December 2026. The controller did the check, with the permission of the owner. It replaces "Skipped" above and open point 1 below. The writer of this section did not repeat the check and did not open the folder `data/`.
+
+- Code of commit `7c6b6a6`, on port 8097.
+- One file: `S1A_IW_GRDH_..._VH_VV_COG.tif`, 25718 x 16733 pixels, 1.2 GB, uploaded on 25 December, before the map was built.
+- `GET /map`: 200 in 0.74 s the first time and in 0.001 s the second time. Source `control_points`, not approximate. Extent 106.13 to 108.86 E and 19.56 to 21.50 N.
+- `gdaltransform -tps` gives 107.50 E, 20.54 N for the image centre. The plan expected about 107.5 E, 20.5 N.
+- The page shows "Position from control points". The coast at Hai Phong and Ha Long Bay matches the street map by eye. The console was clean.
+- Only a `map` folder was added. The size and the time of `original.tif` did not change.

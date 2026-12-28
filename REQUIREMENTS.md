@@ -149,7 +149,7 @@ As a user, I want to see an image at its true place on a world map, so that I kn
 
 - [x] `multispectral_4band.tif`, `scene_b_nodata.tif` and `scene_c_utm.tif` open on the map near 121° east, 14.8° north (Luzon, Philippines).
 - [x] `scene_a_no_crs.tif` and `multispectral_bad_no_crs.tif` show "No CRS detected", and the browser asks for no map code, tile or basemap.
-- [ ] A Sentinel-1 file uploaded before the map was built opens on the map with `Position from control points`.
+- [x] A Sentinel-1 file uploaded before the map was built opens on the map with `Position from control points`.
 - [x] `REQUIREMENTS.md` and `README.md` describe the behaviour.
 - [x] While the map answer is not here yet, `Loading…` is in the place of the picture. The details are already visible.
 - [x] If the map answer cannot be loaded, I see the plain picture and `The map position could not be loaded.`, with no badge.
@@ -341,7 +341,7 @@ Also test: a text file renamed to `.tif` (rejected), a file over the limit (reje
 
 ## 10. Definition of done
 
-- [ ] All acceptance criteria in section 4 pass. (Story 6 is not ticked yet: the check with the Sentinel-1 file is open.)
+- [x] All acceptance criteria in section 4 pass.
 - [x] Every file in section 9 gives the expected result.
 - [x] Automated tests cover band choice, colour tables, brightness, NoData, missing CRS and rejected files.
 - [x] The README explains how to install (including GDAL), run and test the app.

@@ -252,7 +252,7 @@ Use a temporary data folder and `-addr 127.0.0.1:8099`. Upload the six files of 
 6. Start with `-basemap http://127.0.0.1:9/{z}/{x}/{y}.png`: the image and the message. Start with `-basemap ""`: the image and no message.
 7. The page is clear in a window of 375 pixels width.
 
-- [ ] **Step 4: Check with the owner's files**
+- [x] **Step 4: Check with the owner's files**
 
 Ask the owner before you use the real `data` folder, because the first opening of an image writes a `map` folder there. Then open one Sentinel-1 file: `Position from control points`, on the coast of northern Vietnam (about 107.5° east, 20.5° north).
 
