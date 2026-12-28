@@ -74,6 +74,7 @@ Only the first text was given by the owner. The others are proposals: "No CRS de
 | Case | What the user sees |
 | --- | --- |
 | The map answer is not here yet | `Loading…` in the place of the picture. The details are already visible |
+| The image was removed from the list | `Image not found` in the place of the picture |
 | The map answer cannot be loaded | The plain picture, and `The map position could not be loaded.` No badge |
 | Basemap tiles cannot be loaded (no internet, blocked) | The image at its place on a plain background, and `The basemap could not be loaded.` A basemap tile with no answer after 10 seconds fails too, so that it does not stop the image tiles (image tiles have no time limit) |
 | Image tiles cannot be loaded | `Some parts of the image could not be loaded.` The map still works |

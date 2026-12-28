@@ -1,7 +1,8 @@
 import { useRef, useState, type ChangeEvent, type SubmitEvent } from 'react'
 import { ApiError, uploadImage, type ImageRecord } from './api.ts'
 
-const notSent = 'The upload did not finish. Check that the server is running and try again.'
+const notSent =
+  'The upload did not finish. Check that the server is running and try again. If the file has changed, choose it again.'
 
 // The server's limit is a whole number of MB.
 const limitText = (bytes: number) => `${bytes / 1_000_000} MB`
@@ -73,6 +74,9 @@ export default function UploadForm({ maxFileBytes, onUploaded }: Props) {
       setFile(null)
     } catch (error) {
       setMessage(error instanceof ApiError && error.message ? error.message : notSent)
+      // The browser cannot send a file that has changed since it was chosen. It
+      // reports the same path as a new choice only when the input is empty.
+      if (input.current) input.current.value = ''
     } finally {
       setUploading(false)
     }

@@ -121,6 +121,8 @@ As a user, I want to click a thumbnail and see the whole image in a modal, so th
 - [x] If there is no CRS, the modal says "No CRS detected" and still shows the image, with no map.
 - [x] The image also has its own address (`/images/{id}`), which shows the same view as a full page and works after a reload. Ctrl+click on a thumbnail opens it in a new tab.
 - [x] An unknown address shows "Image not found".
+- [x] If someone else has removed the image, the modal shows "Image not found" in the place of the picture.
+- [x] If the picture cannot be loaded, a message says so. If the modal cannot be opened, a message says so, and the list and a running upload stay.
 
 ### Story 4: Remove an image from the list
 As a user, I want to remove an image from the list, so that I see only the images I need.

@@ -210,6 +210,19 @@ describe('ImageView', () => {
     expect(mapLoads).toBe(0)
   })
 
+  it('says "Image not found" for an image that was removed', async () => {
+    const ImageView = await loadView()
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'Image not found.' }, { status: 404 }))
+    render(<ImageView image={record('abc')} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Image not found')
+    expect(screen.queryByText(positionText)).not.toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(picture()).not.toBeInTheDocument()
+    expect(map()).not.toBeInTheDocument()
+    expectNoBadge()
+  })
+
   it('shows the plain picture when the code of the map cannot be loaded', async () => {
     vi.doMock('./MapView.tsx', () => {
       throw new TypeError('Failed to fetch dynamically imported module')

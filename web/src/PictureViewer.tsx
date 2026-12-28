@@ -29,11 +29,13 @@ interface State {
   view: View
 }
 
-// One sharp picture. It is loaded when the browser has read it.
+// One sharp picture. It is loaded when the browser has read it, and broken when
+// the browser cannot read it.
 interface Sharp {
   url: string
   area: Area
   loaded: boolean
+  broken?: boolean
 }
 
 function placeOf(view: View, area: Area) {
@@ -63,6 +65,7 @@ export default function PictureViewer({ image }: { image: ImageRecord }) {
   // The last picture that was read, and a newer one that is still being read.
   const [sharp, setSharp] = useState<Sharp[]>([])
   const [failed, setFailed] = useState(false)
+  const [previewFailed, setPreviewFailed] = useState(false)
 
   const needed = state !== null && needsSharp(state.view, image, window.devicePixelRatio)
   // Without this need, the sharp picture and its message go at once. React
@@ -197,6 +200,9 @@ export default function PictureViewer({ image }: { image: ImageRecord }) {
     // Half a pixel more than the frame is a rounding error.
     (width * state.view.scale > state.frame.width + 0.5 ||
       height * state.view.scale > state.frame.height + 0.5)
+  let message: string | null = null
+  if (previewFailed) message = 'The picture could not be loaded.'
+  else if (failed || sharp.some((s) => s.broken)) message = 'The sharp picture could not be loaded.'
   const pixelated = view && view.scale > 1 ? ' pixelated' : ''
 
   return (
@@ -216,6 +222,7 @@ export default function PictureViewer({ image }: { image: ImageRecord }) {
         src={`/api/images/${id}/preview`}
         alt={image.original_name}
         draggable={false}
+        onError={() => setPreviewFailed(true)}
       />
       {view &&
         sharp.map((s) => (
@@ -227,16 +234,20 @@ export default function PictureViewer({ image }: { image: ImageRecord }) {
             alt=""
             draggable={false}
             // The older picture is removed only now, so that it stays visible.
+            // A picture that was just replaced can still load: it changes nothing.
             onLoad={() =>
               setSharp((old) =>
-                old.filter((o) => o.url === s.url).map((o) => ({ ...o, loaded: true })),
+                old.some((o) => o.url === s.url) ? [{ ...s, loaded: true }] : old,
               )
+            }
+            onError={() =>
+              setSharp((old) => old.map((o) => (o.url === s.url ? { ...o, broken: true } : o)))
             }
           />
         ))}
-      {failed && (
+      {message && (
         <p className="message picture-message" role="alert">
-          The sharp picture could not be loaded.
+          {message}
         </p>
       )}
       {/* A press or double-click here must not move the picture. */}

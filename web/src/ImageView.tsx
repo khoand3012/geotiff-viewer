@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { getPlacement, type ImageRecord, type NotPlacedReason, type Placement } from './api.ts'
+import { ApiError, getPlacement, type ImageRecord, type NotPlacedReason, type Placement } from './api.ts'
 import { bandCount } from './bandCount.ts'
 import LoadBoundary from './LoadBoundary.tsx'
 import PictureViewer from './PictureViewer.tsx'
@@ -31,6 +31,14 @@ const waiting = (
   </div>
 )
 
+const removed = (
+  <div className="picture">
+    <p className="picture-wait" role="alert">
+      Image not found
+    </p>
+  </div>
+)
+
 // The picture without a map, below a message that says why there is no map.
 function PlainPicture({ image, message }: { image: ImageRecord; message: string }) {
   return (
@@ -57,7 +65,7 @@ export default function ImageView(props: Props) {
 
 function OneImage({ image, children }: Props) {
   // null until the answer is here.
-  const [placement, setPlacement] = useState<Placement | 'failed' | null>(null)
+  const [placement, setPlacement] = useState<Placement | 'failed' | 'not found' | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -65,19 +73,23 @@ function OneImage({ image, children }: Props) {
       (answer) => {
         if (!controller.signal.aborted) setPlacement(answer)
       },
-      () => {
-        if (!controller.signal.aborted) setPlacement('failed')
+      (error) => {
+        if (controller.signal.aborted) return
+        // 404 means that someone has removed the image from the list.
+        setPlacement(error instanceof ApiError && error.status === 404 ? 'not found' : 'failed')
       },
     )
     return () => controller.abort()
   }, [image.id])
 
-  const answer = placement === 'failed' ? null : placement
+  const answer = typeof placement === 'string' ? null : placement
   const placed = answer?.placed ? answer : null
 
   let picture
   if (placement === null) {
     picture = waiting
+  } else if (placement === 'not found') {
+    picture = removed
   } else if (placement === 'failed') {
     picture = <PlainPicture image={image} message="The map position could not be loaded." />
   } else if (placement.placed) {

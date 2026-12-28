@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
 import { ApiError, deleteImage, getConfig, listImages, type ImageRecord } from './api.ts'
 import { bandCount } from './bandCount.ts'
+import LoadBoundary from './LoadBoundary.tsx'
 import UploadForm from './UploadForm.tsx'
 
 const loadDialog = () => import('./ImageDialog.tsx')
@@ -21,7 +22,7 @@ export default function ListPage() {
         setImages((added) => [...added.filter((a) => !list.some((i) => i.id === a.id)), ...list])
         setLoaded(true)
         // Gets the code of the dialog early, so that the first click does not
-        // wait. If this fails, the click tries again.
+        // wait. If this fails, the first click tries again.
         loadDialog().catch(() => {})
       },
       () => setLoadFailed(true),
@@ -69,7 +70,10 @@ export default function ListPage() {
       <h1>GeoTIFF Viewer</h1>
       <UploadForm
         maxFileBytes={maxFileBytes}
-        onUploaded={(image) => setImages((current) => [image, ...current])}
+        // The list can arrive during the upload and already have the image.
+        onUploaded={(image) =>
+          setImages((current) => [image, ...current.filter((i) => i.id !== image.id)])
+        }
       />
       {loadFailed && (
         <p className="message" role="alert">
@@ -80,6 +84,22 @@ export default function ListPage() {
         <p className="message" role="alert">
           The image could not be removed. Please try again.
         </p>
+      )}
+      {/* Without its own boundary, a failure here would remove the list and a
+          running upload. The message is above the cards, where it is seen. */}
+      {opened && (
+        <LoadBoundary
+          key={opened.id}
+          fallback={
+            <p className="message" role="alert">
+              The image could not be opened. Reload the page to try again.
+            </p>
+          }
+        >
+          <Suspense fallback={null}>
+            <ImageDialog image={opened} onClose={() => setOpened(null)} />
+          </Suspense>
+        </LoadBoundary>
       )}
       {loaded && images.length === 0 && <p className="empty">No images yet. Upload a GeoTIFF to start.</p>}
       <ul className="cards">
@@ -108,11 +128,6 @@ export default function ListPage() {
           </li>
         ))}
       </ul>
-      {opened && (
-        <Suspense fallback={null}>
-          <ImageDialog image={opened} onClose={() => setOpened(null)} />
-        </Suspense>
-      )}
     </main>
   )
 }

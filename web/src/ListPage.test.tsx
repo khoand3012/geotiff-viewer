@@ -225,6 +225,38 @@ describe('the whole image', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('keeps the list and a running upload when the code of the dialog cannot be loaded', async () => {
+    vi.resetModules()
+    vi.doMock('./ImageDialog.tsx', () => {
+      throw new TypeError('Failed to fetch dynamically imported module')
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {}) // React logs the error
+    try {
+      const FreshListPage = (await import('./ListPage.tsx')).default
+      fetchMock.mockResolvedValueOnce(json(200, [record('abc', 'river.tif')]))
+      const user = userEvent.setup()
+      render(<FreshListPage />)
+      const link = await screen.findByRole('link', { name: 'river.tif' })
+      const upload = deferred()
+      fetchMock.mockReturnValueOnce(upload.promise)
+      await user.upload(fileInput(), tiff('new.tif'))
+      await user.click(uploadButton())
+
+      await user.click(link)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The image could not be opened. Reload the page to try again.',
+      )
+      expect(link).toBeInTheDocument()
+      expect(screen.getByRole('progressbar')).toBeInTheDocument()
+      upload.resolve(json(201, record('2', 'new.tif')))
+      expect(await screen.findByRole('link', { name: 'new.tif' })).toBeInTheDocument()
+    } finally {
+      vi.doUnmock('./ImageDialog.tsx')
+      vi.resetModules()
+    }
+  })
+
   it.each(['ctrlKey', 'metaKey', 'shiftKey'])('leaves a click with %s to the browser', async (key) => {
     showPage([record('abc', 'river.tif')])
     const link = await screen.findByRole('link')
@@ -334,6 +366,42 @@ describe('upload', () => {
     list.resolve(json(200, [record('1', 'old.tif')]))
     await screen.findByText('old.tif')
     expect(screen.getAllByRole('img').map((i) => i.getAttribute('alt'))).toEqual(['new.tif', 'old.tif'])
+  })
+
+  it('shows a new image once when the list already has it', async () => {
+    const list = deferred()
+    const upload = deferred()
+    fetchMock.mockReturnValueOnce(list.promise)
+    const user = userEvent.setup()
+    render(<ListPage />)
+    fetchMock.mockReturnValueOnce(upload.promise)
+    await user.upload(fileInput(), tiff('new.tif'))
+    await user.click(uploadButton())
+
+    // The server saves the record before it answers the upload.
+    list.resolve(json(200, [record('2', 'new.tif'), record('1', 'old.tif')]))
+    await screen.findByText('old.tif')
+    upload.resolve(json(201, record('2', 'new.tif')))
+    await waitFor(() => expect(uploadButton()).toHaveTextContent(/^Upload$/))
+    expect(screen.getAllByRole('img').map((i) => i.getAttribute('alt'))).toEqual(['new.tif', 'old.tif'])
+  })
+
+  // A file that has changed on disk also fails like this. The browser reports
+  // the same path as a new choice only when the input is empty.
+  it('lets the same file be chosen again after a failed request', async () => {
+    const user = showPage()
+    await screen.findByText(emptyText)
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await user.upload(fileInput(), tiff())
+    await user.click(uploadButton())
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `${notSentText} If the file has changed, choose it again.`,
+    )
+    expect(fileInput().files).toHaveLength(0)
+    // The chosen file stays, for a new try when the server was the problem.
+    expect(screen.getByText('a.tif (4 B)')).toBeInTheDocument()
+    expect(uploadButton()).toBeEnabled()
   })
 
   it("shows the server's message and works again", async () => {

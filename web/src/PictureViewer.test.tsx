@@ -152,6 +152,13 @@ describe('the picture', () => {
     expect(picture().getAttribute('style')).toBeNull()
   })
 
+  it('says so when it cannot be loaded', () => {
+    show()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.error(picture())
+    expect(screen.getByRole('alert')).toHaveTextContent('The picture could not be loaded.')
+  })
+
   it('cannot be dragged by the browser', () => {
     show()
     expect(picture()).toHaveAttribute('draggable', 'false')
@@ -406,6 +413,45 @@ describe('the sharp picture', () => {
     await wait()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(sharp()).toHaveLength(1)
+  })
+
+  it('says so when the browser cannot read it, and keeps the older one', async () => {
+    show()
+    zoomIn()
+    await wait()
+    fireEvent.load(sharp()[0])
+    zoomIn(1)
+    await wait()
+    fireEvent.error(sharp()[1])
+    expect(screen.getByRole('alert')).toHaveTextContent(failedText)
+    expect(sharp()[0]).toHaveClass('loaded')
+
+    zoomIn(1)
+    await wait()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(sharp().map((img) => img.getAttribute('src'))).toEqual(['blob:1', 'blob:3'])
+  })
+
+  it('stays when a picture that was just replaced is read late', async () => {
+    show()
+    zoomIn()
+    await wait()
+    fireEvent.load(sharp()[0])
+    zoomIn(1)
+    await wait()
+    const replaced = sharp()[1]
+    let resolve!: (response: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    zoomIn(1)
+    await wait()
+
+    // In one act, so that React has not drawn the third picture yet.
+    await act(async () => {
+      resolve({ ok: true, blob: async () => new Blob() } as Response)
+      while (created.length < 3) await Promise.resolve()
+      replaced.dispatchEvent(new Event('load'))
+    })
+    expect(sharp().map((img) => img.getAttribute('src'))).toEqual(['blob:1', 'blob:3'])
   })
 
   it('is never asked for with an image of 480 pixels', async () => {
