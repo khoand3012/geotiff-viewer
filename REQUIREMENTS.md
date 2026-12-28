@@ -207,7 +207,7 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 
 ### GDAL commands
 
-Only the package `internal/gdal` builds GDAL commands and runs them ([design](docs/superpowers/specs/2026-12-28-gdal-package-design.md)). `raster` calls its Go functions and keeps our rules: the bands, the brightness, the zoom levels and the reasons. Tests run GDAL through `internal/gdal/gdaltest`. The test `TestOnlyHere` checks this: no other folder may import `os/exec`.
+In the program, only the package `internal/gdal` builds GDAL commands and runs them ([design](docs/superpowers/specs/2026-12-28-gdal-package-design.md)). `raster` calls its Go functions and keeps our rules: the bands, the brightness, the zoom levels and the reasons. Tests run GDAL through `internal/gdal/gdaltest`. The test `TestOnlyHere` checks this: no other folder may import `os/exec`, and only test files may import `gdaltest`.
 
 Checked with GDAL 3.13.4 on 25 December 2026. The full chain gave the expected colours on the three `multispectral` files. Both Sentinel-2 pictures took less than 2 seconds. That file has built-in small copies (overviews), so a large file without them will be slower.
 

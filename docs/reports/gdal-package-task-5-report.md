@@ -47,3 +47,11 @@ No server is left on port 8099.
 
 - The web page in a browser. The change is not visible.
 - A real hostile file. The test shows only that another driver is now refused.
+
+## Three points of the Task 4 review
+
+In a commit of their own, `test: keep the GDAL test helper out of the program`.
+
+- The stricter comparison script: see step 3 above.
+- `TestOnlyHere` now also fails for a file outside `internal/gdal` that imports `gdaltest` and is not a `_test.go` file. With a temporary file `internal/raster/zz_temporary.go` it failed: `internal/raster/zz_temporary.go imports gdaltest: it is only for tests`. The file is removed. Then `go test ./internal/gdal/...` and `go vet` passed.
+- `REQUIREMENTS.md` section 6: "In the program, only the package ...", and the sentence about `TestOnlyHere` names the new check.

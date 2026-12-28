@@ -12,7 +12,7 @@ import (
 )
 
 // Only this package may run a program, so that no other code can build a GDAL
-// command. Tests too: they use gdaltest.
+// command. Tests too: they use gdaltest, which the program itself must not use.
 func TestOnlyHere(t *testing.T) {
 	seen := map[string]bool{} // the folders with a Go file
 	root := os.DirFS("../..")
@@ -47,6 +47,10 @@ func TestOnlyHere(t *testing.T) {
 			}
 			if name == "os/exec" && !strings.HasPrefix(file, "internal/gdal/") {
 				t.Errorf("%s imports os/exec: only internal/gdal may run a program", file)
+			}
+			if name == "geotiff-viewer/internal/gdal/gdaltest" && !strings.HasPrefix(file, "internal/gdal/") &&
+				!strings.HasSuffix(file, "_test.go") {
+				t.Errorf("%s imports gdaltest: it is only for tests", file)
 			}
 		}
 		return nil
