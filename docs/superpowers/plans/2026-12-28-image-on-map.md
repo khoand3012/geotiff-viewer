@@ -50,7 +50,7 @@
 - Test: `internal/api/api_test.go`
 
 **Interfaces:**
-- Produces: `GET /api/config` → 200 `{"basemap_url": "...", "basemap_attribution": "..."}`; new fields `BasemapURL string` and `BasemapAttribution string` of `api.Config`; flags `-basemap` and `-basemap-attribution` with the defaults of the spec, "Settings"
+- Produces: `GET /api/config` → 200 `{"basemap_url": "...", "basemap_attribution": "..."}`; `api.Config{MaxFileBytes int64; BasemapURL, BasemapAttribution string}` and `api.New(svc *service.Service, cfg Config) http.Handler` (the service layer removed the old `api.Config`; the basemap is a setting of the page, so it does not go through the service); flags `-basemap` and `-basemap-attribution` with the defaults of the spec, "Settings"
 
 - [ ] **Step 1: Write the failing test**
 
@@ -59,7 +59,7 @@
 - [ ] **Step 2: Run it and see it fail**
 
 Run: `go test ./internal/api/ -run TestConfig`
-Expected: FAIL, unknown field `BasemapURL`
+Expected: FAIL, `Config` is not defined
 
 - [ ] **Step 3: Implement the address and the flags**
 
