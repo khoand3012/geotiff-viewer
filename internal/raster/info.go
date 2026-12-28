@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strings"
 )
 
 // Band is one band of an image.
@@ -18,12 +19,32 @@ type Band struct {
 	NoData      *string // text, because GDAL can write "NaN"; nil when not declared
 }
 
+// Values of Info.Source.
+const (
+	SourceGeotransform  = "geotransform"
+	SourceControlPoints = "control_points"
+)
+
+// Values of Info.Reason and Placement.Reason.
+const (
+	ReasonNoCRS          = "no_crs"
+	ReasonLocalCRS       = "local_crs"
+	ReasonNoPosition     = "no_position"
+	ReasonNotConvertible = "not_convertible"
+	ReasonOutsideMap     = "outside_map"
+	ReasonCrosses180     = "crosses_180"
+)
+
 // Info is the metadata of an image.
 type Info struct {
 	Width, Height int
 	Bands         []Band
 	CRS           *string     // "WGS 84 / UTM zone 51N (EPSG:32651)"; nil when none
 	PixelSize     *[2]float64 // width, height, both positive; nil when no geotransform
+
+	// Exactly one of the next two is not empty.
+	Source string // how the image is placed
+	Reason string // why it cannot be placed
 }
 
 // firstQuoted finds the first quoted text in a WKT. WKT writes a quote inside
@@ -44,7 +65,13 @@ func ParseInfo(gdalJSON []byte) (Info, error) {
 			WKT string `json:"wkt"`
 		} `json:"coordinateSystem"`
 		GeoTransform []float64 `json:"geoTransform"`
-		STAC         struct {
+		GCPs         struct {
+			CoordinateSystem struct {
+				WKT string `json:"wkt"`
+			} `json:"coordinateSystem"`
+			List []json.RawMessage `json:"gcpList"`
+		} `json:"gcps"`
+		STAC struct {
 			EPSG *int `json:"proj:epsg"`
 		} `json:"stac"`
 	}
@@ -72,17 +99,47 @@ func ParseInfo(gdalJSON []byte) (Info, error) {
 		info.Bands = append(info.Bands, band)
 	}
 
-	if m := firstQuoted.FindStringSubmatch(doc.CoordinateSystem.WKT); m != nil {
-		crs := m[1]
-		if doc.STAC.EPSG != nil {
-			crs = fmt.Sprintf("%s (EPSG:%d)", crs, *doc.STAC.EPSG)
-		}
+	wkt, gcpWKT := doc.CoordinateSystem.WKT, doc.GCPs.CoordinateSystem.WKT
+	info.CRS = crsName(wkt)
+	if info.CRS != nil && doc.STAC.EPSG != nil {
+		crs := fmt.Sprintf("%s (EPSG:%d)", *info.CRS, *doc.STAC.EPSG)
 		info.CRS = &crs
+	}
+	if info.CRS == nil {
+		info.CRS = crsName(gcpWKT)
 	}
 
 	if gt := doc.GeoTransform; len(gt) == 6 {
 		info.PixelSize = &[2]float64{math.Hypot(gt[1], gt[4]), math.Hypot(gt[2], gt[5])}
 	}
 
+	// The order of these cases is the order in the design: the first match counts.
+	switch {
+	case info.PixelSize != nil && wkt != "" && !isLocal(wkt):
+		info.Source = SourceGeotransform
+	case len(doc.GCPs.List) > 0 && gcpWKT != "" && !isLocal(gcpWKT):
+		info.Source = SourceControlPoints
+	case wkt == "" && gcpWKT == "":
+		info.Reason = ReasonNoCRS
+	case isLocal(wkt) || isLocal(gcpWKT):
+		info.Reason = ReasonLocalCRS
+	default:
+		info.Reason = ReasonNoPosition
+	}
+
 	return info, nil
+}
+
+// crsName is the name of the CRS in a WKT, or nil when there is none.
+func crsName(wkt string) *string {
+	m := firstQuoted.FindStringSubmatch(wkt)
+	if m == nil {
+		return nil
+	}
+	return &m[1]
+}
+
+// isLocal says that a CRS has no relation to the earth.
+func isLocal(wkt string) bool {
+	return strings.HasPrefix(wkt, "ENGCRS") || strings.HasPrefix(wkt, "LOCAL_CS")
 }
