@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"geotiff-viewer/internal/domain"
 	"geotiff-viewer/internal/raster"
-	"geotiff-viewer/internal/store"
 )
 
 const (
@@ -26,9 +26,9 @@ const (
 )
 
 // uploadFile uploads one file of testdata and returns its record.
-func (a app) uploadFile(t *testing.T, name string) store.Image {
+func (a app) uploadFile(t *testing.T, name string) domain.Image {
 	t.Helper()
-	return decode[store.Image](t, a.upload(t, name, readFile(t, testdata(name))), http.StatusCreated)
+	return domain.Image(decode[imageAnswer](t, a.upload(t, name, readFile(t, testdata(name))), http.StatusCreated))
 }
 
 // checkPrepared checks that the folder of an image holds one "map" folder and
@@ -163,8 +163,8 @@ func TestMapCancelled(t *testing.T) {
 
 // tileOf is the address of the tile that has the centre of the extent.
 func tileOf(id string, z int, extent [4]float64) string {
-	side := raster.TileBounds(z, 0, 0)[2] - raster.TileBounds(z, 0, 0)[0]
-	world := raster.TileBounds(0, 0, 0)
+	side := domain.TileBounds(z, 0, 0)[2] - domain.TileBounds(z, 0, 0)[0]
+	world := domain.TileBounds(0, 0, 0)
 	x := int(math.Floor(((extent[0]+extent[2])/2 - world[0]) / side))
 	y := int(math.Floor((world[3] - (extent[1]+extent[3])/2) / side))
 	return fmt.Sprintf("/api/images/%s/tiles/%d/%d/%d", id, z, x, y)
@@ -323,7 +323,7 @@ func TestTileLimit(t *testing.T) {
 		t.Fatalf("places = %d, want %d", cap(h.jobs), want)
 	}
 	makeTile := func(ctx context.Context) error {
-		_, err := h.makeTile(ctx, t.TempDir(), raster.Placement{Resolution: 1}, 0, 0, 0)
+		_, err := h.makeTile(ctx, t.TempDir(), domain.Placement{Resolution: 1}, 0, 0, 0)
 		return err
 	}
 

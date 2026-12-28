@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"geotiff-viewer/internal/domain"
 )
 
 // floatImage makes a 200 x 200 Float32 GeoTIFF without declared NoData. The
@@ -58,7 +60,7 @@ func TestRenderNonFinite(t *testing.T) {
 			checkDisplay(t, dir, `{"bands":[1,1,1],"scale":[[33,196],[33,196],[33,196]]}`)
 
 			preview := filepath.Join(dir, "preview.webp")
-			cut := region(t, src, dir, Window{0, 0, 200, 200})
+			cut := region(t, src, dir, domain.Window{X: 0, Y: 0, Width: 200, Height: 200})
 			for _, path := range []string{preview, cut} {
 				checkGrey(t, path, 10, 100, tt.want)
 				checkGrey(t, path, 114, 100, 127) // the middle of 33 to 196

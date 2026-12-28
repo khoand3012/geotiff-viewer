@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"geotiff-viewer/internal/raster"
+	"geotiff-viewer/internal/domain"
 )
 
 const msgOutsideImage = "The area is not inside the image."
@@ -55,16 +55,16 @@ func (h *handler) region(w http.ResponseWriter, r *http.Request) {
 
 // parseWindow reads x, y, width and height, and reports whether they give an
 // area inside an image of the given size.
-func parseWindow(query url.Values, width, height int) (raster.Window, bool) {
+func parseWindow(query url.Values, width, height int) (domain.Window, bool) {
 	var values [4]int
 	for i, name := range []string{"x", "y", "width", "height"} {
 		v, err := strconv.Atoi(query.Get(name))
 		if err != nil {
-			return raster.Window{}, false
+			return domain.Window{}, false
 		}
 		values[i] = v
 	}
-	win := raster.Window{X: values[0], Y: values[1], Width: values[2], Height: values[3]}
+	win := domain.Window{X: values[0], Y: values[1], Width: values[2], Height: values[3]}
 	// Subtract, because a sum of two large numbers can overflow.
 	ok := win.X >= 0 && win.Y >= 0 && win.Width >= 1 && win.Height >= 1 &&
 		win.Width <= width-win.X && win.Height <= height-win.Y
@@ -76,7 +76,7 @@ func (h *handler) regionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, context.Canceled):
 		// The browser cancelled the request, so nobody waits for an answer.
-	case errors.Is(err, raster.ErrTimeout):
+	case errors.Is(err, domain.ErrTimeout):
 		h.uploadError(w, err) // the same log line and message as an upload
 	default:
 		internalError(w, err)

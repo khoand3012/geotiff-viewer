@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"geotiff-viewer/internal/domain"
 )
 
 // The folder of PrepareMap, inside the folder of the image, and its files.
@@ -28,8 +30,8 @@ const (
 // standardOutput is the name that GDAL gives to its standard output.
 const standardOutput = "/vsistdout/"
 
-// Placement is the content of map.json.
-type Placement struct {
+// mapRecord is the content of map.json. It has the fields of domain.Placement.
+type mapRecord struct {
 	Placed      bool       `json:"placed"`
 	Reason      string     `json:"reason,omitempty"`
 	CRS         string     `json:"crs,omitempty"`
@@ -45,65 +47,65 @@ type Placement struct {
 // PrepareMap makes the folder "map" in dir and returns its map.json. When the
 // folder is there, it only reads map.json. dir must hold the files of Render.
 // An image that cannot be placed is not an error.
-func (r Renderer) PrepareMap(ctx context.Context, src, dir string) (Placement, error) {
+func (r Renderer) PrepareMap(ctx context.Context, src, dir string) (domain.Placement, error) {
 	mapDir := filepath.Join(dir, mapFolder)
 	data, err := os.ReadFile(filepath.Join(mapDir, mapFile))
 	if err == nil {
-		var p Placement
+		var p mapRecord
 		if err := json.Unmarshal(data, &p); err != nil {
-			return Placement{}, fmt.Errorf("read %s: %w", mapFile, err)
+			return domain.Placement{}, fmt.Errorf("read %s: %w", mapFile, err)
 		}
-		return p, nil
+		return domain.Placement(p), nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 
 	info, err := r.Inspect(ctx, src)
 	if err != nil {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 
 	// The work is done in tmp, so that a failure leaves nothing behind.
 	tmp, err := os.MkdirTemp(dir, "map-*")
 	if err != nil {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 	defer os.RemoveAll(tmp)
 
 	p, err := r.position(ctx, src, tmp, info)
 	if err != nil {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 	if p.Placed {
 		p.Levels, err = r.writeVRTs(ctx, src, dir, tmp, info)
 		if err != nil {
-			return Placement{}, err
+			return domain.Placement{}, err
 		}
 	}
 
-	data, err = json.Marshal(p)
+	data, err = json.Marshal(mapRecord(p))
 	if err != nil {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 	if err := os.WriteFile(filepath.Join(tmp, mapFile), data, 0o644); err != nil {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 	if err := os.Rename(tmp, mapDir); err != nil {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 	return p, nil
 }
 
 // position finds where the image is on the map, or why it cannot be placed. It
 // writes temporary files in tmp and removes them. Levels is not set.
-func (r Renderer) position(ctx context.Context, src, tmp string, info Info) (Placement, error) {
+func (r Renderer) position(ctx context.Context, src, tmp string, info domain.Info) (domain.Placement, error) {
 	if info.Reason != "" {
-		return Placement{Reason: info.Reason}, nil
+		return domain.Placement{Reason: info.Reason}, nil
 	}
 
 	var tps []string // the method for control points
-	if info.Source == SourceControlPoints {
+	if info.Source == domain.SourceControlPoints {
 		tps = []string{"-tps"}
 	}
 	// GDAL writes the VRT to its standard output, not to a file. So a full disk
@@ -111,49 +113,49 @@ func (r Renderer) position(ctx context.Context, src, tmp string, info Info) (Pla
 	warp := append([]string{"-q", "-of", "VRT", "-t_srs", "EPSG:3857"}, tps...)
 	vrt, err := r.run(ctx, true, "gdalwarp", append(warp, src, standardOutput)...)
 	if isExit(err) {
-		return Placement{Reason: ReasonNotConvertible}, nil
+		return domain.Placement{Reason: domain.ReasonNotConvertible}, nil
 	}
 	if err != nil {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 	grid := filepath.Join(tmp, "grid.vrt")
 	defer os.Remove(grid)
 	if err := os.WriteFile(grid, vrt, 0o600); err != nil {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 	extent, resolution, err := r.gridExtent(ctx, grid)
 	if err != nil {
-		return Placement{}, err
+		return domain.Placement{}, err
 	}
 
 	west, south, east, north := extent[0], extent[1], extent[2], extent[3]
-	if south >= worldHalf || north <= -worldHalf {
-		return Placement{Reason: ReasonOutsideMap}, nil
+	if south >= domain.WorldHalf || north <= -domain.WorldHalf {
+		return domain.Placement{Reason: domain.ReasonOutsideMap}, nil
 	}
-	if east-west >= 0.25*2*worldHalf {
+	if east-west >= 0.25*2*domain.WorldHalf {
 		pixel, ok, err := r.centrePixelWidth(ctx, src, info, tps)
 		if err != nil {
-			return Placement{}, err
+			return domain.Placement{}, err
 		}
 		if !ok || resolution > 4*pixel {
-			return Placement{Reason: ReasonCrosses180}, nil
+			return domain.Placement{Reason: domain.ReasonCrosses180}, nil
 		}
 	}
 	for i, v := range extent {
-		extent[i] = math.Max(-worldHalf, math.Min(worldHalf, v))
+		extent[i] = math.Max(-domain.WorldHalf, math.Min(domain.WorldHalf, v))
 	}
 
-	p := Placement{Placed: true, Source: info.Source, Extent: extent, Resolution: resolution}
+	p := domain.Placement{Placed: true, Source: info.Source, Extent: extent, Resolution: resolution}
 	if info.CRS != nil {
 		p.CRS = *info.CRS
 	}
-	p.MinZoom, p.MaxZoom = zoomRange(extent, resolution)
+	p.MinZoom, p.MaxZoom = domain.ZoomRange(extent, resolution)
 
 	// The same command, without the less exact methods.
 	warp = append(warp, "-to", "ONLY_BEST=YES", "-to", "ALLOW_BALLPARK=NO")
 	if _, err := r.run(ctx, true, "gdalwarp", append(warp, src, standardOutput)...); err != nil {
 		if !isExit(err) {
-			return Placement{}, err
+			return domain.Placement{}, err
 		}
 		p.Approximate = true
 	}
@@ -184,7 +186,7 @@ func (r Renderer) gridExtent(ctx context.Context, grid string) (extent [4]float6
 
 // centrePixelWidth is the distance on the map between the image centre and the
 // point one pixel to its right. ok is false when GDAL cannot convert them.
-func (r Renderer) centrePixelWidth(ctx context.Context, src string, info Info, tps []string) (width float64, ok bool, err error) {
+func (r Renderer) centrePixelWidth(ctx context.Context, src string, info domain.Info, tps []string) (width float64, ok bool, err error) {
 	x, y := float64(info.Width)/2, float64(info.Height)/2
 	points := fmt.Sprintf("%g %g\n%g %g\n", x, y, x+1, y)
 	args := append([]string{"-t_srs", "EPSG:3857", "-output_xy"}, tps...)
@@ -205,12 +207,12 @@ func (r Renderer) centrePixelWidth(ctx context.Context, src string, info Info, t
 	}
 	// The short way around the world: the two points can be on two sides of the
 	// 180 degree line, at the two edges of the map.
-	return math.Hypot(math.Remainder(v[2]-v[0], 2*worldHalf), v[3]-v[1]), true, nil
+	return math.Hypot(math.Remainder(v[2]-v[0], 2*domain.WorldHalf), v[3]-v[1]), true, nil
 }
 
 // writeVRTs writes the level files and base.vrt in tmp, which becomes the map
 // folder. It returns the number of levels.
-func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info Info) (int, error) {
+func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info domain.Info) (int, error) {
 	data, err := os.ReadFile(filepath.Join(dir, displayFile))
 	if err != nil {
 		return 0, err
@@ -226,7 +228,7 @@ func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info Info
 	if err != nil {
 		return 0, err
 	}
-	preview := filepath.Join(dir, "preview.webp")
+	preview := filepath.Join(dir, domain.PreviewFile)
 	fromMap, err := relativePath(mapDir, preview)
 	if err != nil {
 		return 0, err
@@ -283,13 +285,13 @@ var positionElements = map[string]bool{"SRS": true, "GeoTransform": true, "GCPLi
 var replacement = []byte("\uFFFD")
 
 // writeBase writes base.vrt in tmp: the preview with the position of src.
-func (r Renderer) writeBase(ctx context.Context, src string, info Info, preview, fromMap, tmp string) error {
+func (r Renderer) writeBase(ctx context.Context, src string, info domain.Info, preview, fromMap, tmp string) error {
 	base := filepath.Join(tmp, baseFile)
 	if _, err := r.run(ctx, false, "gdal_translate", "-q", "-of", "VRT", preview, base); err != nil {
 		return err
 	}
 	// GDAL adapts the position numbers to the size of the preview.
-	width, height := FitSize(info.Width, info.Height, previewSide)
+	width, height := domain.FitSize(info.Width, info.Height, previewSide)
 	position := filepath.Join(tmp, "position.vrt")
 	defer os.Remove(position)
 	_, err := r.run(ctx, true, "gdal_translate", "-q", "-if", "GTiff", "-of", "VRT",

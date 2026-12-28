@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"geotiff-viewer/internal/domain"
 )
 
 var testRenderer = Renderer{Timeout: time.Minute}
@@ -43,7 +45,7 @@ func translate(t *testing.T, name string, options ...string) string {
 }
 
 // pictureInfo returns the size and bands of a WebP picture.
-func pictureInfo(t *testing.T, path string) Info {
+func pictureInfo(t *testing.T, path string) domain.Info {
 	t.Helper()
 	info, err := ParseInfo(gdal(t, "gdalinfo", "-json", path))
 	if err != nil {
@@ -82,7 +84,7 @@ func fileNames(t *testing.T, dir string) []string {
 }
 
 // render inspects src and renders it into a new folder.
-func render(t *testing.T, src string) (Selection, string) {
+func render(t *testing.T, src string) (domain.Selection, string) {
 	t.Helper()
 	info, err := testRenderer.Inspect(context.Background(), src)
 	if err != nil {
@@ -118,12 +120,12 @@ func TestInspect(t *testing.T) {
 		src     string
 		want    error
 	}{
-		{"text file", context.Background(), time.Minute, fake("this is not an image"), ErrNotTIFF},
+		{"text file", context.Background(), time.Minute, fake("this is not an image"), domain.ErrNotTIFF},
 		{"VRT file", context.Background(), time.Minute,
-			fake(`<VRTDataset rasterXSize="1" rasterYSize="1"></VRTDataset>`), ErrNotTIFF},
+			fake(`<VRTDataset rasterXSize="1" rasterYSize="1"></VRTDataset>`), domain.ErrNotTIFF},
 		{"complex data", context.Background(), time.Minute,
-			translate(t, "scene_c_utm.tif", "-ot", "CInt16", "-b", "1"), ErrComplex},
-		{"time limit", context.Background(), time.Nanosecond, testdata("scene_c_utm.tif"), ErrTimeout},
+			translate(t, "scene_c_utm.tif", "-ot", "CInt16", "-b", "1"), domain.ErrComplex},
+		{"time limit", context.Background(), time.Nanosecond, testdata("scene_c_utm.tif"), domain.ErrTimeout},
 		{"cancelled request", cancelled, time.Minute, testdata("scene_c_utm.tif"), context.Canceled},
 	}
 	for _, tt := range tests {
@@ -150,35 +152,35 @@ func TestRender(t *testing.T) {
 
 	tests := []struct {
 		file  string
-		want  Selection
+		want  domain.Selection
 		check func(t *testing.T, preview string)
 	}{
-		{"multispectral_4band.tif", Selection{[3]int{3, 2, 1}, false}, func(t *testing.T, preview string) {
+		{"multispectral_4band.tif", domain.Selection{Bands: [3]int{3, 2, 1}, Assumed: false}, func(t *testing.T, preview string) {
 			transparentCorner(t, preview)
 			if p := pixel(t, preview, 300, 240); p[2] <= p[0] {
 				t.Errorf("river pixel = %v, want blue greater than red", p)
 			}
 		}},
-		{"multispectral_4band_cog.tif", Selection{[3]int{1, 2, 3}, true}, func(t *testing.T, preview string) {
+		{"multispectral_4band_cog.tif", domain.Selection{Bands: [3]int{1, 2, 3}, Assumed: true}, func(t *testing.T, preview string) {
 			transparentCorner(t, preview)
 			if p := pixel(t, preview, 300, 240); p[0] <= p[2] {
 				t.Errorf("river pixel = %v, want red greater than blue", p)
 			}
 		}},
-		{"multispectral_bad_no_crs.tif", Selection{[3]int{1, 2, 3}, true}, func(t *testing.T, preview string) {
+		{"multispectral_bad_no_crs.tif", domain.Selection{Bands: [3]int{1, 2, 3}, Assumed: true}, func(t *testing.T, preview string) {
 			if n := len(pictureInfo(t, preview).Bands); n != 3 {
 				t.Errorf("preview has %d bands, want 3", n)
 			}
 		}},
-		{"scene_a_no_crs.tif", Selection{[3]int{1, 2, 3}, false}, size400},
-		{"scene_b_nodata.tif", Selection{[3]int{1, 2, 3}, false}, func(t *testing.T, preview string) {
+		{"scene_a_no_crs.tif", domain.Selection{Bands: [3]int{1, 2, 3}, Assumed: false}, size400},
+		{"scene_b_nodata.tif", domain.Selection{Bands: [3]int{1, 2, 3}, Assumed: false}, func(t *testing.T, preview string) {
 			for _, at := range []struct{ x, y, alpha int }{{2, 2, 0}, {397, 200, 0}, {200, 200, 255}} {
 				if p := pixel(t, preview, at.x, at.y); len(p) != 4 || p[3] != at.alpha {
 					t.Errorf("pixel (%d,%d) = %v, want alpha %d", at.x, at.y, p, at.alpha)
 				}
 			}
 		}},
-		{"scene_c_utm.tif", Selection{[3]int{1, 2, 3}, false}, size400},
+		{"scene_c_utm.tif", domain.Selection{Bands: [3]int{1, 2, 3}, Assumed: false}, size400},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
@@ -258,7 +260,7 @@ func TestRenderSpecialFiles(t *testing.T) {
 			t.Fatalf("Inspect() error: %v", err)
 		}
 		dir := t.TempDir()
-		if _, err := testRenderer.Render(context.Background(), src, info, dir); !errors.Is(err, ErrUnreadable) {
+		if _, err := testRenderer.Render(context.Background(), src, info, dir); !errors.Is(err, domain.ErrUnreadable) {
 			t.Errorf("Render() error = %v, want ErrUnreadable", err)
 		}
 		if names := fileNames(t, dir); len(names) != 0 {

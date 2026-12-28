@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"time"
 
+	"geotiff-viewer/internal/domain"
 	"geotiff-viewer/internal/raster"
 	"geotiff-viewer/internal/store"
 )
@@ -24,9 +26,7 @@ type Config struct {
 
 // The files in the folder of one image.
 const (
-	originalFile  = "original.tif"
-	previewFile   = "preview.webp"   // written by raster.Renderer
-	thumbnailFile = "thumbnail.webp" // written by raster.Renderer
+	originalFile = "original.tif"
 )
 
 const (
@@ -52,8 +52,8 @@ func New(st *store.Store, r raster.Renderer, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/images", h.list)
 	mux.HandleFunc("GET /api/images/{id}", h.details)
 	mux.HandleFunc("DELETE /api/images/{id}", h.hide)
-	mux.HandleFunc("GET /api/images/{id}/thumbnail", h.picture(thumbnailFile))
-	mux.HandleFunc("GET /api/images/{id}/preview", h.picture(previewFile))
+	mux.HandleFunc("GET /api/images/{id}/thumbnail", h.picture(domain.ThumbnailFile))
+	mux.HandleFunc("GET /api/images/{id}/preview", h.picture(domain.PreviewFile))
 	mux.HandleFunc("GET /api/images/{id}/region", h.region)
 	mux.HandleFunc("GET /api/images/{id}/map", h.mapInfo)
 	mux.HandleFunc("GET /api/images/{id}/tiles/{z}/{x}/{y}", h.tile)
@@ -68,6 +68,23 @@ func newHandler(st *store.Store, r raster.Renderer, cfg Config) *handler {
 		jobs: make(chan struct{}, min(maxJobs, runtime.NumCPU()))}
 }
 
+// imageAnswer is the JSON of one image. It has the fields of domain.Image.
+type imageAnswer struct {
+	ID           string      `json:"id"`
+	OriginalName string      `json:"original_name"`
+	UploadedAt   time.Time   `json:"uploaded_at"`
+	FileSize     int64       `json:"file_size"`
+	Width        int         `json:"width"`
+	Height       int         `json:"height"`
+	BandCount    int         `json:"band_count"`
+	BandNames    []string    `json:"band_names"`
+	DataType     string      `json:"data_type"`
+	NoData       *string     `json:"nodata"`
+	CRS          *string     `json:"crs"`
+	PixelSize    *[2]float64 `json:"pixel_size"`
+	BandsAssumed bool        `json:"bands_assumed"`
+}
+
 // imageDir is the folder of one image. id must be an id that the server made.
 func (h *handler) imageDir(id string) string {
 	return filepath.Join(h.cfg.DataDir, "images", id)
@@ -79,29 +96,33 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, images)
+	answers := make([]imageAnswer, len(images)) // never nil, so that JSON has a list
+	for i, img := range images {
+		answers[i] = imageAnswer(img)
+	}
+	writeJSON(w, http.StatusOK, answers)
 }
 
 // find looks up the id of the request. When it returns false, it has already
 // written the error response.
-func (h *handler) find(w http.ResponseWriter, r *http.Request) (store.Image, bool) {
+func (h *handler) find(w http.ResponseWriter, r *http.Request) (domain.Image, bool) {
 	img, err := h.store.Get(r.Context(), r.PathValue("id"))
 	switch {
 	case errors.Is(err, context.Canceled):
 		// The browser cancelled the request. That is not an error.
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, domain.ErrNotFound):
 		writeError(w, http.StatusNotFound, msgImageNotFound)
 	case err != nil:
 		internalError(w, err)
 	default:
 		return img, true
 	}
-	return store.Image{}, false
+	return domain.Image{}, false
 }
 
 func (h *handler) details(w http.ResponseWriter, r *http.Request) {
 	if img, ok := h.find(w, r); ok {
-		writeJSON(w, http.StatusOK, img)
+		writeJSON(w, http.StatusOK, imageAnswer(img))
 	}
 }
 
@@ -109,7 +130,7 @@ func (h *handler) details(w http.ResponseWriter, r *http.Request) {
 func (h *handler) hide(w http.ResponseWriter, r *http.Request) {
 	err := h.store.Hide(r.Context(), r.PathValue("id"))
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, domain.ErrNotFound):
 		writeError(w, http.StatusNotFound, msgImageNotFound)
 	case err != nil:
 		internalError(w, err)

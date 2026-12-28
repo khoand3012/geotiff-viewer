@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"geotiff-viewer/internal/raster"
+	"geotiff-viewer/internal/domain"
 )
 
 const msgNoTile = "This map tile does not exist."
@@ -93,7 +93,7 @@ func (h *handler) tile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msgNoTile)
 		return
 	}
-	if !overlap(raster.TileBounds(z, x, y), p.Extent) {
+	if !overlap(domain.TileBounds(z, x, y), p.Extent) {
 		writeError(w, http.StatusNotFound, msgNoTile)
 		return
 	}
@@ -117,10 +117,10 @@ func overlap(a, b [4]float64) bool {
 
 // prepare runs raster.PrepareMap for one image. Only one request at a time does
 // this for the same image.
-func (h *handler) prepare(ctx context.Context, id string) (raster.Placement, error) {
+func (h *handler) prepare(ctx context.Context, id string) (domain.Placement, error) {
 	lock := h.lock(id)
 	if err := take(ctx, lock); err != nil {
-		return raster.Placement{}, err
+		return domain.Placement{}, err
 	}
 	defer func() { <-lock }()
 	dir := h.imageDir(id)
@@ -136,7 +136,7 @@ func (h *handler) lock(id string) chan struct{} {
 
 // makeTile returns one tile as a WebP file. It waits for a place of the job
 // limit, and gives it back before the tile is sent.
-func (h *handler) makeTile(ctx context.Context, dir string, p raster.Placement, z, x, y int) ([]byte, error) {
+func (h *handler) makeTile(ctx context.Context, dir string, p domain.Placement, z, x, y int) ([]byte, error) {
 	if err := take(ctx, h.jobs); err != nil {
 		return nil, err
 	}

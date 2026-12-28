@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"io/fs"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -143,7 +144,7 @@ func TestUploadAndRead(t *testing.T) {
 	a := newApp(t, 500_000_000)
 	source := readFile(t, testdata("multispectral_4band.tif"))
 
-	img := decode[store.Image](t, a.upload(t, "multispectral_4band.tif", source), http.StatusCreated)
+	img := decode[imageAnswer](t, a.upload(t, "multispectral_4band.tif", source), http.StatusCreated)
 	if img.OriginalName != "multispectral_4band.tif" || img.Width != 480 || img.BandCount != 4 || img.BandsAssumed {
 		t.Errorf("image = %+v, want multispectral_4band.tif, width 480, 4 bands, bands not assumed", img)
 	}
@@ -151,11 +152,11 @@ func TestUploadAndRead(t *testing.T) {
 		t.Errorf("file_size = %d, want %d", img.FileSize, len(source))
 	}
 
-	list := decode[[]store.Image](t, a.get("/api/images"), http.StatusOK)
+	list := decode[[]imageAnswer](t, a.get("/api/images"), http.StatusOK)
 	if len(list) != 1 || list[0].ID != img.ID {
 		t.Errorf("list = %+v, want the uploaded image only", list)
 	}
-	one := decode[store.Image](t, a.get("/api/images/"+img.ID), http.StatusOK)
+	one := decode[imageAnswer](t, a.get("/api/images/"+img.ID), http.StatusOK)
 	if one.ID != img.ID || !one.UploadedAt.Equal(img.UploadedAt) {
 		t.Errorf("image = %+v, want %+v", one, img)
 	}
@@ -190,7 +191,7 @@ func TestUploadSameFileTwice(t *testing.T) {
 	if names, ok := first["band_names"].([]any); !ok || len(names) != 0 {
 		t.Errorf("band_names = %#v, want an empty list", first["band_names"])
 	}
-	list := decode[[]store.Image](t, a.get("/api/images"), http.StatusOK)
+	list := decode[[]imageAnswer](t, a.get("/api/images"), http.StatusOK)
 	if len(list) != 2 {
 		t.Errorf("list has %d items, want 2", len(list))
 	}
@@ -249,7 +250,7 @@ func TestUploadRejected(t *testing.T) {
 func TestUploadExactLimit(t *testing.T) {
 	source := readFile(t, testdata("scene_c_utm.tif"))
 	a := newApp(t, int64(len(source)))
-	decode[store.Image](t, a.upload(t, "scene.tif", source), http.StatusCreated)
+	decode[imageAnswer](t, a.upload(t, "scene.tif", source), http.StatusCreated)
 }
 
 // brokenReader returns data, then io.ErrUnexpectedEOF.
@@ -279,7 +280,7 @@ func TestUploadNameIsNotAPath(t *testing.T) {
 	a := newApp(t, 500_000_000)
 	source := readFile(t, testdata("scene_c_utm.tif"))
 
-	img := decode[store.Image](t, a.upload(t, "../../<b>año.tif", source), http.StatusCreated)
+	img := decode[imageAnswer](t, a.upload(t, "../../<b>año.tif", source), http.StatusCreated)
 
 	if img.OriginalName != "<b>año.tif" {
 		t.Errorf("original_name = %q, want %q", img.OriginalName, "<b>año.tif")
@@ -329,15 +330,15 @@ func (a app) delete(path string) *httptest.ResponseRecorder {
 func TestDeleteImage(t *testing.T) {
 	a := newApp(t, 500_000_000)
 	source := readFile(t, testdata("scene_c_utm.tif"))
-	first := decode[store.Image](t, a.upload(t, "first.tif", source), http.StatusCreated)
-	second := decode[store.Image](t, a.upload(t, "second.tif", source), http.StatusCreated)
+	first := decode[imageAnswer](t, a.upload(t, "first.tif", source), http.StatusCreated)
+	second := decode[imageAnswer](t, a.upload(t, "second.tif", source), http.StatusCreated)
 
 	rec := a.delete("/api/images/" + first.ID)
 	if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
 		t.Fatalf("delete = %d %q, want 204 with no body", rec.Code, rec.Body)
 	}
 
-	list := decode[[]store.Image](t, a.get("/api/images"), http.StatusOK)
+	list := decode[[]imageAnswer](t, a.get("/api/images"), http.StatusOK)
 	if len(list) != 1 || list[0].ID != second.ID {
 		t.Errorf("list = %+v, want the second image only", list)
 	}
@@ -351,4 +352,16 @@ func TestDeleteImage(t *testing.T) {
 	}
 	checkError(t, a.delete("/api/images/"+first.ID), http.StatusNotFound, "Image not found.")
 	checkError(t, a.delete("/api/images/nope"), http.StatusNotFound, "Image not found.")
+}
+
+// The web pages read these names.
+func TestImageJSON(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	img := a.uploadImage(t)
+	got := decode[map[string]any](t, a.get("/api/images/"+img.ID), http.StatusOK)
+	want := []string{"band_count", "band_names", "bands_assumed", "crs", "data_type", "file_size", "height",
+		"id", "nodata", "original_name", "pixel_size", "uploaded_at", "width"}
+	if keys := slices.Sorted(maps.Keys(got)); !slices.Equal(keys, want) {
+		t.Errorf("keys = %v, want %v", keys, want)
+	}
 }

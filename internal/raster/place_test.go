@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -16,11 +17,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"geotiff-viewer/internal/domain"
 )
 
 // place renders src into a new folder, copies src there as original.tif, as the
 // server stores it, and prepares the image for the map.
-func place(t *testing.T, src string) (Placement, string) {
+func place(t *testing.T, src string) (domain.Placement, string) {
 	t.Helper()
 	_, dir := render(t, src)
 	original := filepath.Join(dir, "original.tif")
@@ -91,7 +94,7 @@ func corners(t *testing.T, path string) (size []int, upperLeft, lowerRight [2]fl
 
 // checkLevels checks the size of each level file, and that base.vrt has the
 // position of the original.
-func checkLevels(t *testing.T, dir string, p Placement) {
+func checkLevels(t *testing.T, dir string, p domain.Placement) {
 	t.Helper()
 	original := filepath.Join(dir, "original.tif")
 	size, upperLeft, lowerRight := corners(t, original)
@@ -112,7 +115,7 @@ func checkLevels(t *testing.T, dir string, p Placement) {
 	if info.Source != p.Source {
 		t.Errorf("base.vrt source = %q, want %q", info.Source, p.Source)
 	}
-	if p.Source != SourceGeotransform {
+	if p.Source != domain.SourceGeotransform {
 		return
 	}
 	_, baseUL, baseLR := corners(t, base)
@@ -133,7 +136,7 @@ func TestPrepareMapPlaced(t *testing.T) {
 	t.Run("multispectral_4band.tif", func(t *testing.T) {
 		t.Parallel()
 		got, dir := place(t, testdata("multispectral_4band.tif"))
-		if !got.Placed || got.Reason != "" || got.Source != SourceGeotransform || got.Approximate ||
+		if !got.Placed || got.Reason != "" || got.Source != domain.SourceGeotransform || got.Approximate ||
 			got.CRS != "WGS 84 / UTM zone 51N (EPSG:32651)" ||
 			got.MinZoom != 12 || got.MaxZoom != 15 || got.Levels != 1 {
 			t.Errorf("PrepareMap() = %+v", got)
@@ -162,7 +165,7 @@ func TestPrepareMapPlaced(t *testing.T) {
 	t.Run("control points", func(t *testing.T) {
 		t.Parallel()
 		got, dir := place(t, controlPoints(t))
-		if !got.Placed || got.Source != SourceControlPoints || got.CRS != "WGS 84" {
+		if !got.Placed || got.Source != domain.SourceControlPoints || got.CRS != "WGS 84" {
 			t.Errorf("PrepareMap() = %+v, want placed by control points", got)
 		}
 		checkLevels(t, dir, got)
@@ -171,11 +174,11 @@ func TestPrepareMapPlaced(t *testing.T) {
 	t.Run("the whole world", func(t *testing.T) {
 		t.Parallel()
 		got, _ := place(t, located(t, "EPSG:4326", "-180 90 180 -90"))
-		if !got.Placed || math.Abs(got.Extent[0]+worldHalf) > 1 || math.Abs(got.Extent[2]-worldHalf) > 1 {
+		if !got.Placed || math.Abs(got.Extent[0]+domain.WorldHalf) > 1 || math.Abs(got.Extent[2]-domain.WorldHalf) > 1 {
 			t.Errorf("PrepareMap() = %+v, want placed from edge to edge", got)
 		}
 		for _, v := range got.Extent {
-			if math.Abs(v) > worldHalf {
+			if math.Abs(v) > domain.WorldHalf {
 				t.Errorf("extent = %v, want it cut at the world", got.Extent)
 			}
 		}
@@ -213,23 +216,23 @@ func TestPrepareMapNotPlaced(t *testing.T) {
 		name, crs, ullr string
 		reason          string
 	}{
-		{"no position at all", "", "", ReasonNoCRS},
-		{"a position without a CRS", "", "0 400 400 0", ReasonNoCRS},
-		{"a CRS without a position", "EPSG:32651", "", ReasonNoPosition},
-		{"local CRS", `LOCAL_CS["Site grid",UNIT["metre",1]]`, "0 400 400 0", ReasonLocalCRS},
-		{"north of the map", "EPSG:4326", "10 89 20 86", ReasonOutsideMap},
-		{"at the north pole", "EPSG:3413", "-300000 300000 300000 -300000", ReasonOutsideMap},
-		{"UTM across 180", "EPSG:32701", "100000 8200000 240000 8060000", ReasonCrosses180},
-		{"degrees across 180", "EPSG:4326", "179 -10 181 -12", ReasonCrosses180},
-		{"the world from 0 to 360", "EPSG:4326", "0 90 360 -90", ReasonCrosses180},
-		{"on the moon", "IAU_2015:30100", "10 20 20 10", ReasonNotConvertible},
-		{"geocentric CRS", "EPSG:4978", "0 400 400 0", ReasonNotConvertible},
+		{"no position at all", "", "", domain.ReasonNoCRS},
+		{"a position without a CRS", "", "0 400 400 0", domain.ReasonNoCRS},
+		{"a CRS without a position", "EPSG:32651", "", domain.ReasonNoPosition},
+		{"local CRS", `LOCAL_CS["Site grid",UNIT["metre",1]]`, "0 400 400 0", domain.ReasonLocalCRS},
+		{"north of the map", "EPSG:4326", "10 89 20 86", domain.ReasonOutsideMap},
+		{"at the north pole", "EPSG:3413", "-300000 300000 300000 -300000", domain.ReasonOutsideMap},
+		{"UTM across 180", "EPSG:32701", "100000 8200000 240000 8060000", domain.ReasonCrosses180},
+		{"degrees across 180", "EPSG:4326", "179 -10 181 -12", domain.ReasonCrosses180},
+		{"the world from 0 to 360", "EPSG:4326", "0 90 360 -90", domain.ReasonCrosses180},
+		{"on the moon", "IAU_2015:30100", "10 20 20 10", domain.ReasonNotConvertible},
+		{"geocentric CRS", "EPSG:4978", "0 400 400 0", domain.ReasonNotConvertible},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got, dir := place(t, located(t, tt.crs, tt.ullr))
-			if want := (Placement{Reason: tt.reason}); got != want {
+			if want := (domain.Placement{Reason: tt.reason}); got != want {
 				t.Errorf("PrepareMap() = %+v, want %+v", got, want)
 			}
 			if names := fileNames(t, filepath.Join(dir, "map")); !slices.Equal(names, []string{"map.json"}) {
@@ -438,5 +441,44 @@ func TestPositionCannotWrite(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	if p, err := testRenderer.position(context.Background(), src, missing, info); err == nil {
 		t.Errorf("position() = %+v, want an error", p)
+	}
+}
+
+// The data folder of an older version must stay readable.
+func TestMapFileFormat(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "map"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const content = `{"placed":true,"crs":"WGS 84","source":"geotransform","approximate":true,` +
+		`"extent":[1,2,3,4],"min_zoom":5,"max_zoom":6,"resolution":7.5,"levels":2}`
+	if err := os.WriteFile(filepath.Join(dir, "map", "map.json"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// No command can run with this time limit.
+	got, err := Renderer{Timeout: time.Nanosecond}.PrepareMap(context.Background(), "unused.tif", dir)
+	want := domain.Placement{Placed: true, CRS: "WGS 84", Source: "geotransform", Approximate: true,
+		Extent: [4]float64{1, 2, 3, 4}, MinZoom: 5, MaxZoom: 6, Resolution: 7.5, Levels: 2}
+	if err != nil || got != want {
+		t.Errorf("PrepareMap() = %+v, %v, want %+v", got, err, want)
+	}
+}
+
+// PrepareMap writes the same names that it reads.
+func TestMapFileKeys(t *testing.T) {
+	t.Parallel()
+	_, dir := place(t, testdata("scene_c_utm.tif"))
+	data, err := os.ReadFile(filepath.Join(dir, "map", "map.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"crs", "extent", "levels", "max_zoom", "min_zoom", "placed", "resolution", "source"}
+	if got := slices.Sorted(maps.Keys(doc)); !slices.Equal(got, want) {
+		t.Errorf("keys = %v, want %v", got, want)
 	}
 }

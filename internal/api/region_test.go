@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"geotiff-viewer/internal/domain"
 	"geotiff-viewer/internal/raster"
 	"geotiff-viewer/internal/store"
 )
@@ -19,10 +20,10 @@ import (
 const msgOutside = "The area is not inside the image."
 
 // uploadImage uploads the 480 x 480 test file and returns its record.
-func (a app) uploadImage(t *testing.T) store.Image {
+func (a app) uploadImage(t *testing.T) domain.Image {
 	t.Helper()
 	source := readFile(t, testdata("multispectral_4band.tif"))
-	return decode[store.Image](t, a.upload(t, "multispectral_4band.tif", source), http.StatusCreated)
+	return domain.Image(decode[imageAnswer](t, a.upload(t, "multispectral_4band.tif", source), http.StatusCreated))
 }
 
 // tempFolder makes a new, empty folder the temporary folder of the system.

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"geotiff-viewer/internal/domain"
 )
 
 // transform converts one point with gdaltransform. The arguments say from what.
@@ -29,7 +31,7 @@ func transform(t *testing.T, x, y float64, args ...string) (float64, float64) {
 }
 
 // makeTile writes one tile into a new folder.
-func makeTile(t *testing.T, dir string, p Placement, z, x, y int) string {
+func makeTile(t *testing.T, dir string, p domain.Placement, z, x, y int) string {
 	t.Helper()
 	dst := filepath.Join(t.TempDir(), "tile.webp")
 	if err := testRenderer.Tile(context.Background(), dir, p, z, x, y, dst); err != nil {
@@ -40,14 +42,14 @@ func makeTile(t *testing.T, dir string, p Placement, z, x, y int) string {
 
 // tileAt makes the tile at zoom z that has the map position (mx, my), and
 // returns the pixel of that position in the tile.
-func tileAt(t *testing.T, dir string, p Placement, z int, mx, my float64) (path string, col, row int) {
+func tileAt(t *testing.T, dir string, p domain.Placement, z int, mx, my float64) (path string, col, row int) {
 	t.Helper()
-	side := tileSize * pixelWidth(z)
-	x := int(math.Floor((mx + worldHalf) / side))
-	y := int(math.Floor((worldHalf - my) / side))
-	bounds := TileBounds(z, x, y)
-	col = int((mx - bounds[0]) / pixelWidth(z))
-	row = int((bounds[3] - my) / pixelWidth(z))
+	side := domain.TileSize * domain.PixelWidth(z)
+	x := int(math.Floor((mx + domain.WorldHalf) / side))
+	y := int(math.Floor((domain.WorldHalf - my) / side))
+	bounds := domain.TileBounds(z, x, y)
+	col = int((mx - bounds[0]) / domain.PixelWidth(z))
+	row = int((bounds[3] - my) / domain.PixelWidth(z))
 	return makeTile(t, dir, p, z, x, y), col, row
 }
 
@@ -89,17 +91,17 @@ func marker(t *testing.T, options ...string) string {
 
 // checkMarker makes the tile at MaxZoom that has (mx, my), and checks that the
 // centre of its white pixels is at most allowed image pixels from there.
-func checkMarker(t *testing.T, dir string, p Placement, mx, my, allowed float64) {
+func checkMarker(t *testing.T, dir string, p domain.Placement, mx, my, allowed float64) {
 	t.Helper()
 	path, col, row := tileAt(t, dir, p, p.MaxZoom, mx, my)
 	data := rawPixels(t, path) // one band after the other; the first is red
 	var sumX, sumY, count int
-	for i, v := range data[:tileSize*tileSize] {
+	for i, v := range data[:domain.TileSize*domain.TileSize] {
 		if v <= 127 {
 			continue
 		}
-		x, y := i%tileSize, i/tileSize
-		if x == 0 || y == 0 || x == tileSize-1 || y == tileSize-1 {
+		x, y := i%domain.TileSize, i/domain.TileSize
+		if x == 0 || y == 0 || x == domain.TileSize-1 || y == domain.TileSize-1 {
 			t.Fatalf("the marker touches the edge of the tile at (%d,%d): move it", x, y)
 		}
 		sumX, sumY, count = sumX+x, sumY+y, count+1
@@ -108,12 +110,12 @@ func checkMarker(t *testing.T, dir string, p Placement, mx, my, allowed float64)
 		t.Fatalf("no white pixel in the tile, want the marker near (%d,%d)", col, row)
 	}
 	// The west and north edges of the tile.
-	side := tileSize * pixelWidth(p.MaxZoom)
-	west := math.Floor((mx+worldHalf)/side)*side - worldHalf
-	north := worldHalf - math.Floor((worldHalf-my)/side)*side
+	side := domain.TileSize * domain.PixelWidth(p.MaxZoom)
+	west := math.Floor((mx+domain.WorldHalf)/side)*side - domain.WorldHalf
+	north := domain.WorldHalf - math.Floor((domain.WorldHalf-my)/side)*side
 	// The centre of a pixel is half a pixel after its corner.
-	gotX := west + (float64(sumX)/float64(count)+0.5)*pixelWidth(p.MaxZoom)
-	gotY := north - (float64(sumY)/float64(count)+0.5)*pixelWidth(p.MaxZoom)
+	gotX := west + (float64(sumX)/float64(count)+0.5)*domain.PixelWidth(p.MaxZoom)
+	gotY := north - (float64(sumY)/float64(count)+0.5)*domain.PixelWidth(p.MaxZoom)
 	wrong := math.Hypot(gotX-mx, gotY-my) / p.Resolution
 	t.Logf("zoom %d: the marker is %.3f image pixels from its place", p.MaxZoom, wrong)
 	if wrong > allowed {
@@ -163,7 +165,7 @@ func TestTileControlPoints(t *testing.T) {
 		options = append(options, append([]string{"-gcp"}, strings.Fields(gcp)...)...)
 	}
 	p, dir := place(t, marker(t, options...))
-	if !p.Placed || p.Source != SourceControlPoints {
+	if !p.Placed || p.Source != domain.SourceControlPoints {
 		t.Fatalf("PrepareMap() = %+v, want placed by control points", p)
 	}
 	mx, my := transform(t, 601205, 6996995, "-s_srs", "EPSG:32633")
@@ -174,10 +176,10 @@ func TestTileControlPoints(t *testing.T) {
 func checkTransparent(t *testing.T, path string) {
 	t.Helper()
 	data := rawPixels(t, path)
-	if len(data) != 4*tileSize*tileSize {
+	if len(data) != 4*domain.TileSize*domain.TileSize {
 		t.Fatalf("tile has %d values, want 4 bands", len(data))
 	}
-	if !bytes.Equal(data[3*tileSize*tileSize:], make([]byte, tileSize*tileSize)) {
+	if !bytes.Equal(data[3*domain.TileSize*domain.TileSize:], make([]byte, domain.TileSize*domain.TileSize)) {
 		t.Error("some pixels are not transparent")
 	}
 }
@@ -192,7 +194,7 @@ func TestTile(t *testing.T) {
 
 		mx, my := transform(t, 2, 2, src)
 		corner, col, row := tileAt(t, dir, p, p.MinZoom, mx, my)
-		checkSize(t, corner, tileSize, tileSize)
+		checkSize(t, corner, domain.TileSize, domain.TileSize)
 		checkColour(t, corner, col, row, nil)
 
 		mx, my = transform(t, 240, 240, src)
@@ -296,7 +298,7 @@ func TestTile(t *testing.T) {
 func TestTileSource(t *testing.T) {
 	t.Parallel()
 	// One image pixel is as wide as a tile pixel at zoom 14.
-	p := Placement{Resolution: pixelWidth(14), Levels: 3}
+	p := domain.Placement{Resolution: domain.PixelWidth(14), Levels: 3}
 	tests := []struct {
 		z          int
 		file       string

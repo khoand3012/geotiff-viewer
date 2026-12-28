@@ -10,27 +10,9 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // the "sqlite" driver; needs no cgo
+
+	"geotiff-viewer/internal/domain"
 )
-
-// Image is the record of one uploaded image.
-type Image struct {
-	ID           string      `json:"id"`
-	OriginalName string      `json:"original_name"`
-	UploadedAt   time.Time   `json:"uploaded_at"` // UTC
-	FileSize     int64       `json:"file_size"`
-	Width        int         `json:"width"`
-	Height       int         `json:"height"`
-	BandCount    int         `json:"band_count"`
-	BandNames    []string    `json:"band_names"` // empty slice when no band has a name
-	DataType     string      `json:"data_type"`
-	NoData       *string     `json:"nodata"`
-	CRS          *string     `json:"crs"`
-	PixelSize    *[2]float64 `json:"pixel_size"`
-	BandsAssumed bool        `json:"bands_assumed"`
-}
-
-// ErrNotFound means that there is no image with the given ID.
-var ErrNotFound = errors.New("image not found")
 
 // Store is the database of image records. It is safe for use by several
 // goroutines at the same time.
@@ -77,7 +59,7 @@ func Open(path string) (*Store, error) {
 }
 
 // Insert saves a new record. The time is kept in whole microseconds.
-func (s *Store) Insert(ctx context.Context, img Image) error {
+func (s *Store) Insert(ctx context.Context, img domain.Image) error {
 	bandNames, err := json.Marshal(img.BandNames)
 	if err != nil {
 		return fmt.Errorf("insert image: band names: %w", err)
@@ -103,14 +85,14 @@ func (s *Store) Insert(ctx context.Context, img Image) error {
 }
 
 // List returns the records that are not hidden, newest first. It never returns a nil slice.
-func (s *Store) List(ctx context.Context) ([]Image, error) {
+func (s *Store) List(ctx context.Context) ([]domain.Image, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM images WHERE hidden = 0 ORDER BY uploaded_at DESC, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list images: %w", err)
 	}
 	defer rows.Close()
 
-	images := []Image{}
+	images := []domain.Image{}
 	for rows.Next() {
 		img, err := scanImage(rows)
 		if err != nil {
@@ -125,13 +107,13 @@ func (s *Store) List(ctx context.Context) ([]Image, error) {
 }
 
 // Get returns one record, or ErrNotFound when it is unknown or hidden.
-func (s *Store) Get(ctx context.Context, id string) (Image, error) {
+func (s *Store) Get(ctx context.Context, id string) (domain.Image, error) {
 	img, err := scanImage(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM images WHERE id = ? AND hidden = 0`, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return Image{}, ErrNotFound
+		return domain.Image{}, domain.ErrNotFound
 	}
 	if err != nil {
-		return Image{}, fmt.Errorf("get image: %w", err)
+		return domain.Image{}, fmt.Errorf("get image: %w", err)
 	}
 	return img, nil
 }
@@ -148,7 +130,7 @@ func (s *Store) Hide(ctx context.Context, id string) error {
 		return fmt.Errorf("hide image: %w", err)
 	}
 	if changed == 0 {
-		return ErrNotFound
+		return domain.ErrNotFound
 	}
 	return nil
 }
@@ -159,9 +141,9 @@ func (s *Store) Close() error {
 }
 
 // scanImage reads one row. Both *sql.Row and *sql.Rows can be passed.
-func scanImage(row interface{ Scan(...any) error }) (Image, error) {
+func scanImage(row interface{ Scan(...any) error }) (domain.Image, error) {
 	var (
-		img        Image
+		img        domain.Image
 		uploadedAt int64
 		bandNames  string
 		pixelSize  *string
@@ -169,19 +151,19 @@ func scanImage(row interface{ Scan(...any) error }) (Image, error) {
 	err := row.Scan(&img.ID, &img.OriginalName, &uploadedAt, &img.FileSize, &img.Width, &img.Height,
 		&img.BandCount, &bandNames, &img.DataType, &img.NoData, &img.CRS, &pixelSize, &img.BandsAssumed)
 	if err != nil {
-		return Image{}, err
+		return domain.Image{}, err
 	}
 
 	img.UploadedAt = time.UnixMicro(uploadedAt).UTC()
 	if err := json.Unmarshal([]byte(bandNames), &img.BandNames); err != nil {
-		return Image{}, fmt.Errorf("band names: %w", err)
+		return domain.Image{}, fmt.Errorf("band names: %w", err)
 	}
 	if img.BandNames == nil { // inserted as nil: keep the JSON a list
 		img.BandNames = []string{}
 	}
 	if pixelSize != nil {
 		if err := json.Unmarshal([]byte(*pixelSize), &img.PixelSize); err != nil {
-			return Image{}, fmt.Errorf("pixel size: %w", err)
+			return domain.Image{}, fmt.Errorf("pixel size: %w", err)
 		}
 	}
 	return img, nil

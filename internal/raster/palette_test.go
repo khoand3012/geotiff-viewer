@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"geotiff-viewer/internal/domain"
 )
 
 // classMap makes a 600 x 300 TIFF with a colour table. From left to right it has
@@ -85,8 +87,8 @@ func TestColourTable(t *testing.T) {
 			_, dir := render(t, src)
 			size := pictureInfo(t, src)
 			// The whole image, and only its white and red parts.
-			whole := region(t, src, dir, Window{0, 0, size.Width, size.Height})
-			part := region(t, src, dir, Window{size.Width / 3, 0, size.Width / 3 * 2, size.Height})
+			whole := region(t, src, dir, domain.Window{X: 0, Y: 0, Width: size.Width, Height: size.Height})
+			part := region(t, src, dir, domain.Window{X: size.Width / 3, Y: 0, Width: size.Width / 3 * 2, Height: size.Height})
 
 			for _, path := range []string{
 				filepath.Join(dir, "preview.webp"), filepath.Join(dir, "thumbnail.webp"), whole,

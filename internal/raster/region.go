@@ -7,15 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-)
 
-// Window is an area of the original image, in its pixels.
-type Window struct{ X, Y, Width, Height int }
+	"geotiff-viewer/internal/domain"
+)
 
 // Region writes the area win of the TIFF file at src to dst as a WebP file, with
 // the bands and brightness that Render saved in dir. The longest side is at
 // most 2048 pixels, and the area is never enlarged. win must be inside the image.
-func (r Renderer) Region(ctx context.Context, src, dir string, win Window, dst string) error {
+func (r Renderer) Region(ctx context.Context, src, dir string, win domain.Window, dst string) error {
 	data, err := os.ReadFile(filepath.Join(dir, displayFile))
 	if err != nil {
 		return err
@@ -27,7 +26,7 @@ func (r Renderer) Region(ctx context.Context, src, dir string, win Window, dst s
 
 	cut := []string{"-srcwin", strconv.Itoa(win.X), strconv.Itoa(win.Y),
 		strconv.Itoa(win.Width), strconv.Itoa(win.Height)}
-	if w, h := FitSize(win.Width, win.Height, previewSide); w != win.Width || h != win.Height {
+	if w, h := domain.FitSize(win.Width, win.Height, previewSide); w != win.Width || h != win.Height {
 		cut = append(cut, "-outsize", strconv.Itoa(w), strconv.Itoa(h))
 	}
 

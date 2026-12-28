@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"geotiff-viewer/internal/domain"
 	"geotiff-viewer/internal/raster"
-	"geotiff-viewer/internal/store"
 )
 
 // heapInUse returns runtime.MemStats.HeapInuse.
@@ -115,7 +115,7 @@ func TestSentinelUpload(t *testing.T) {
 	if _, err := io.Copy(rec, res.Body); err != nil {
 		t.Fatal(err)
 	}
-	img := decode[store.Image](t, rec, http.StatusCreated)
+	img := decode[imageAnswer](t, rec, http.StatusCreated)
 
 	wait := answered.Sub(sent)
 	growth := int64(peak) - int64(before)
@@ -125,7 +125,7 @@ func TestSentinelUpload(t *testing.T) {
 	if img.Width != 10980 || img.Height != 10980 {
 		t.Errorf("size = %d x %d, want 10980 x 10980", img.Width, img.Height)
 	}
-	out, err := exec.Command("gdalinfo", "-json", filepath.Join(a.dataDir, "images", img.ID, previewFile)).Output()
+	out, err := exec.Command("gdalinfo", "-json", filepath.Join(a.dataDir, "images", img.ID, domain.PreviewFile)).Output()
 	if err != nil {
 		t.Fatalf("gdalinfo on the preview: %v", err)
 	}

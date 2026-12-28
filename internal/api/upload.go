@@ -14,8 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"geotiff-viewer/internal/raster"
-	"geotiff-viewer/internal/store"
+	"geotiff-viewer/internal/domain"
 )
 
 // bodyAllowance is what the request body may hold besides the file itself:
@@ -34,21 +33,21 @@ func (h *handler) upload(w http.ResponseWriter, r *http.Request) {
 		h.uploadError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, img)
+	writeJSON(w, http.StatusCreated, imageAnswer(img))
 }
 
 // saveImage receives the file, makes the pictures and saves the record last.
 // After any failure the folder of the image is deleted.
-func (h *handler) saveImage(r *http.Request) (store.Image, error) {
+func (h *handler) saveImage(r *http.Request) (domain.Image, error) {
 	part, err := filePart(r)
 	if err != nil {
-		return store.Image{}, err
+		return domain.Image{}, err
 	}
 
 	id := uuid.NewString()
 	dir := h.imageDir(id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return store.Image{}, err
+		return domain.Image{}, err
 	}
 	saved := false
 	defer func() {
@@ -63,19 +62,19 @@ func (h *handler) saveImage(r *http.Request) (store.Image, error) {
 	src := filepath.Join(dir, originalFile)
 	size, err := writeFile(src, part, h.cfg.MaxFileBytes)
 	if err != nil {
-		return store.Image{}, err
+		return domain.Image{}, err
 	}
 	info, err := h.renderer.Inspect(r.Context(), src)
 	if err != nil {
-		return store.Image{}, err
+		return domain.Image{}, err
 	}
 	sel, err := h.renderer.Render(r.Context(), src, info, dir)
 	if err != nil {
-		return store.Image{}, err
+		return domain.Image{}, err
 	}
 
 	// Render succeeded, so there is at least one band.
-	img := store.Image{
+	img := domain.Image{
 		ID:           id,
 		OriginalName: part.FileName(), // without any folders
 		// The store keeps whole microseconds.
@@ -92,7 +91,7 @@ func (h *handler) saveImage(r *http.Request) (store.Image, error) {
 		BandsAssumed: sel.Assumed,
 	}
 	if err := h.store.Insert(r.Context(), img); err != nil {
-		return store.Image{}, err
+		return domain.Image{}, err
 	}
 	saved = true
 	return img, nil
@@ -144,7 +143,7 @@ func writeFile(path string, src io.Reader, max int64) (size int64, err error) {
 
 // bandNames returns the name of each band, or an empty slice when no band has
 // a name.
-func bandNames(bands []raster.Band) []string {
+func bandNames(bands []domain.Band) []string {
 	names := make([]string, len(bands))
 	for i, b := range bands {
 		names[i] = b.Name
@@ -164,13 +163,13 @@ func (h *handler) uploadError(w http.ResponseWriter, err error) {
 			"The file is too large. The limit is "+sizeText(h.cfg.MaxFileBytes)+".")
 	case errors.Is(err, errNoFile):
 		writeError(w, http.StatusBadRequest, "Choose a file to upload.")
-	case errors.Is(err, raster.ErrNotTIFF):
+	case errors.Is(err, domain.ErrNotTIFF):
 		writeError(w, http.StatusUnprocessableEntity, "This file is not a readable GeoTIFF or TIFF.")
-	case errors.Is(err, raster.ErrUnreadable):
+	case errors.Is(err, domain.ErrUnreadable):
 		writeError(w, http.StatusUnprocessableEntity, "The image data in this file is damaged and cannot be read.")
-	case errors.Is(err, raster.ErrComplex):
+	case errors.Is(err, domain.ErrComplex):
 		writeError(w, http.StatusUnprocessableEntity, "Files with complex numbers are not supported.")
-	case errors.Is(err, raster.ErrTimeout):
+	case errors.Is(err, domain.ErrTimeout):
 		log.Printf("api: %v", err)
 		writeError(w, http.StatusInternalServerError, "The image took too long to process.")
 	default:

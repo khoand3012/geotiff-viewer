@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"geotiff-viewer/internal/domain"
 )
 
 // openStore opens a store at path and closes it when the test ends.
@@ -30,10 +32,10 @@ func newStore(t *testing.T) *Store {
 
 // fullImage has every field set. Its time has whole microseconds, the
 // precision that the store keeps.
-func fullImage() Image {
+func fullImage() domain.Image {
 	nodata := "NaN"
 	crs := "WGS 84 / UTM zone 51N (EPSG:32651)"
-	return Image{
+	return domain.Image{
 		ID:           "0b7f4c1e-2a7d-4f57-9a55-1c2d3e4f5a6b",
 		OriginalName: `scene "north" ü.tif`,
 		UploadedAt:   time.Date(2026, 12, 25, 10, 30, 15, 123456000, time.UTC),
@@ -50,14 +52,14 @@ func fullImage() Image {
 	}
 }
 
-func insert(t *testing.T, s *Store, img Image) {
+func insert(t *testing.T, s *Store, img domain.Image) {
 	t.Helper()
 	if err := s.Insert(context.Background(), img); err != nil {
 		t.Fatalf("Insert: %v", err)
 	}
 }
 
-func checkGet(t *testing.T, s *Store, want Image) {
+func checkGet(t *testing.T, s *Store, want domain.Image) {
 	t.Helper()
 	got, err := s.Get(context.Background(), want.ID)
 	if err != nil {
@@ -123,7 +125,7 @@ func TestListEmpty(t *testing.T) {
 
 func TestGetUnknown(t *testing.T) {
 	_, err := newStore(t).Get(context.Background(), "no-such-id")
-	if !errors.Is(err, ErrNotFound) {
+	if !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -189,10 +191,10 @@ func TestHide(t *testing.T) {
 		if len(list) != 1 || list[0].ID != "B" {
 			t.Errorf("list = %+v, want B only", list)
 		}
-		if _, err := s.Get(ctx, "A"); !errors.Is(err, ErrNotFound) {
+		if _, err := s.Get(ctx, "A"); !errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("Get(A) err = %v, want ErrNotFound", err)
 		}
-		if err := s.Hide(ctx, "A"); !errors.Is(err, ErrNotFound) {
+		if err := s.Hide(ctx, "A"); !errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("second Hide(A) err = %v, want ErrNotFound", err)
 		}
 		var rows int
@@ -219,7 +221,7 @@ func TestHide(t *testing.T) {
 
 func TestHideUnknown(t *testing.T) {
 	err := newStore(t).Hide(context.Background(), "no-such-id")
-	if !errors.Is(err, ErrNotFound) {
+	if !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }

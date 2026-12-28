@@ -15,13 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
-)
 
-var (
-	ErrNotTIFF    = errors.New("not a readable TIFF file")
-	ErrComplex    = errors.New("complex-number data is not supported")
-	ErrUnreadable = errors.New("the image data cannot be read")
-	ErrTimeout    = errors.New("GDAL took too long")
+	"geotiff-viewer/internal/domain"
 )
 
 const (
@@ -48,18 +43,18 @@ type Renderer struct {
 }
 
 // Inspect reads the metadata of the TIFF file at src.
-func (r Renderer) Inspect(ctx context.Context, src string) (Info, error) {
+func (r Renderer) Inspect(ctx context.Context, src string) (domain.Info, error) {
 	out, err := r.run(ctx, true, "gdalinfo", "-json", "-if", "GTiff", src)
 	if err != nil {
-		return Info{}, markExit(err, ErrNotTIFF)
+		return domain.Info{}, markExit(err, domain.ErrNotTIFF)
 	}
 	info, err := ParseInfo(out)
 	if err != nil {
-		return Info{}, err
+		return domain.Info{}, err
 	}
 	for _, b := range info.Bands {
 		if strings.HasPrefix(b.DataType, "C") {
-			return Info{}, ErrComplex
+			return domain.Info{}, domain.ErrComplex
 		}
 	}
 	return info, nil
@@ -67,21 +62,21 @@ func (r Renderer) Inspect(ctx context.Context, src string) (Info, error) {
 
 // Render writes preview.webp, thumbnail.webp and display.json in dir, and removes its
 // temporary files. info must come from Inspect on the same file.
-func (r Renderer) Render(ctx context.Context, src string, info Info, dir string) (Selection, error) {
+func (r Renderer) Render(ctx context.Context, src string, info domain.Info, dir string) (domain.Selection, error) {
 	if len(info.Bands) == 0 {
-		return Selection{}, fmt.Errorf("%w: no bands", ErrUnreadable)
+		return domain.Selection{}, fmt.Errorf("%w: no bands", domain.ErrUnreadable)
 	}
-	sel := SelectBands(info.Bands)
+	sel := domain.SelectBands(info.Bands)
 	shown := display{Bands: sel.Bands, Palette: hasPalette(info.Bands)}
 
 	tmp, err := os.MkdirTemp(dir, "render-*")
 	if err != nil {
-		return Selection{}, err
+		return domain.Selection{}, err
 	}
 	defer os.RemoveAll(tmp)
 
 	// The picture bands and the mask, at the size of the preview.
-	width, height := FitSize(info.Width, info.Height, previewSide)
+	width, height := domain.FitSize(info.Width, info.Height, previewSide)
 	small := filepath.Join(tmp, "small.tif")
 	var args []string
 	if shown.Palette {
@@ -93,40 +88,40 @@ func (r Renderer) Render(ctx context.Context, src string, info Info, dir string)
 		args = append(args, "-outsize", strconv.Itoa(width), strconv.Itoa(height))
 	}
 	if _, err := r.run(ctx, true, "gdal_translate", append(args, src, small)...); err != nil {
-		return Selection{}, markExit(err, ErrUnreadable)
+		return domain.Selection{}, markExit(err, domain.ErrUnreadable)
 	}
 
 	if !shown.Palette && !is8Bit(info.Bands, sel) {
 		shown.Scale, err = r.stretch(ctx, small, filepath.Join(tmp, "small.raw"), width*height)
 		if err != nil {
-			return Selection{}, err
+			return domain.Selection{}, err
 		}
 	}
 	args = append([]string{"-q", "-ot", "Byte"}, scaleArgs(shown.Scale)...)
 	if shown.Palette {
 		args = append(args, bandArgs(expandedBands)...)
 	}
-	preview := filepath.Join(dir, "preview.webp")
+	preview := filepath.Join(dir, domain.PreviewFile)
 	args = append(args, "-a_nodata", "none", "-colorinterp", "red,green,blue,alpha",
 		"-of", "WEBP", "-co", "QUALITY=80", small, preview)
 	if _, err := r.run(ctx, false, "gdal_translate", args...); err != nil {
-		return Selection{}, err
+		return domain.Selection{}, err
 	}
 
 	args = []string{"-q", "-r", "average"}
-	if w, h := FitSize(width, height, thumbnailSide); w != width || h != height {
+	if w, h := domain.FitSize(width, height, thumbnailSide); w != width || h != height {
 		args = append(args, "-outsize", strconv.Itoa(w), strconv.Itoa(h))
 	}
-	args = append(args, "-of", "WEBP", "-co", "QUALITY=80", preview, filepath.Join(dir, "thumbnail.webp"))
+	args = append(args, "-of", "WEBP", "-co", "QUALITY=80", preview, filepath.Join(dir, domain.ThumbnailFile))
 	if _, err := r.run(ctx, false, "gdal_translate", args...); err != nil {
-		return Selection{}, err
+		return domain.Selection{}, err
 	}
 	data, err := json.Marshal(shown)
 	if err != nil {
-		return Selection{}, err
+		return domain.Selection{}, err
 	}
 	if err := os.WriteFile(filepath.Join(dir, displayFile), data, 0o644); err != nil {
-		return Selection{}, err
+		return domain.Selection{}, err
 	}
 	return sel, nil
 }
@@ -155,7 +150,7 @@ func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([
 
 	mask := values[3*pixels:]
 	for band := range 3 {
-		lo, hi, ok := Percentiles(values[band*pixels:(band+1)*pixels], mask, lowFraction, highFraction)
+		lo, hi, ok := domain.Percentiles(values[band*pixels:(band+1)*pixels], mask, lowFraction, highFraction)
 		if ok {
 			scale[band] = &[2]float64{lo, hi}
 		}
@@ -224,7 +219,7 @@ func (r Renderer) runInput(ctx context.Context, stdin io.Reader, readsUpload boo
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case errors.Is(limited.Err(), context.DeadlineExceeded):
-		return nil, fmt.Errorf("%s: %w", tool, ErrTimeout)
+		return nil, fmt.Errorf("%s: %w", tool, domain.ErrTimeout)
 	}
 	return nil, fmt.Errorf("%s: %w: %s", tool, err, bytes.TrimSpace(stderr.Bytes()))
 }
@@ -241,12 +236,12 @@ func markExit(err, kind error) error {
 
 // hasPalette reports whether the picture is the first band, shown with its
 // colour table. The table gives the colour of each value.
-func hasPalette(bands []Band) bool {
+func hasPalette(bands []domain.Band) bool {
 	return len(bands) < 3 && bands[0].ColorInterp == "Palette"
 }
 
 // is8Bit reports whether every chosen band holds unsigned 8-bit values.
-func is8Bit(bands []Band, sel Selection) bool {
+func is8Bit(bands []domain.Band, sel domain.Selection) bool {
 	for _, band := range sel.Bands {
 		if t := bands[band-1].DataType; t != "Byte" && t != "UInt8" {
 			return false
