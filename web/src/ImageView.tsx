@@ -1,7 +1,21 @@
-import type { ReactNode } from 'react'
-import type { ImageRecord } from './api.ts'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { getPlacement, type ImageRecord, type NotPlacedReason, type Placement } from './api.ts'
 import { bandCount } from './bandCount.ts'
+import LoadBoundary from './LoadBoundary.tsx'
 import PictureViewer from './PictureViewer.tsx'
+
+// The map and OpenLayers are loaded only when an image is placed.
+const MapView = lazy(() => import('./MapView.tsx'))
+
+// Why an image is not on the map.
+const BADGES: Record<NotPlacedReason, string> = {
+  no_crs: 'No CRS detected',
+  no_position: 'No position in the file',
+  local_crs: 'Local coordinate system',
+  not_convertible: 'CRS not supported',
+  outside_map: 'Outside the map area',
+  crosses_180: 'Crosses the 180° line',
+}
 
 // "4 bands (blue, unnamed, red, nir)". A file without names gives an empty list.
 function bandText({ band_count, band_names }: ImageRecord): string {
@@ -10,15 +24,87 @@ function bandText({ band_count, band_names }: ImageRecord): string {
   return `${count} (${band_names.map((name) => name || 'unnamed').join(', ')})`
 }
 
+// In the place of the picture, until it or the map can be shown.
+const waiting = (
+  <div className="picture">
+    <p className="picture-wait">Loading…</p>
+  </div>
+)
+
+// The picture without a map, below a message that says why there is no map.
+function PlainPicture({ image, message }: { image: ImageRecord; message: string }) {
+  return (
+    <>
+      <p className="message view-message" role="alert">
+        {message}
+      </p>
+      <PictureViewer image={image} />
+    </>
+  )
+}
+
+interface Props {
+  image: ImageRecord
+  children?: ReactNode
+}
+
 // The details and the picture. The parent gives the height. Children, such as
 // a close button, go at the end of the details.
-export default function ImageView({ image, children }: { image: ImageRecord; children?: ReactNode }) {
+export default function ImageView(props: Props) {
+  // The key removes the answer, the map and the messages of the image before.
+  return <OneImage key={props.image.id} {...props} />
+}
+
+function OneImage({ image, children }: Props) {
+  // null until the answer is here.
+  const [placement, setPlacement] = useState<Placement | 'failed' | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getPlacement(image.id, controller.signal).then(
+      (answer) => {
+        if (!controller.signal.aborted) setPlacement(answer)
+      },
+      () => {
+        if (!controller.signal.aborted) setPlacement('failed')
+      },
+    )
+    return () => controller.abort()
+  }, [image.id])
+
+  const answer = placement === 'failed' ? null : placement
+  const placed = answer?.placed ? answer : null
+
+  let picture
+  if (placement === null) {
+    picture = waiting
+  } else if (placement === 'failed') {
+    picture = <PlainPicture image={image} message="The map position could not be loaded." />
+  } else if (placement.placed) {
+    picture = (
+      <LoadBoundary
+        fallback={<PlainPicture image={image} message="The map could not be loaded." />}
+      >
+        <Suspense fallback={waiting}>
+          <MapView placement={placement} />
+        </Suspense>
+      </LoadBoundary>
+    )
+  } else {
+    picture = <PictureViewer image={image} />
+  }
+
   return (
     <div className="image-view">
       <header className="image-head">
         <div className="image-info">
           <h1>{image.original_name}</h1>
+          {answer && !answer.placed && <p className="note">{BADGES[answer.reason]}</p>}
           {image.bands_assumed && <p className="note">Band order assumed</p>}
+          {placed?.source === 'control_points' && (
+            <p className="note">Position from control points</p>
+          )}
+          {placed?.approximate && <p className="note">Approximate position</p>}
           <dl>
             <div>
               <dt>Size</dt>
@@ -36,7 +122,7 @@ export default function ImageView({ image, children }: { image: ImageRecord; chi
             </div>
             <div>
               <dt>CRS</dt>
-              <dd>{image.crs ?? 'No CRS'}</dd>
+              <dd>{placed?.crs ?? image.crs ?? 'No CRS'}</dd>
             </div>
             <div>
               <dt>Pixel size</dt>
@@ -50,7 +136,7 @@ export default function ImageView({ image, children }: { image: ImageRecord; chi
         </div>
         {children}
       </header>
-      <PictureViewer key={image.id} image={image} />
+      {picture}
     </div>
   )
 }

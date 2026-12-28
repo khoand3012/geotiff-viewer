@@ -481,6 +481,21 @@ html:has(dialog[open]) {
   background: var(--canvas);
 }
 
+/* "Loading…" in the middle of the empty frame. */
+.picture-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+}
+
+/* Why the plain picture is shown in the place of the map. */
+.view-message {
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+}
+
 /* The solid panel keeps the buttons and their focus outline readable on dark
    and bright images. */
 .zoom {

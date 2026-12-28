@@ -1,0 +1,313 @@
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useEffect } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import type { ImageRecord, NotPlacedReason, Placed, Placement } from './api.ts'
+
+const positionText = 'The map position could not be loaded.'
+const mapText = 'The map could not be loaded.'
+const controlText = 'Position from control points'
+const approximateText = 'Approximate position'
+const badges: [NotPlacedReason, string][] = [
+  ['no_crs', 'No CRS detected'],
+  ['no_position', 'No position in the file'],
+  ['local_crs', 'Local coordinate system'],
+  ['not_convertible', 'CRS not supported'],
+  ['outside_map', 'Outside the map area'],
+  ['crosses_180', 'Crosses the 180° line'],
+]
+
+function record(id: string, more: Partial<ImageRecord> = {}): ImageRecord {
+  return {
+    id,
+    original_name: `${id}.tif`,
+    uploaded_at: '2026-12-25T08:30:15.123456Z',
+    file_size: 1000,
+    width: 480,
+    height: 480,
+    band_count: 4,
+    band_names: [],
+    data_type: 'UInt16',
+    nodata: null,
+    crs: null,
+    pixel_size: null,
+    bands_assumed: false,
+    ...more,
+  }
+}
+
+function placed(more: Partial<Placed> = {}): Placed {
+  return {
+    placed: true,
+    crs: 'EPSG:32651',
+    source: 'geotransform',
+    approximate: false,
+    extent: [13467426.9, 1663470.9, 13472436.1, 1668511.3],
+    min_zoom: 12,
+    max_zoom: 15,
+    tiles: '/api/images/abc/tiles/{z}/{x}/{y}?v=1',
+    ...more,
+  }
+}
+
+const notPlaced = (reason: NotPlacedReason): Placement => ({ placed: false, reason })
+
+function deferred() {
+  let resolve!: (response: Response) => void
+  const promise = new Promise<Response>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+// What happened to the module of the map and to its component.
+let mapLoads: number
+let mapMounts: number
+let mapPlacements: Placed[]
+
+function FakeMap({ placement }: { placement: Placed }) {
+  mapPlacements.push(placement)
+  useEffect(() => void mapMounts++, [])
+  return <div data-testid="map">{placement.tiles}</div>
+}
+
+let fetchMock: Mock<typeof fetch>
+
+beforeEach(() => {
+  mapLoads = 0
+  mapMounts = 0
+  mapPlacements = []
+  // A new ImageView for each test: lazy() keeps the module that it has loaded.
+  vi.resetModules()
+  vi.doMock('./MapView.tsx', () => {
+    mapLoads++
+    return { default: FakeMap }
+  })
+  fetchMock = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetchMock)
+  // jsdom has no ResizeObserver.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const loadView = async () => (await import('./ImageView.tsx')).default
+
+async function show(answer: Placement, more: Partial<ImageRecord> = {}) {
+  const ImageView = await loadView()
+  fetchMock.mockResolvedValueOnce(Response.json(answer))
+  return render(<ImageView image={record('abc', more)} />)
+}
+
+const requests = () => fetchMock.mock.calls.map(([url]) => url)
+const picture = () => screen.queryByRole('img')
+const map = () => screen.queryByTestId('map')
+const crs = () => screen.getByText('CRS', { selector: 'dt' }).nextElementSibling
+const expectNoBadge = () => {
+  for (const [, text] of badges) expect(screen.queryByText(text)).not.toBeInTheDocument()
+}
+
+describe('ImageView', () => {
+  it('shows the details and "Loading…" before the answer', async () => {
+    const ImageView = await loadView()
+    fetchMock.mockReturnValue(new Promise(() => {}))
+    render(<ImageView image={record('abc', { crs: 'EPSG:4326' })} />)
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'abc.tif' })).toBeInTheDocument()
+    expect(crs()).toHaveTextContent('EPSG:4326')
+    expect(picture()).not.toBeInTheDocument()
+    expect(map()).not.toBeInTheDocument()
+    expectNoBadge()
+    expect(requests()).toEqual(['/api/images/abc/map'])
+  })
+
+  it('shows the map of a placed image, with the CRS of the answer', async () => {
+    const answer = placed()
+    await show(answer, { crs: null })
+
+    expect(await screen.findByTestId('map')).toHaveTextContent(answer.tiles)
+    expect(picture()).not.toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(crs()).toHaveTextContent('EPSG:32651')
+    expect(screen.queryByText(controlText)).not.toBeInTheDocument()
+    expect(screen.queryByText(approximateText)).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expectNoBadge()
+    expect(mapLoads).toBe(1)
+  })
+
+  it('gives the map the same placement again, so that it is not rebuilt', async () => {
+    const ImageView = await loadView()
+    fetchMock.mockResolvedValueOnce(Response.json(placed()))
+    const view = render(<ImageView image={record('abc')} />)
+    await screen.findByTestId('map')
+
+    view.rerender(<ImageView image={record('abc')} />)
+
+    expect(mapPlacements.length).toBeGreaterThan(1)
+    expect(new Set(mapPlacements).size).toBe(1)
+    expect(mapMounts).toBe(1)
+    expect(requests()).toHaveLength(1)
+  })
+
+  it.each([
+    ['control points', { source: 'control_points' as const }, [controlText]],
+    ['an approximate place', { approximate: true }, [approximateText]],
+    ['both', { source: 'control_points' as const, approximate: true }, [controlText, approximateText]],
+  ])('has a note for %s', async (_, more, notes) => {
+    await show(placed(more))
+    await screen.findByTestId('map')
+    for (const note of [controlText, approximateText]) {
+      expect(screen.queryAllByText(note)).toHaveLength(notes.includes(note) ? 1 : 0)
+    }
+  })
+
+  it.each(badges)('shows the plain picture and a badge for %s', async (reason, text) => {
+    await show(notPlaced(reason), { crs: 'EPSG:4326' })
+
+    expect(await screen.findByText(text)).toHaveClass('note')
+    expect(picture()).toHaveAttribute('src', '/api/images/abc/preview')
+    expect(map()).not.toBeInTheDocument()
+    expect(crs()).toHaveTextContent('EPSG:4326')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(mapLoads).toBe(0)
+  })
+
+  it('asks for no map code and no settings for an image without a CRS', async () => {
+    await show(notPlaced('no_crs'), { bands_assumed: true })
+
+    expect(await screen.findByText('No CRS detected')).toBeInTheDocument()
+    expect(screen.getByText('Band order assumed')).toBeInTheDocument()
+    expect(crs()).toHaveTextContent('No CRS')
+    await act(async () => {})
+    expect(requests()).toEqual(['/api/images/abc/map'])
+    expect(mapLoads).toBe(0)
+  })
+
+  it.each([
+    ['the server answers with an error', () => Promise.resolve(Response.json({}, { status: 500 }))],
+    ['there is no connection', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('shows the plain picture and a message when %s', async (_, answer) => {
+    const ImageView = await loadView()
+    fetchMock.mockImplementationOnce(answer)
+    render(<ImageView image={record('abc')} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(positionText)
+    expect(picture()).toHaveAttribute('src', '/api/images/abc/preview')
+    expect(map()).not.toBeInTheDocument()
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expectNoBadge()
+    expect(mapLoads).toBe(0)
+  })
+
+  it('shows the plain picture when the code of the map cannot be loaded', async () => {
+    vi.doMock('./MapView.tsx', () => {
+      throw new TypeError('Failed to fetch dynamically imported module')
+    })
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {}) // React logs the error
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+    }
+    const ListPage = (await import('./ListPage.tsx')).default
+    fetchMock.mockResolvedValueOnce(Response.json([record('abc'), record('def')]))
+    fetchMock.mockResolvedValueOnce(Response.json(placed()))
+    const user = userEvent.setup()
+    render(<ListPage />)
+    await user.click(await screen.findByRole('link', { name: 'abc.tif' }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(await dialog.findByRole('alert')).toHaveTextContent(mapText)
+    expect(dialog.getByRole('img')).toHaveAttribute('src', '/api/images/abc/preview')
+    expect(screen.getByRole('link', { name: 'def.tif' })).toBeInTheDocument()
+    expect(errors).toHaveBeenCalled()
+    expect(errors).toHaveBeenCalledTimes(1) // only the caught error
+    expect(errors.mock.calls[0].join(' ')).toContain('LoadBoundary')
+  })
+
+  it('removes the map and its notes when the image changes', async () => {
+    const ImageView = await loadView()
+    fetchMock.mockResolvedValueOnce(
+      Response.json(placed({ source: 'control_points', approximate: true })),
+    )
+    const view = render(<ImageView image={record('abc')} />)
+    await screen.findByTestId('map')
+    const second = deferred()
+    fetchMock.mockReturnValueOnce(second.promise)
+
+    view.rerender(<ImageView image={record('def')} />)
+
+    expect(map()).not.toBeInTheDocument()
+    expect(screen.queryByText(controlText)).not.toBeInTheDocument()
+    expect(screen.queryByText(approximateText)).not.toBeInTheDocument()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(crs()).toHaveTextContent('No CRS')
+    await act(async () => second.resolve(Response.json(notPlaced('no_crs'))))
+    expect(await screen.findByText('No CRS detected')).toBeInTheDocument()
+    expect(map()).not.toBeInTheDocument()
+    expect(picture()).toHaveAttribute('src', '/api/images/def/preview')
+  })
+
+  it('makes a new map for another placed image', async () => {
+    const ImageView = await loadView()
+    fetchMock.mockResolvedValueOnce(Response.json(placed({ tiles: '/a' })))
+    const view = render(<ImageView image={record('abc')} />)
+    await screen.findByText('/a')
+
+    fetchMock.mockResolvedValueOnce(Response.json(placed({ tiles: '/b' })))
+    view.rerender(<ImageView image={record('def')} />)
+
+    await screen.findByText('/b')
+    expect(mapMounts).toBe(2)
+  })
+
+  it('ignores a late answer for the image before', async () => {
+    const ImageView = await loadView()
+    const first = deferred()
+    fetchMock.mockReturnValueOnce(first.promise)
+    const view = render(<ImageView image={record('abc')} />)
+    fetchMock.mockResolvedValueOnce(Response.json(notPlaced('no_crs')))
+    view.rerender(<ImageView image={record('def')} />)
+    await screen.findByText('No CRS detected')
+
+    await act(async () => first.resolve(Response.json(placed())))
+
+    expect(screen.getByText('No CRS detected')).toBeInTheDocument()
+    expect(map()).not.toBeInTheDocument()
+    expect(crs()).toHaveTextContent('No CRS')
+    expect(mapLoads).toBe(0)
+  })
+
+  it('stops the request when it is removed, without a word on the console', async () => {
+    const error = vi.spyOn(console, 'error')
+    const warn = vi.spyOn(console, 'warn')
+    const ImageView = await loadView()
+    // Like fetch: the request fails when it is aborted.
+    fetchMock.mockImplementationOnce(
+      (_, init) =>
+        new Promise((_, reject) =>
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)),
+        ),
+    )
+    const view = render(<ImageView image={record('abc')} />)
+    const signal = fetchMock.mock.calls[0][1]!.signal!
+    expect(signal.aborted).toBe(false)
+
+    view.unmount()
+    await act(async () => {})
+
+    expect(signal.aborted).toBe(true)
+    expect(requests()).toEqual(['/api/images/abc/map'])
+    expect(error).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+  })
+})

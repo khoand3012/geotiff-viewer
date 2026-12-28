@@ -79,7 +79,8 @@ class FakeRequest extends EventTarget {
 }
 
 beforeEach(() => {
-  fetchMock = vi.fn<typeof fetch>()
+  // The answer for the map position, unless a test gives another one.
+  fetchMock = vi.fn<typeof fetch>(async () => json(200, { placed: false, reason: 'no_crs' }))
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('XMLHttpRequest', function () {
     return (lastUpload = new FakeRequest())
@@ -175,6 +176,7 @@ describe('the whole image', () => {
     const user = showPage([record('abc', 'river.tif'), record('def', 'city.tif')])
     await user.click(await screen.findByRole('link', { name: 'river.tif' }))
     await screen.findByRole('dialog') // its code is a separate file
+    await screen.findByText('No CRS detected') // the picture comes with it
     return user
   }
 
@@ -187,7 +189,8 @@ describe('the whole image', () => {
     )
     expect(dialog.getByText('No CRS')).toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument()
-    expect(requests()).toEqual(['GET /api/images']) // the list already has the details
+    // The list already has the details. Only the map position is new.
+    expect(requests()).toEqual(['GET /api/images', 'GET /api/images/abc/map'])
   })
 
   it('closes with the button, and then another image can open', async () => {

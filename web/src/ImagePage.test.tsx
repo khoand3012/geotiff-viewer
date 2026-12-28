@@ -35,7 +35,8 @@ function json(status: number, body: unknown): Response {
 let fetchMock: Mock<typeof fetch>
 
 beforeEach(() => {
-  fetchMock = vi.fn<typeof fetch>()
+  // The answer for the map position, unless a test gives another one.
+  fetchMock = vi.fn<typeof fetch>(async () => json(200, { placed: false, reason: 'no_crs' }))
   vi.stubGlobal('fetch', fetchMock)
   // jsdom has no ResizeObserver.
   vi.stubGlobal(
@@ -58,6 +59,7 @@ async function showImage(more: Partial<ImageRecord> = {}) {
   fetchMock.mockResolvedValueOnce(json(200, image))
   render(<ImagePage id="abc" />)
   await screen.findByRole('heading', { level: 1, name: image.original_name })
+  await screen.findByText('No CRS detected') // the picture comes with it
 }
 
 // The text of the value next to a label.
@@ -77,7 +79,10 @@ describe('the image page', () => {
       '/api/images/abc/preview',
     )
     expect(document.title).toBe('river.tif')
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/images/abc'])
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/images/abc',
+      '/api/images/abc/map',
+    ])
   })
 
   it('has the zoom buttons over the picture', async () => {
