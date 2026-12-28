@@ -51,6 +51,21 @@ func tileAt(t *testing.T, dir string, p Placement, z int, mx, my float64) (path 
 	return makeTile(t, dir, p, z, x, y), col, row
 }
 
+// checkSameColour compares the block at (col, row) of a tile with the block at
+// (x, y) of the preview.
+func checkSameColour(t *testing.T, tile string, col, row int, preview string, x, y int) {
+	t.Helper()
+	const allowed = 10
+	got, want := blockColour(t, tile, col, row), blockColour(t, preview, x, y)
+	t.Logf("tile %v, preview %v", got, want)
+	for i := range 3 {
+		if d := got[i] - want[i]; d < -allowed || d > allowed {
+			t.Errorf("colour of the tile = %v, preview %v", got, want)
+			return
+		}
+	}
+}
+
 // marker makes a black 400 x 400 image with a white 3 x 3 block, whose centre is
 // pixel (100.5, 300.5). options give its position.
 func marker(t *testing.T, options ...string) string {
@@ -182,14 +197,7 @@ func TestTile(t *testing.T) {
 
 		mx, my = transform(t, 240, 240, src)
 		centre, col, row := tileAt(t, dir, p, p.MinZoom, mx, my)
-		got := blockColour(t, centre, col, row)
-		want := blockColour(t, filepath.Join(dir, "preview.webp"), 240, 240)
-		for i := range 3 {
-			if d := got[i] - want[i]; d < -10 || d > 10 {
-				t.Errorf("colour at the centre = %v, preview %v", got, want)
-				break
-			}
-		}
+		checkSameColour(t, centre, col, row, filepath.Join(dir, "preview.webp"), 240, 240)
 	})
 
 	// Every pixel is opaque, so preview.webp has 3 bands.
@@ -253,10 +261,17 @@ func TestTile(t *testing.T) {
 			"-co", "COMPRESS=DEFLATE", "-co", "TILED=YES")
 		p, dir := place(t, src)
 		mx, my := transform(t, 4500, 4500, src)
+		// The preview is 2048 x 2048, so this is the same point.
+		preview, at := filepath.Join(dir, "preview.webp"), 4500*previewSide/9000
+		// The first zoom, from the closest one, that uses level-1.vrt.
+		middle := p.MaxZoom
+		for file, _ := tileSource(p, middle); file != "level-1.vrt" && middle > p.MinZoom; file, _ = tileSource(p, middle) {
+			middle--
+		}
 		for _, tt := range []struct {
 			z    int
 			file string
-		}{{p.MinZoom, baseFile}, {p.MaxZoom, "level-0.vrt"}} {
+		}{{p.MinZoom, baseFile}, {middle, "level-1.vrt"}, {p.MaxZoom, "level-0.vrt"}} {
 			if file, _ := tileSource(p, tt.z); file != tt.file {
 				t.Errorf("zoom %d uses %s, want %s", tt.z, file, tt.file)
 			}
@@ -264,6 +279,8 @@ func TestTile(t *testing.T) {
 			if got := pixel(t, path, col, row); len(got) == 4 && got[3] != 255 {
 				t.Errorf("zoom %d: pixel at the centre = %v, want opaque", tt.z, got)
 			}
+			t.Logf("zoom %d, %s", tt.z, tt.file)
+			checkSameColour(t, path, col, row, preview, at, at)
 		}
 	})
 
