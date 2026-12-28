@@ -118,13 +118,20 @@
     }
   }
 
-  /* The reset's `height: auto` wins over the height attribute of a logo in the
-     map credit. Only a rule in this layer brings the attribute back. */
+  /* An img logo in the map credit lies over the text, in the middle of the
+     credit. It did so before Tailwind too. The reset's `height: auto` wins over
+     the height attribute of the logo: only a rule in this layer brings the
+     attribute back. */
   .map-target .ol-attribution img {
+    position: absolute;
+    inset: 0;
+    margin: auto;
     height: revert-layer;
+    object-fit: contain;
   }
 
-  @media (max-width: 40rem) {
+  /* The same limit as `max-sm:` on the elements. */
+  @media (width < 40rem) {
     main {
       padding: 1.25rem 1rem;
     }
@@ -205,15 +212,6 @@
     background: var(--color-surface);
   }
 
-  /* An img logo in the map credit lies over the text, in the middle of the
-     credit. It did so before Tailwind too. */
-  .map-target .ol-attribution img {
-    position: absolute;
-    inset: 0;
-    margin: auto;
-    object-fit: contain;
-  }
-
   /* Fingers need larger targets. */
   @media (pointer: coarse) {
     .zoom button {
@@ -238,8 +236,8 @@
   color: var(--color-accent);
 }
 
-/* The reset puts an svg on its own line, in the middle of it. An svg logo stays
-   in the line of text and keeps the value of the browser. */
+/* The reset makes an svg a block with `vertical-align: middle`. An svg logo
+   stays inline, on the baseline. */
 .map-target .ol-attribution svg {
   display: inline;
   vertical-align: baseline;

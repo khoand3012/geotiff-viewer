@@ -133,7 +133,7 @@ App ──> list ──> image ──> image/picture ──> shared
 
 `npm --prefix web run lint` checks these rules, except in test files. The rule is in `web/.oxlintrc.json`. It does not see the type `typeof import('...')`, a dynamic import with a template literal, or `import.meta.glob`. It also does not check which file of `image` the list opens, and `picture` and `map` can import a new file directly in `image` unless its name is like `ImageXyz`.
 
-Styles are Tailwind classes on the element. `web/src/styles.css` has only the theme, the base rules, the classes that several folders or both viewers share, and the rules for OpenLayers.
+Styles are Tailwind classes on the element. `web/src/styles.css` has only the theme, the base rules, the classes that several folders or both viewers share, the keyframes of the dialog, and the rules for OpenLayers. The classes `note`, `sharp`, `loaded`, `pixelated` and `movable` have no style of their own: tests read them.
 
 ## Tests
 
@@ -204,4 +204,5 @@ ADDR=0.0.0.0:8080
 - NaN ("not a number") values that the file does not declare as NoData appear black, not transparent.
 - Files with complex numbers are rejected.
 - Upload one file at a time.
+- The app needs Chrome 111, Safari 16.4 or Firefox 128, or later. In an older browser, the layout can be wrong.
 - Not included: login, choosing a CRS, a map of all images together, satellite or offline basemaps, editing or analysis, search, and formats other than GeoTIFF and TIFF.

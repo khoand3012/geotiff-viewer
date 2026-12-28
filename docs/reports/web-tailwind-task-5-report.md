@@ -14,7 +14,10 @@
 
 The old rule `.picture img` also matched an `img` logo of `BASEMAP_ATTRIBUTION`, because the credit is inside the frame. So the logo lay over the text, in the middle of the credit. Without the rule, the logo moved into the line of text: the browser check found this. That is a visible change that the plan does not accept. So `styles.css` now has a rule for this logo alone, and it looks as before (0 other pixels).
 
-The old look seems to be a fault: the logo covers text. **For the owner:** to put the logo in the line of text, delete that rule and add `.map-target .ol-attribution img` to the `display: inline` rule below it. The default credit has no logo.
+The old look seems to be a fault: the logo covers text. The default credit has no logo. **For the owner:** to put the logo in the line of text, change `web/src/styles.css` like this:
+
+1. In the rule `.map-target .ol-attribution img` in `@layer base`, delete `position`, `inset`, `margin` and `object-fit`. Keep `height: revert-layer`, and correct the comment above the rule.
+2. At the end of the file, without a layer, add `.map-target .ol-attribution img { display: inline; }`. Do not add `img` to the `svg` rule: that rule changes `vertical-align`, and a logo keeps the `middle` of `ol.css`.
 
 For the same reason, `img` is removed from the `display: inline` rule: it had no effect on a positioned image.
 
@@ -58,7 +61,7 @@ A run before the last change of `styles.css` had `wide-state-zoom-focus` with 20
 
 | Check | How | Result |
 | --- | --- | --- |
-| Sharp picture over the transparent corner, page and dialog | `large.tif`: wheel to zoom, drag the corner into the frame, read 60 × 60 pixels | All 3600 pixels are the canvas grey (84, 86, 92). Same pixels as the old app, no blurry edge |
+| Sharp picture over the transparent corner, page and dialog | `large.tif`: zoom, drag the corner into the frame, compare a 500 × 500 square that holds the diagonal edge | See "Fixes after the last review": the first sample could not fail |
 | Sharp picture before `loaded`, and while a newer one loads | The script holds the `load` event back from React | Before: opacity 0, no background. Newer one: the old one stays, the new one is invisible. Same pixels |
 | Cursor, drag and wheel, mouse and touch | Made taller by a test element, so that the page can scroll | `auto`, then `grab`, `grabbing` while pressed. Drag and wheel over the picture: `scrollY` stays 0, no text is selected. A wheel over the details scrolls (300) |
 | Animation of the dialog, 1280 and 375 pixels | Computed style and `getAnimations()` | `appear`, 0.2 s, `ease-out`, from opacity 0. With reduced motion: none. Backdrop equal |
@@ -80,3 +83,34 @@ A run before the last change of `styles.css` had `wide-state-zoom-focus` with 20
 - Touch drag and mouse drag were made with Chrome's debug protocol, not by hand.
 - Escape, a click outside the dialog and double-click: no code of them changed.
 - `npm run dev`.
+
+## Fixes after the last review
+
+- `README.md` and `REQUIREMENTS.md` name the oldest browsers of Tailwind 4. `README.md` also names the keyframes of the dialog and the five classes without a style (checked: none has a selector in `styles.css` or in the built CSS, and tests read each one).
+- `main` is narrow below 640 pixels (`width < 40rem`), like `max-sm:`.
+- All declarations of the `img` logo are in the one rule in the base layer.
+- The comment of the `svg` rule is corrected.
+- `web-structure-summary.md` no longer says that Part 2 waits, also not in its open points.
+
+### Checks
+
+- `npm --prefix web test`: `Test Files 8 passed (8)`, `Tests 169 passed (169)`
+- `npm --prefix web run lint`: exit 0, no warning
+- `npm --prefix web run build`: exit 0, `index-*.css` 15414 bytes (4.46 kB gzip)
+- No Go checks.
+
+| Comparison tool, 62 states, against | Pictures with other pixels | Boxes moved | Missing | Kinds of style differences |
+| --- | --- | --- | --- | --- |
+| `before` | 3 (at most 20 pixels, by 1 of 255): noise | 0 | 0 | 155, as above |
+| `lead5` | 4 (at most 20 pixels, by 2 of 255): noise | 0 | 0 | 0 |
+
+Own check (`tmp/t5/check2.mjs`), on the build before Tailwind, the build of `f267297` and the new build:
+
+| Check | Result |
+| --- | --- |
+| Padding of `main` at 639, 640, 641 pixels | Old and `f267297`: 20 16, 20 16, 32 24. New: 20 16, 32 24, 32 24. At 640 this is the accepted exception |
+| Credit with an `img` and an `svg` logo, 1280 and 375 pixels | Boxes, styles and pixels equal to the old app and to `f267297` |
+| Corner edge, old app against new, page and dialog | 0 of 250000 pixels differ |
+| Control: the same square with the grey of the loaded picture switched off | 346 pixels differ on the page and 304 in the dialog, by up to 92 of 255, the same in the old app and the new. So the check can fail, and without the grey the blurry edge shows |
+
+The instruction for the owner was tried once in a build that is not committed: the logo is in the line of text, after the `©`, and 12 × 12 pixels, as its `height="12"` says. `styles.css` was restored after that build.

@@ -2,7 +2,7 @@
 
 28 December 2026. Branch `web-structure`, commits `e1eedf7` to `6de15c4`, after `main` (`ff89d22`).
 
-[Plan](../superpowers/plans/2026-12-28-web-structure-tailwind.md). Only Part 1 is built. Part 2 (Tailwind) waits for the decision of the owner.
+[Plan](../superpowers/plans/2026-12-28-web-structure-tailwind.md). This summary covers Part 1. Part 2 (Tailwind) was built later: see [web-tailwind-summary.md](web-tailwind-summary.md).
 
 ## What was built
 
@@ -47,4 +47,3 @@ The files of `web/src` are in folders by what the user sees, and lint blocks imp
 
 - `geotiff-viewer-map.html` still shows the old paths. The owner decides: make it again, keep it as an old picture, or delete it.
 - Limits of the lint rule: it does not see `typeof import('...')`, a dynamic import with a template literal, or `import.meta.glob`. It does not check which file of `image` the list opens. The code uses the first one only in tests. README names these limits.
-- Part 2 of the plan (Tailwind).
