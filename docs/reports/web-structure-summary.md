@@ -45,5 +45,5 @@ The files of `web/src` are in folders by what the user sees, and lint blocks imp
 
 ## Open points
 
-- `geotiff-viewer-map.html` still shows the old paths. The owner decides: make it again, keep it as an old picture, or delete it.
+- `geotiff-viewer-map.html` showed the old paths. Done on 28 December 2026: it was made again from the new code.
 - Limits of the lint rule: it does not see `typeof import('...')`, a dynamic import with a template literal, or `import.meta.glob`. It does not check which file of `image` the list opens. The code uses the first one only in tests. README names these limits.
