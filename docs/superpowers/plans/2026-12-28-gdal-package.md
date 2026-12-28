@@ -29,6 +29,7 @@ Status: **waits for the owner's approval.** The design is approved.
 - Go 1.27.5 or later, `CGO_ENABLED=0`, no shell, arguments as a list.
 - Existing test assertions are not weakened or deleted. A moved test keeps its assertions.
 - Never open or change the owner's `data/` folder. Port 8080 belongs to the owner.
+- If a step shows that the approach of this plan should change, stop, explain why, and wait for the owner's decision. A review finding is not a permission to change it.
 
 ## Review Focus
 
