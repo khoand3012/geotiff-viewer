@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal/gdaltest"
 	"geotiff-viewer/internal/raster"
 	"geotiff-viewer/internal/store"
 )
@@ -72,16 +72,9 @@ func TestRegion(t *testing.T) {
 	if err := os.WriteFile(path, rec.Body.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command("gdalinfo", "-json", path).Output()
-	if err != nil {
-		t.Fatalf("gdalinfo: %v", err)
-	}
-	info, err := raster.ParseInfo(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Width != 100 || info.Height != 50 {
-		t.Errorf("size = %d x %d, want 100 x 50", info.Width, info.Height)
+	info := gdaltest.Info(t, path)
+	if info.Size.Width != 100 || info.Size.Height != 50 {
+		t.Errorf("size = %d x %d, want 100 x 50", info.Size.Width, info.Size.Height)
 	}
 
 	// The area can touch the right and bottom edges.

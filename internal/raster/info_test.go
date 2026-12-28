@@ -2,27 +2,29 @@ package raster
 
 import (
 	"encoding/json"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
 
-// gdalInfoJSON runs gdalinfo on a file in testdata. ParseInfo itself runs no command.
+// parseInfo reads the output of "gdalinfo -json", as Inspect does with the
+// answer of the gdal package.
+func parseInfo(data []byte) (domain.Info, error) {
+	info, err := gdal.ParseInfo(data)
+	if err != nil {
+		return domain.Info{}, err
+	}
+	return describe(info), nil
+}
+
+// gdalInfoJSON runs gdalinfo on a file in testdata.
 func gdalInfoJSON(t *testing.T, name string) []byte {
 	t.Helper()
-	cmd := exec.Command("gdalinfo", "-json", "-if", "GTiff", filepath.Join("..", "..", "testdata", name))
-	// The rules for GDAL commands in REQUIREMENTS section 6.
-	cmd.Env = append(os.Environ(), "GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR", "GDAL_PAM_ENABLED=NO")
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("gdalinfo %s: %v", name, err)
-	}
-	return out
+	return gdaltest.Run(t, "gdalinfo", "-json", "-if", "GTiff", testdata(name))
 }
 
 func TestParseInfo(t *testing.T) {
@@ -61,7 +63,7 @@ func TestParseInfo(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
-			got, err := ParseInfo(gdalInfoJSON(t, tt.file))
+			got, err := parseInfo(gdalInfoJSON(t, tt.file))
 			if err != nil {
 				t.Fatalf("ParseInfo() error: %v", err)
 			}
@@ -113,7 +115,7 @@ func TestParseInfoPosition(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ParseInfo(tt.json)
+			got, err := parseInfo(tt.json)
 			if err != nil {
 				t.Fatalf("ParseInfo() error: %v", err)
 			}
@@ -130,7 +132,7 @@ func TestParseInfoPosition(t *testing.T) {
 }
 
 func TestParseInfoNaNNoData(t *testing.T) {
-	got, err := ParseInfo([]byte(`{"size":[1,1],"bands":[{"type":"Float32","noDataValue":"NaN"}]}`))
+	got, err := parseInfo([]byte(`{"size":[1,1],"bands":[{"type":"Float32","noDataValue":"NaN"}]}`))
 	if err != nil {
 		t.Fatalf("ParseInfo() error: %v", err)
 	}
@@ -140,7 +142,7 @@ func TestParseInfoNaNNoData(t *testing.T) {
 }
 
 func TestParseInfoInvalid(t *testing.T) {
-	if _, err := ParseInfo([]byte("not json")); err == nil {
+	if _, err := parseInfo([]byte("not json")); err == nil {
 		t.Error("ParseInfo() error = nil, want an error")
 	}
 }

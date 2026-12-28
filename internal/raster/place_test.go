@@ -10,7 +10,6 @@ import (
 	"maps"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -109,7 +108,7 @@ func checkLevels(t *testing.T, dir string, p domain.Placement) {
 	}
 
 	base := filepath.Join(dir, "map", "base.vrt")
-	info, err := ParseInfo(gdaltest.Run(t, "gdalinfo", "-json", base))
+	info, err := parseInfo(gdaltest.Run(t, "gdalinfo", "-json", base))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,9 +198,8 @@ func TestPrepareMapPlaced(t *testing.T) {
 	t.Run("no grid files", func(t *testing.T) {
 		t.Parallel()
 		src := located(t, "EPSG:26714", "500000 4300000 540000 4260000")
-		strict := exec.Command("gdalwarp", "-q", "-of", "VRT", "-t_srs", "EPSG:3857",
-			"-to", "ONLY_BEST=YES", "-to", "ALLOW_BALLPARK=NO", src, filepath.Join(t.TempDir(), "strict.vrt"))
-		if strict.Run() == nil {
+		if gdaltest.Succeeds("gdalwarp", "-q", "-of", "VRT", "-t_srs", "EPSG:3857",
+			"-to", "ONLY_BEST=YES", "-to", "ALLOW_BALLPARK=NO", src, filepath.Join(t.TempDir(), "strict.vrt")) {
 			t.Skip("this computer has the grid files for NAD27")
 		}
 		got, _ := place(t, src)

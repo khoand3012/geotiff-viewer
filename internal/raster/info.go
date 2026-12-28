@@ -15,15 +15,6 @@ import (
 // the text as two quotes.
 var firstQuoted = regexp.MustCompile(`"((?:[^"]|"")*)"`)
 
-// ParseInfo reads the output of "gdalinfo -json". It runs no command.
-func ParseInfo(gdalJSON []byte) (domain.Info, error) {
-	info, err := gdal.ParseInfo(gdalJSON)
-	if err != nil {
-		return domain.Info{}, err
-	}
-	return describe(info), nil
-}
-
 // describe says what the metadata means for the viewer.
 func describe(meta gdal.Info) domain.Info {
 	info := domain.Info{Width: meta.Size.Width, Height: meta.Size.Height}

@@ -108,8 +108,13 @@ func TestTimeLimit(t *testing.T) {
 			for n := 1; n <= tt.commands; n++ {
 				t.Run(fmt.Sprintf("command %d", n), func(t *testing.T) {
 					t.Parallel()
-					r, _ := lateCommand(n)
+					r, count := lateCommand(n)
 					checkKinds(t, tt.run(t, r), domain.ErrTimeout)
+					// On a busy computer an earlier command can pass its limit,
+					// and then command n never ran.
+					if *count != n {
+						t.Errorf("stopped at command %d, want %d", *count, n)
+					}
 				})
 			}
 		})
@@ -134,4 +139,13 @@ func TestMissingTool(t *testing.T) {
 			t.Errorf("files in dir = %v, want %v", after, before)
 		}
 	})
+}
+
+// The text is for the log: it must not name a command of another package.
+func TestGridWithoutGeoTransform(t *testing.T) {
+	_, _, err := testRenderer.gridExtent(context.Background(), testdata("scene_a_no_crs.tif"))
+	const want = "the warped VRT has no geotransform"
+	if err == nil || err.Error() != want {
+		t.Errorf("gridExtent() error = %v, want %q", err, want)
+	}
 }

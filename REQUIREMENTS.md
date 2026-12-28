@@ -195,7 +195,7 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 | Frontend | React with Vite | Used in the course |
 | Map in the page | OpenLayers, loaded only for an image with a position | No WebGL needed |
 | Backend | Go 1.27.5 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
-| Structure | `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` | The rules can be tested without HTTP, SQLite or GDAL |
+| Structure | `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` (image rules), `gdal` (GDAL commands) | The rules can be tested without HTTP, SQLite or GDAL |
 | Read GeoTIFF | `gdalinfo -json` and `gdal_translate` | Read metadata and small versions of large files |
 | Brightness | Go calculates the percentiles, and `gdal_translate -scale` applies them | GDAL has no direct option for a 2nd to 98th percentile stretch |
 | Create WebP | `gdal_translate`, and `gdalwarp` for map tiles | Go's own packages cannot write WebP |
@@ -206,6 +206,8 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 **Upload steps:** receive in parts → check → read metadata → create the large picture → create the thumbnail from it → save the record last. If any step fails, delete the files. Saving the record last means that the list never shows a broken image.
 
 ### GDAL commands
+
+Only the package `internal/gdal` builds GDAL commands and runs them ([design](docs/superpowers/specs/2026-12-28-gdal-package-design.md)). `raster` calls its Go functions and keeps our rules: the bands, the brightness, the zoom levels and the reasons. Tests run GDAL through `internal/gdal/gdaltest`. The test `TestOnlyHere` checks this: no other folder may import `os/exec`.
 
 Checked with GDAL 3.13.4 on 25 December 2026. The full chain gave the expected colours on the three `multispectral` files. Both Sentinel-2 pictures took less than 2 seconds. That file has built-in small copies (overviews), so a large file without them will be slower.
 

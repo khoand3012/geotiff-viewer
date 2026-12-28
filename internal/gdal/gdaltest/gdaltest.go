@@ -20,6 +20,12 @@ func Run(t testing.TB, tool string, args ...string) []byte {
 	return run(t, nil, tool, args...)
 }
 
+// Succeeds runs a GDAL tool and tells whether it worked, for a test that
+// depends on what GDAL can do on this computer.
+func Succeeds(tool string, args ...string) bool {
+	return command(tool, args...).Run() == nil
+}
+
 // Info returns the metadata of an image.
 func Info(t testing.TB, path string) gdal.Info {
 	t.Helper()
@@ -45,8 +51,7 @@ func Transform(t testing.TB, x, y float64, args ...string) (float64, float64) {
 
 func run(t testing.TB, stdin io.Reader, tool string, args ...string) []byte {
 	t.Helper()
-	cmd := exec.Command(tool, args...)
-	cmd.Env = append(os.Environ(), "GDAL_PAM_ENABLED=NO")
+	cmd := command(tool, args...)
 	var stderr bytes.Buffer
 	cmd.Stdin, cmd.Stderr = stdin, &stderr
 	out, err := cmd.Output()
@@ -54,4 +59,10 @@ func run(t testing.TB, stdin io.Reader, tool string, args ...string) []byte {
 		t.Fatalf("%s %v: %v: %s", tool, args, err, stderr.String())
 	}
 	return out
+}
+
+func command(tool string, args ...string) *exec.Cmd {
+	cmd := exec.Command(tool, args...)
+	cmd.Env = append(os.Environ(), "GDAL_PAM_ENABLED=NO")
+	return cmd
 }

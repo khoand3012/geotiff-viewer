@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -15,7 +14,7 @@ import (
 	"time"
 
 	"geotiff-viewer/internal/domain"
-	"geotiff-viewer/internal/raster"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
 
 const (
@@ -203,16 +202,9 @@ func TestTiles(t *testing.T) {
 		if err := os.WriteFile(path, rec.Body.Bytes(), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		out, err := exec.Command("gdalinfo", "-json", path).Output()
-		if err != nil {
-			t.Fatalf("gdalinfo: %v", err)
-		}
-		info, err := raster.ParseInfo(out)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if info.Width != 512 || info.Height != 512 {
-			t.Errorf("size = %d x %d, want 512 x 512", info.Width, info.Height)
+		info := gdaltest.Info(t, path)
+		if info.Size.Width != 512 || info.Size.Height != 512 {
+			t.Errorf("size = %d x %d, want 512 x 512", info.Size.Width, info.Size.Height)
 		}
 	})
 

@@ -206,12 +206,12 @@ The code of `raster` is copied, not moved, so that the program works after this 
 
 **Files:** Create `internal/gdal/only_here_test.go`. Modify the tests in `internal/raster` and `internal/api` that run GDAL, `REQUIREMENTS.md` section 6, `README.md` if it names the packages, the status of the design.
 
-- [ ] **Step 1: Write `TestOnlyHere`.** It reads the imports of every `.go` file of the project, and fails for each file outside `internal/gdal` that imports `os/exec`. Run it. Expected: FAIL, with the test files of `raster` and `api`.
-- [ ] **Step 2: Use `gdaltest` in these tests,** and remove `raster.ParseInfo`. No assertion changes. Run it. Expected: PASS.
-- [ ] **Step 3: Compare the files.** Start `before.exe` and the new program, one after the other, on port 8099, each with its own empty data folder. For the 6 files of `testdata/`: upload, `/map`, one region, and two tiles where the image is placed. Expected: the preview, thumbnail, region and tiles, `display.json` and the files of `map/` are the same, byte for byte. Put the list in the report.
-- [ ] **Step 4: Old data.** Start the new program with the folder that `before.exe` made. Expected: the same `/map` answers and tiles.
-- [ ] **Step 5: Documents.** Section 6: the row "Structure" names `gdal`, and a short text says that only this package builds commands. The commands in section 6 stay.
-- [ ] **Step 6: All Go tests, vet, commit** `test: keep GDAL in its package`
+- [x] **Step 1: Write `TestOnlyHere`.** It reads the imports of every `.go` file of the project, and fails for each file outside `internal/gdal` that imports `os/exec`. Run it. Expected: FAIL, with the test files of `raster` and `api`.
+- [x] **Step 2: Use `gdaltest` in these tests,** and remove `raster.ParseInfo`. No assertion changes. Run it. Expected: PASS.
+- [x] **Step 3: Compare the files.** Start `before.exe` and the new program, one after the other, on port 8099, each with its own empty data folder. For the 6 files of `testdata/`: upload, `/map`, one region, and two tiles where the image is placed. Expected: the preview, thumbnail, region and tiles, `display.json` and the files of `map/` are the same, byte for byte. Put the list in the report.
+- [x] **Step 4: Old data.** Start the new program with the folder that `before.exe` made. Expected: the same `/map` answers and tiles.
+- [x] **Step 5: Documents.** Section 6: the row "Structure" names `gdal`, and a short text says that only this package builds commands. The commands in section 6 stay.
+- [x] **Step 6: All Go tests, vet, commit** `test: keep GDAL in its package`
 
 ### Task 5: Open the upload only as GeoTIFF (only if the owner agrees)
 

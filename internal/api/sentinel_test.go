@@ -6,14 +6,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
 
 	"geotiff-viewer/internal/domain"
-	"geotiff-viewer/internal/raster"
+	"geotiff-viewer/internal/gdal/gdaltest"
 )
 
 // heapInUse returns runtime.MemStats.HeapInuse.
@@ -125,16 +124,9 @@ func TestSentinelUpload(t *testing.T) {
 	if img.Width != 10980 || img.Height != 10980 {
 		t.Errorf("size = %d x %d, want 10980 x 10980", img.Width, img.Height)
 	}
-	out, err := exec.Command("gdalinfo", "-json", filepath.Join(a.dataDir, "images", img.ID, domain.PreviewFile)).Output()
-	if err != nil {
-		t.Fatalf("gdalinfo on the preview: %v", err)
-	}
-	preview, err := raster.ParseInfo(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if preview.Width != 2048 || preview.Height != 2048 {
-		t.Errorf("preview = %d x %d, want 2048 x 2048", preview.Width, preview.Height)
+	preview := gdaltest.Info(t, filepath.Join(a.dataDir, "images", img.ID, domain.PreviewFile))
+	if preview.Size.Width != 2048 || preview.Size.Height != 2048 {
+		t.Errorf("preview = %d x %d, want 2048 x 2048", preview.Size.Width, preview.Size.Height)
 	}
 	if wait >= maxWait {
 		t.Errorf("end of upload to response took %v, want less than %v", wait, maxWait)

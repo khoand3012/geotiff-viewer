@@ -10,12 +10,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"geotiff-viewer/internal/gdal/gdaltest"
 	"geotiff-viewer/internal/raster"
 	"geotiff-viewer/internal/service"
 	"geotiff-viewer/internal/store"
@@ -208,11 +208,7 @@ func TestUploadSameFileTwice(t *testing.T) {
 func damagedFile(t *testing.T) []byte {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "damaged.tif")
-	cmd := exec.Command("gdal_translate", "-co", "COMPRESS=DEFLATE", testdata("multispectral_4band.tif"), path)
-	cmd.Env = append(os.Environ(), "GDAL_PAM_ENABLED=NO")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("gdal_translate: %v: %s", err, out)
-	}
+	gdaltest.Run(t, "gdal_translate", "-co", "COMPRESS=DEFLATE", testdata("multispectral_4band.tif"), path)
 	data := readFile(t, path)
 	middle := len(data) / 2
 	if len(data) < middle+4000 {

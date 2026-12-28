@@ -33,7 +33,7 @@ func translate(t *testing.T, name string, options ...string) string {
 // pictureInfo returns the size and bands of a WebP picture.
 func pictureInfo(t *testing.T, path string) domain.Info {
 	t.Helper()
-	info, err := ParseInfo(gdaltest.Run(t, "gdalinfo", "-json", path))
+	info, err := parseInfo(gdaltest.Run(t, "gdalinfo", "-json", path))
 	if err != nil {
 		t.Fatalf("ParseInfo(%s): %v", path, err)
 	}

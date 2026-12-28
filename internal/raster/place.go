@@ -159,7 +159,7 @@ func (r Renderer) gridExtent(ctx context.Context, grid string) (extent [4]float6
 	}
 	gt := info.GeoTransform
 	if gt == nil {
-		return extent, 0, errors.New("read gdalinfo output: no geotransform")
+		return extent, 0, errors.New("the warped VRT has no geotransform")
 	}
 	width, height := float64(info.Size.Width), float64(info.Size.Height)
 	extent = [4]float64{gt[0], gt[3] + gt[5]*height, gt[0] + gt[1]*width, gt[3]}
