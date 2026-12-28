@@ -113,7 +113,7 @@ go test ./...
 npm --prefix web test
 ```
 
-`TestCommands` compares the GDAL commands with `commands.golden`. Some numbers in them come from GDAL, so another GDAL version can change them. Read the difference first, and use `-update` only when it is expected.
+`TestCommands` compares the GDAL commands with `commands.golden`. Some numbers in them come from GDAL, so another GDAL version can change them. Read the difference first. Only when it is expected, run `go test ./internal/raster -run TestCommands -update`.
 
 One test:
 
