@@ -1,6 +1,6 @@
 # Image on the world map: design
 
-Status: **approved by the owner**, 28 December 2026. Not built yet. Part 2 of 2. It needs part 1, [Map tiles on request](2026-12-28-map-tiles-design.md).
+Status: **approved by the owner**, 28 December 2026. **Built.** One check is open: a Sentinel-1 file of the owner on the map (see "Finished when"). Part 2 of 2. It needs part 1, [Map tiles on request](2026-12-28-map-tiles-design.md).
 
 ## Intent
 
@@ -28,7 +28,7 @@ This replaces the assumption "no basemap" in [REQUIREMENTS.md](../../../REQUIREM
 
 Other approaches: MapLibre is better for sharp vector basemaps, but needs WebGL2. Letting the browser reproject the image needs less server work, but does not support rotated images or control points.
 
-**Privacy.** Opening an image on the map asks openstreetmap.org for the tiles around it. So the provider can see which place is viewed, and the network address. The image itself is never sent. The owner accepted this for the demo. Do not use it for images whose location is sensitive: start the server with `-basemap ""`.
+**Privacy.** Opening an image on the map asks openstreetmap.org for the tiles around it. So the provider can see which place is viewed, and the network address. The image itself is never sent. The owner accepted this for the demo. Do not use it for images whose location is sensitive: start the server with `-basemap=`. (Windows PowerShell drops the empty value in `-basemap ""`.)
 
 ## What the user sees
 

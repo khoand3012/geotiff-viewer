@@ -24,9 +24,9 @@ If sources disagree, the code wins, then this document, then the research report
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
-| Whole image | One picture that fits the page, with zoom and pan to full detail | Chosen by the project owner after phase 1 worked |
+| Whole image | One picture that fits the page, with zoom and pan to full detail. An image with a position is shown on a map instead, see 28 December below | Chosen by the project owner after phase 1 worked |
 | Where the whole image opens | In a modal over the list, not in a new tab. The image's own address (`/images/{id}`) still works | Chosen by the project owner. This differs from the original task |
-| Zoom method | The page zooms the large picture. When it stops moving, the server cuts the visible area from the original file. No tiles. (The map uses tiles, see 28 December below) | One GDAL command took 0.6 seconds or less on the 10,980-pixel images. No tile files and no map library are needed |
+| Zoom method | For an image that is not on the map: the page zooms the large picture. When it stops moving, the server cuts the visible area from the original file. An image on the map uses tiles, see 28 December below | One GDAL command took 0.6 seconds or less on the 10,980-pixel images. These images need no tiles and no map library |
 | Picture format | WebP for both pictures | Small files, with transparency. One format is simpler to create and test |
 | Thumbnail | 256 pixels, made from the large picture with average resampling | Avoids reading the GeoTIFF twice. Averaging prevents a grainy thumbnail |
 | Resampling of the large picture | GDAL's default (nearest pixel) | Does not slow down the first read of a large file |
@@ -42,27 +42,28 @@ If sources disagree, the code wins, then this document, then the research report
 | Delete button | It only hides the image. The files and the record stay on the server. No restore function in phase 1 | Chosen by the project owner. Nothing is lost by a wrong click. Known limit: disk space is not freed |
 | Cancel during the last step | Accepted as a known limit. If an upload is cancelled in the few milliseconds while the record is saved, a list entry without files can remain | Very rare. The user can remove the entry with the delete button |
 | Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand |
-| Network access | The default address is this computer only (`127.0.0.1:8080`). Start with `-addr 0.0.0.0:8080` to open the app to the office network | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
+| Network access | The default address of the server program is this computer only (`127.0.0.1:8080`). Start with `-addr 0.0.0.0:8080` to open the app to the office network. `make start` and `make server` do this | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
 | Uploads sent by other websites | Not blocked | This is a demo. Known risk: a web page open in the user's browser could add files. Add a check before any production use |
 | Colour tables | No special handling | Accepted by the project owner. Known limit: a file with a colour table shows wrong greys |
 | Undeclared NaN and infinite values | Leave them out when calculating the brightness | Chosen by the project owner. Before this, many such values made the upload fail. Known limit: undeclared NaN ("not a number") appears black, not transparent |
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See [the research report](docs/research/displaying-geotiff-on-the-web.md) | Reviewed by the project owner |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
-**Decided on 28 December 2026** (images on a world map, part 1). The full rules are in [the map tiles design](docs/superpowers/specs/2026-12-28-map-tiles-design.md). The server part is built. The web pages do not show a map yet.
+**Decided on 28 December 2026** (images on a world map). The full rules are in [the map tiles design](docs/superpowers/specs/2026-12-28-map-tiles-design.md) (part 1) and [the image on the map design](docs/superpowers/specs/2026-12-28-image-on-map-design.md) (part 2). Both parts are built.
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
 | Images on a map | The server makes 512-pixel tiles in Web Mercator (EPSG:3857) on request. It makes no tiles at upload and keeps no tile files. The browser can keep them | Stretching the picture between its four corners was up to 484 m wrong. All tiles at upload would be 3,073 files for one Sentinel-2 image |
 | Who reprojects | The server, from the CRS of the file | Exact position, down to single pixels |
-| Basemap | OpenStreetMap, online. For the map page, which is not built yet. The basemap provider then learns which place is viewed. The image is not sent | Chosen by the project owner |
-| Images that cannot be placed | No guess of a CRS, no companion files (`.tfw`, `.aux.xml`), no RPC data. The server gives the reason | A wrong place is worse than no place |
+| Basemap | OpenStreetMap, online. Its address and credit are server settings (`-basemap`, `-basemap-attribution`). The provider learns which place is viewed, and the network address. The image is not sent. For a sensitive location, start the server with `-basemap=` (no basemap) | Chosen by the project owner |
+| Where the map is shown | The map replaces the plain picture, in the modal and on the page `/images/{id}`. This replaces the earlier assumption "no basemap" | The user knows at once where the image was taken |
+| Map library | OpenLayers (`ol` 10.11). Its code loads only when an image is on the map | Proposed, and accepted with the design. It needs no WebGL and is smaller than MapLibre |
+| Images that cannot be placed | No guess of a CRS, no companion files (`.tfw`, `.aux.xml`), no RPC data. The page shows a badge with the reason and the plain picture, and loads no map | A wrong place is worse than no place |
 
 **Assumptions, used unless the project owner changes them:**
 
 | Question | Assumption |
 | --- | --- |
-| Should the image be shown on a map, with a basemap? | Yes, since 28 December 2026, see the decisions above. An image that cannot be placed, for example without a CRS, is still shown in the modal |
 | Does the grading require the course stack (FastAPI and rasterio)? | No |
 | Must uploads still be there after a restart? | Yes |
 | Who will use it, and where will it run? | One user on a local machine, and viewers on the office network during the demo. No login |
@@ -72,12 +73,13 @@ If sources disagree, the code wins, then this document, then the research report
 
 | Phase 1: must have | Phase 2: only if agreed | Not included |
 | --- | --- | --- |
-| Upload, one file at a time | Zoom with two fingers on a touch screen | Login and permissions |
+| Upload, one file at a time | Zoom with two fingers on a touch screen, on the plain picture | Login and permissions |
 | List with thumbnails | Several files at once | Editing or analysis, such as NDVI |
 | Whole image in a modal | Restore or permanently delete an image | Search and STAC catalogue |
 | Clear error messages | Choose which bands to show | Other formats |
 | Delete button that hides an image | | |
 | Zoom and pan to full detail | | |
+| An image with a position on a world map | | A list or map of all images, choosing a CRS, satellite or offline basemaps |
 
 ## 4. User stories
 
@@ -110,7 +112,7 @@ As a user, I want to click a thumbnail and see the whole image in a modal, so th
 - [x] The modal closes with its "Close" button, the Escape key or a click next to it. The list is then as it was before.
 - [x] The whole image is visible and fits the modal, with no part cut off.
 - [x] The modal shows the file name, size in pixels, bands, data type, CRS and pixel size.
-- [x] If there is no CRS, the modal says "No CRS" and still shows the image.
+- [x] If there is no CRS, the modal says "No CRS detected" and still shows the image, with no map.
 - [x] The image also has its own address (`/images/{id}`), which shows the same view as a full page and works after a reload. Ctrl+click on a thumbnail opens it in a new tab.
 - [x] An unknown address shows "Image not found".
 
@@ -127,12 +129,37 @@ As a user, I want to remove an image from the list, so that I see only the image
 ### Story 5: Zoom and pan
 As a user, I want to zoom in and move around the image, so that I can see the small details.
 
+These criteria are for the plain picture, which is shown for an image that is not on the map. The map has story 6.
+
 - [x] The mouse wheel over the picture zooms in and out. The point under the mouse stays in place, and the page does not scroll.
 - [x] Dragging the picture moves it. The picture cannot be lost outside the frame.
 - [x] The smallest zoom shows the whole image. The largest zoom shows one image pixel as 8 screen pixels.
 - [x] The buttons "+", "−" and "Fit" work with the mouse, the keyboard and touch. "Fit" and a double-click show the whole image again.
 - [x] When I stop moving, the visible area becomes sharp, down to single pixels of the original file, with the same colours and brightness.
 - [x] While the sharp picture loads, the blurry one stays visible. If it cannot be loaded, a message says so, and zoom and pan still work.
+
+### Story 6: See the image on a world map
+As a user, I want to see an image at its true place on a world map, so that I know where it was taken.
+
+- [ ] `multispectral_4band.tif`, `scene_b_nodata.tif` and `scene_c_utm.tif` open on the map near 121° east, 14.8° north (Luzon, Philippines).
+- [ ] `scene_a_no_crs.tif` and `multispectral_bad_no_crs.tif` show "No CRS detected", and the browser asks for no map code, tile or basemap.
+- [ ] A Sentinel-1 file uploaded before the map was built opens on the map with `Position from control points`.
+- [ ] `REQUIREMENTS.md` and `README.md` describe the behaviour.
+- [ ] While the map answer is not here yet, `Loading…` is in the place of the picture. The details are already visible.
+- [ ] If the map answer cannot be loaded, I see the plain picture and `The map position could not be loaded.`, with no badge.
+- [ ] If basemap tiles cannot be loaded (no internet, blocked), I see the image at its place on a plain background and `The basemap could not be loaded.`
+- [ ] If image tiles cannot be loaded, I see `Some parts of the image could not be loaded.` The map still works.
+- [ ] If the code of the map cannot be loaded, I see the plain picture and `The map could not be loaded.` The list and the modal keep working.
+- [ ] A tile message disappears when a later tile of the same layer loads.
+
+On the map:
+
+- The map opens with the whole image visible and some map around it. "Fit" returns to this view.
+- The mouse wheel, dragging, a double-click, two fingers and the buttons "+", "−" and "Fit" move the map. The map cannot be rotated. A double-click zooms in.
+- The closest zoom is `max_zoom` of the map answer, where one image pixel is 4 to 8 screen pixels. The user can zoom out to the whole world.
+- Transparent parts of the image show the map below. The credit of the basemap is always visible.
+- Badges for the other images: `No CRS detected`, `No position in the file`, `Local coordinate system`, `CRS not supported`, `Outside the map area` and `Crosses the 180° line`.
+- Notes for an image on the map: `Position from control points` and `Approximate position`.
 
 ## 5. How to display the image
 
@@ -160,6 +187,7 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 | Part | Choice | Why |
 | --- | --- | --- |
 | Frontend | React with Vite | Used in the course |
+| Map in the page | OpenLayers, loaded only for an image with a position | No WebGL needed |
 | Backend | Go 1.27.5 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
 | Structure | `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` | The rules can be tested without HTTP, SQLite or GDAL |
 | Read GeoTIFF | `gdalinfo -json` and `gdal_translate` | Read metadata and small versions of large files |
@@ -230,6 +258,7 @@ It uses the largest level whose pixels are not larger than the pixels of the til
 | --- | --- | --- | --- |
 | `POST /api/images` | Upload one file | 201 with the image details | 400 no file sent, 413 too large, 422 not a readable TIFF, damaged pixel data or complex-number data |
 | `GET /api/images` | List, newest first | 200 | |
+| `GET /api/config` | Settings for the web page: `{"basemap_url": "...", "basemap_attribution": "..."}`. An empty address means no basemap | 200 | |
 | `GET /api/images/{id}` | Details of one image | 200 | 404 |
 | `DELETE /api/images/{id}` | Hide one image. Deletes no files | 204 | 404 |
 | `GET /api/images/{id}/thumbnail` | Small WebP | 200 | 404 |
@@ -258,6 +287,7 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 - **File names:** save files under the generated `id`, never under the user's file name. A name such as `../../file.tif` must not be able to leave the data folder.
 - **File check:** open the file with `gdalinfo -if GTiff`, which allows only the GeoTIFF driver. Do not trust the file extension. Reject complex-number data with a clear message.
 - **Data:** use only synthetic or open data. Do not upload client or operational data.
+- **Location privacy:** an image on the map asks the basemap provider for the tiles around it. Start the server with `-basemap=` for a sensitive location.
 - **No login:** use it only on this computer or on the office network, and only for the demo. Never open it to the internet.
 
 ## 8. Build order
@@ -282,11 +312,22 @@ The first six are in `E:\GIS-Developer-Course\sample-data`. The Sentinel-2 image
 | --- | --- | --- |
 | `multispectral_4band.tif` | 4 bands, 16-bit, band names in the order blue, green, red, nir | Uses bands 3, 2, 1. The river is blue. The empty corner is transparent |
 | `multispectral_4band_cog.tif` | The same image without band names | Uses bands 1, 2, 3 with the note "Band order assumed". The river is dark red, because the order is wrong |
-| `multispectral_bad_no_crs.tif` | No CRS, NoData or band names | Shows "No CRS" and the note. The corner is black, not transparent |
-| `scene_a_no_crs.tif` | 8-bit, no CRS | Displays normally with "No CRS" |
+| `multispectral_bad_no_crs.tif` | No CRS, NoData or band names | Shows "No CRS detected" and the note. The corner is black, not transparent |
+| `scene_a_no_crs.tif` | 8-bit, no CRS | Displays normally with "No CRS detected" |
 | `scene_b_nodata.tif` | NoData borders | The top and right edges are transparent |
 | `scene_c_utm.tif` | A normal 8-bit image | Displays normally |
 | `S2A_51PTS_20240416_0_L2A_TCI.tif` | 334 MB, 10,980 × 10,980 pixels | Uploads without high memory use. The whole scene is visible |
+
+On the map, the first six files give:
+
+| File | On the map |
+| --- | --- |
+| `multispectral_4band.tif` | Near 121.00° east, 14.80° north. The map shows in the empty corner |
+| `multispectral_4band_cog.tif` | The same place, with the note "Band order assumed" |
+| `multispectral_bad_no_crs.tif` | No map. "No CRS detected" and the plain picture |
+| `scene_a_no_crs.tif` | No map. "No CRS detected" and the plain picture |
+| `scene_b_nodata.tif` | Near 120.97° east, 14.83° north. The map shows at the top and right edges |
+| `scene_c_utm.tif` | Near 121.06° east, 14.77° north |
 
 The automated tests make small files with a colour table: 8-bit, 16-bit, with NoData, with an internal mask, and wider than 2048 pixels. Expected result: the colours of the table in the thumbnail, the large picture and zoom.
 
@@ -294,7 +335,7 @@ Also test: a text file renamed to `.tif` (rejected), a file over the limit (reje
 
 ## 10. Definition of done
 
-- [x] All acceptance criteria in section 4 pass.
+- [ ] All acceptance criteria in section 4 pass. (Story 6 is not ticked yet: the check with the Sentinel-1 file is open.)
 - [x] Every file in section 9 gives the expected result.
 - [x] Automated tests cover band choice, colour tables, brightness, NoData, missing CRS and rejected files.
 - [x] The README explains how to install (including GDAL), run and test the app.

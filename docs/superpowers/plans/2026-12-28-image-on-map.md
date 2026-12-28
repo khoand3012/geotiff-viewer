@@ -52,23 +52,23 @@
 **Interfaces:**
 - Produces: `GET /api/config` → 200 `{"basemap_url": "...", "basemap_attribution": "..."}`; `api.Config{MaxFileBytes int64; BasemapURL, BasemapAttribution string}` and `api.New(svc *service.Service, cfg Config) http.Handler` (the service layer removed the old `api.Config`; the basemap is a setting of the page, so it does not go through the service); flags `-basemap` and `-basemap-attribution` with the defaults of the spec, "Settings"
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `TestConfig`: a handler with `BasemapURL: "https://tiles.test/{z}/{x}/{y}.png"` and `BasemapAttribution: "© Test"` returns exactly these two values. A handler without them returns two empty strings.
 
-- [ ] **Step 2: Run it and see it fail**
+- [x] **Step 2: Run it and see it fail**
 
 Run: `go test ./internal/api/ -run TestConfig`
 Expected: FAIL, `Config` is not defined
 
-- [ ] **Step 3: Implement the address and the flags**
+- [x] **Step 3: Implement the address and the flags**
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 Run: `go test ./...` and `go vet ./...`
 Expected: `ok`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal cmd
@@ -120,11 +120,11 @@ export function createImageMap(target: HTMLElement, placement: Placed): ImageMap
 export default function MapView({ placement }: { placement: Placed })
 ```
 
-- [ ] **Step 1: Add the package**
+- [x] **Step 1: Add the package**
 
 Run in `web/`: `npm install ol@^10.11.0`
 
-- [ ] **Step 2: Write the failing tests for `mapSetup.ts`**
+- [x] **Step 2: Write the failing tests for `mapSetup.ts`**
 
 OpenLayers runs in jsdom when `ResizeObserver` is a class with `observe`, `unobserve` and `disconnect`. This was tested. Nothing is drawn there, so test the objects. `placement` is the example of the spec: extent `[13467426.9, 1663470.9, 13472436.1, 1668511.3]`, zooms 12 to 15.
 
@@ -144,14 +144,14 @@ expect(grid.getTileCoordForCoordAndZ([13469931.5, 1665991.1], 13)).toEqual([13, 
 - `fit()` on a map of 1000 × 500 pixels: the whole extent is visible. For an extent of 2 × 2 metres, the resolution is not smaller than the smallest one.
 - `addBasemap`: the layer is below the image, has the attribution, 256-pixel tiles and a largest zoom of 19. An empty address returns `null` and adds nothing.
 
-- [ ] **Step 3: Implement `mapSetup.ts`**
+- [x] **Step 3: Implement `mapSetup.ts`**
 
 - Make the grid with `new TileGrid({ origin, extent, minZoom, resolutions, tileSize: 512 })`. **Do not use `createXYZ({ extent })`:** it moves the origin to the image. `resolutions` has one entry for each zoom from 0 to `max_zoom`.
 - The image source has `wrapX: false`. The basemap repeats around the world.
 - Set limits of the view with `minResolution` and `maxResolution`, not with zoom numbers: OpenLayers counts zooms for 256-pixel tiles, so its numbers are one higher than ours.
 - Controls: only the attribution, not collapsible. Interactions: the defaults, without rotation.
 
-- [ ] **Step 4: Write the failing tests for `MapView`**
+- [x] **Step 4: Write the failing tests for `MapView`**
 
 Mock `./mapSetup.ts` with a wrapper around the real module, so that the test can reach the sources. Stub `fetch` for `/api/config`.
 
@@ -162,16 +162,16 @@ Mock `./mapSetup.ts` with a wrapper around the real module, so that the test can
 - `basemap_url` is empty: no message and no basemap.
 - Removing the component aborts the request for the settings and disposes the map.
 
-- [ ] **Step 5: Implement `MapView.tsx`**
+- [x] **Step 5: Implement `MapView.tsx`**
 
 Import `ol/ol.css` here, so that it loads with the map code. Use the classes `picture` and `zoom` for the frame and the buttons, and one shared class for the messages (`sharp-failed` has the right look: give it a general name). The attribution must be readable on the dark page and must not be under a message. Clean up in the effect: `map.setTarget(undefined)` and `map.dispose()`. It must work in StrictMode, which runs the effect twice.
 
-- [ ] **Step 6: Run the tests, the code check and the build**
+- [x] **Step 6: Run the tests, the code check and the build**
 
 Run in `web/`: `npm test`, `npm run lint`, `npm run build`
 Expected: all pass
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add web
@@ -187,7 +187,7 @@ git commit -m "feat: add a map view for one image"
 **Interfaces:**
 - Consumes: `getPlacement`, `Placement`, `MapView`, `PictureViewer`, `LoadBoundary`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `ImageView.test.tsx`, with `./MapView.tsx` mocked by a simple element:
 
@@ -203,21 +203,21 @@ git commit -m "feat: add a map view for one image"
 
 Change the tests that count the requests of the image page and the modal: `/api/images/{id}/map` is now one of them. The default answer in those tests is `{"placed":false,"reason":"no_crs"}`, so that the tests of the plain picture stay the same.
 
-- [ ] **Step 2: Run the tests and see them fail**
+- [x] **Step 2: Run the tests and see them fail**
 
 Run in `web/`: `npm test`
 Expected: FAIL, no badge `No CRS detected`
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `const MapView = lazy(() => import('./MapView.tsx'))`, inside `Suspense` with the same `Loading…`, and inside its own `LoadBoundary`. `LoadBoundary` gets an optional `fallback?: ReactNode`; without it, it shows its present message. Give the part that asks for the position the key `image.id`, so that no old answer stays. The badge uses the look of `.note`.
 
-- [ ] **Step 4: Run everything**
+- [x] **Step 4: Run everything**
 
 Run in `web/`: `npm test`, `npm run lint`, `npm run build`
 Expected: all pass. The build shows a separate file for the map code. The size of the first file changes by less than 3 kB (gzip); compare it with the build before this task.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web
@@ -229,18 +229,18 @@ git commit -m "feat: show an image on the world map"
 **Files:**
 - Modify: `REQUIREMENTS.md`, `README.md`
 
-- [ ] **Step 1: Update `REQUIREMENTS.md`**
+- [x] **Step 1: Update `REQUIREMENTS.md`**
 
 - Section 2: replace the assumption "No basemap" with the decisions of both specs. Correct "No tiles" in "Zoom method", and "No map library".
 - Section 3: add the map to the scope.
 - Section 4, story 3: the CRS line now says "No CRS detected", with no map. New story 6, with unticked boxes: *As a user, I want to see an image at its true place on a world map, so that I know where it was taken.* Its criteria are the lines of the spec, "Finished when" and "When something fails".
 - Section 9: the expected results of the six test files on the map.
 
-- [ ] **Step 2: Update `README.md`**
+- [x] **Step 2: Update `README.md`**
 
 The map, the two flags, a **privacy warning** (an opened image tells the basemap provider its location; `-basemap ""` stops this), the internet connection, and the known limits of both specs. Remove "map view" from the list "Not included".
 
-- [ ] **Step 3: Check in a real browser**
+- [x] **Step 3: Check in a real browser**
 
 Use a temporary data folder and `-addr 127.0.0.1:8099`. Upload the six files of `testdata`. In the modal and at `/images/{id}`, check and take a screenshot of each point:
 
@@ -256,7 +256,7 @@ Use a temporary data folder and `-addr 127.0.0.1:8099`. Upload the six files of 
 
 Ask the owner before you use the real `data` folder, because the first opening of an image writes a `map` folder there. Then open one Sentinel-1 file: `Position from control points`, on the coast of northern Vietnam (about 107.5° east, 20.5° north).
 
-- [ ] **Step 5: Tick the boxes that are true, and commit**
+- [x] **Step 5: Tick the boxes that are true, and commit**
 
 ```bash
 git add REQUIREMENTS.md README.md
