@@ -1,9 +1,13 @@
 import Attribution from 'ol/control/Attribution.js'
+import type ImageTile from 'ol/ImageTile.js'
 import DragPan from 'ol/interaction/DragPan.js'
 import DragRotate from 'ol/interaction/DragRotate.js'
 import PinchRotate from 'ol/interaction/PinchRotate.js'
 import type TileLayer from 'ol/layer/Tile.js'
 import type { Projection } from 'ol/proj.js'
+import type XYZ from 'ol/source/XYZ.js'
+import TileQueue from 'ol/TileQueue.js'
+import TileState from 'ol/TileState.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Placed } from './api.ts'
 import { createImageMap, imageTileGrid, type ImageMap } from './mapSetup.ts'
@@ -188,5 +192,108 @@ describe('createImageMap', () => {
     const { map, addBasemap } = create()
     expect(addBasemap({ ...config, basemap_url: '' })).toBeNull()
     expect(map.getLayers().getLength()).toBe(1)
+  })
+})
+
+describe('a basemap tile that never answers', () => {
+  // jsdom loads no pictures and cannot draw. OpenLayers draws a blank picture
+  // of one pixel for a failed tile.
+  beforeEach(() => {
+    vi.useFakeTimers()
+    const blank = { fillRect() {} } as unknown as CanvasRenderingContext2D
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      (() => blank) as unknown as HTMLCanvasElement['getContext'],
+    )
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  // One tile of the source, loading in a real tile queue with one place.
+  function load(imageMap: ImageMap, source: XYZ) {
+    const projection = imageMap.map.getView().getProjection()
+    const tile = source.getTile(13, 6849, 3755, 1, projection) as ImageTile
+    const events: string[] = []
+    source.on('tileloadend', () => events.push('load'))
+    source.on('tileloaderror', () => events.push('error'))
+    const queue = new TileQueue(
+      () => 0,
+      () => {},
+    )
+    queue.enqueue([tile, '', [0, 0], 1])
+    queue.loadMoreTiles(1, 1)
+    const picture = tile.getImage() as HTMLImageElement
+    function answer(event: 'load' | 'error') {
+      Object.defineProperties(picture, {
+        naturalWidth: { configurable: true, value: 256 },
+        naturalHeight: { configurable: true, value: 256 },
+      })
+      picture.dispatchEvent(new Event(event))
+    }
+    return { tile, picture, events, queue, answer }
+  }
+
+  function loadBasemap() {
+    const imageMap = create()
+    return { imageMap, ...load(imageMap, imageMap.addBasemap(config)!) }
+  }
+
+  it('fails after 10 seconds and frees its place', () => {
+    const { tile, picture, events, queue } = loadBasemap()
+    expect(picture.getAttribute('src')).toBe('https://tiles.example/13/6849/3755.png')
+    vi.advanceTimersByTime(9_999)
+    expect(tile.getState()).toBe(TileState.LOADING)
+    expect(events).toEqual([])
+    expect(queue.getTilesLoading()).toBe(1)
+    vi.advanceTimersByTime(1)
+    expect(tile.getState()).toBe(TileState.ERROR)
+    expect(events).toEqual(['error'])
+    expect(queue.getTilesLoading()).toBe(0)
+    // The request is stopped.
+    expect(picture.getAttribute('src')).toBe('')
+  })
+
+  it.each(['load', 'error'] as const)('takes a late %s without a new message', (late) => {
+    const { events, queue, answer } = loadBasemap()
+    vi.advanceTimersByTime(10_000)
+    expect(() => answer(late)).not.toThrow()
+    expect(events).toEqual(['error'])
+    expect(queue.getTilesLoading()).toBe(0)
+  })
+
+  it.each([
+    ['load', TileState.LOADED],
+    ['error', TileState.ERROR],
+  ] as const)('leaves no timer after an early %s', (event, state) => {
+    const { tile, events, answer } = loadBasemap()
+    vi.advanceTimersByTime(9_000)
+    answer(event)
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(60_000)
+    expect(tile.getState()).toBe(state)
+    expect(events).toEqual([event])
+  })
+
+  it('sets no limit for an image tile', () => {
+    const imageMap = create()
+    const { tile, events, queue } = load(imageMap, imageMap.imageSource)
+    vi.advanceTimersByTime(600_000)
+    expect(tile.getState()).toBe(TileState.LOADING)
+    expect(events).toEqual([])
+    expect(queue.getTilesLoading()).toBe(1)
+  })
+
+  it('throws nothing after the map is disposed', () => {
+    const { imageMap } = loadBasemap()
+    imageMap.map.setTarget(undefined)
+    imageMap.map.dispose()
+    expect(() => vi.runAllTimers()).not.toThrow()
+  })
+
+  it('cannot take every place: the map loads 64 tiles at a time', () => {
+    const map = create().map as unknown as { maxTilesLoading_: number }
+    expect(map.maxTilesLoading_).toBe(64)
   })
 })

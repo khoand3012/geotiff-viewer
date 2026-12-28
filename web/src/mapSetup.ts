@@ -1,10 +1,13 @@
 // The OpenLayers map of one image: its layers and tile grid. No React.
 import Attribution from 'ol/control/Attribution.js'
+import type ImageTile from 'ol/ImageTile.js'
 import { defaults } from 'ol/interaction/defaults.js'
 import TileLayer from 'ol/layer/Tile.js'
 import Map from 'ol/Map.js'
 import XYZ from 'ol/source/XYZ.js'
+import type { LoadFunction } from 'ol/Tile.js'
 import TileGrid from 'ol/tilegrid/TileGrid.js'
+import TileState from 'ol/TileState.js'
 import View from 'ol/View.js'
 import type { Config, Placed } from './api.ts'
 
@@ -12,6 +15,12 @@ const HALF_WORLD = 20037508.342789244 // metres, in Web Mercator
 const TILE_SIZE = 512 // of the image tiles
 const BASEMAP_MAX_ZOOM = 19
 const FIT_PADDING = 40 // pixels around the image
+// A firewall can drop requests without an answer. After this time, a basemap
+// tile fails. Image tiles have no limit: the server can need longer.
+const BASEMAP_TIMEOUT = 10_000 // ms
+// Basemap and image tiles share one queue. The default of 16 is too small: that
+// many hanging basemap tiles would stop the image tiles.
+const MAX_TILES_LOADING = 64
 
 // The metres of one pixel at each zoom from 0, for tiles of the image.
 function resolutionsTo(maxZoom: number): number[] {
@@ -28,6 +37,21 @@ export function imageTileGrid(placement: Placed): TileGrid {
     resolutions: resolutionsTo(placement.max_zoom),
     tileSize: TILE_SIZE,
   })
+}
+
+// Loads a tile like OpenLayers does, but fails it after BASEMAP_TIMEOUT.
+const loadWithTimeout: LoadFunction = (tile, src) => {
+  const picture = (tile as ImageTile).getImage() as HTMLImageElement
+  const timer = setTimeout(() => {
+    tile.setState(TileState.ERROR) // The source sends tileloaderror.
+    picture.src = '' // Stops the request.
+  }, BASEMAP_TIMEOUT)
+  function onChange() {
+    clearTimeout(timer)
+    tile.removeEventListener('change', onChange)
+  }
+  tile.addEventListener('change', onChange)
+  picture.src = src
 }
 
 export interface ImageMap {
@@ -58,6 +82,7 @@ export function createImageMap(target: HTMLElement, placement: Placed): ImageMap
   const map = new Map({
     target,
     view,
+    maxTilesLoading: MAX_TILES_LOADING,
     layers: [new TileLayer({ source: imageSource })],
     controls: [new Attribution({ collapsible: false })],
     interactions: defaults({ altShiftDragRotate: false, pinchRotate: false }),
@@ -72,6 +97,7 @@ export function createImageMap(target: HTMLElement, placement: Placed): ImageMap
         url: basemap_url,
         attributions: basemap_attribution,
         maxZoom: BASEMAP_MAX_ZOOM,
+        tileLoadFunction: loadWithTimeout,
       })
       map.getLayers().insertAt(0, new TileLayer({ source }))
       return source
