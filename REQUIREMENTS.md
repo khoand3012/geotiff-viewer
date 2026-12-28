@@ -195,6 +195,7 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 | Part | Choice | Why |
 | --- | --- | --- |
 | Frontend | React with Vite | Used in the course |
+| Styles | Tailwind CSS 4 | Chosen by the project owner |
 | Map in the page | OpenLayers, loaded only for an image with a position | No WebGL needed |
 | Backend | Go 1.27.5 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
 | Structure | `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` (image rules), `gdal` (GDAL commands) | The rules can be tested without HTTP, SQLite or GDAL |

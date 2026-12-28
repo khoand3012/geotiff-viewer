@@ -1,630 +1,662 @@
+@import 'tailwindcss';
+
 /* Neutral dark greys around the pictures, so that their colours look right.
    The blue accent is only for actions and focus. */
-:root {
-  color-scheme: dark;
-  --background: #111318;
-  --surface: #1a1d24;
-  --raised: #262a33;
-  --border: #2e333d;
-  --border-strong: #6b7280;
-  --text: #e5e7eb;
-  --text-muted: #a1a1aa;
-  --accent: #38bdf8;
-  --accent-hover: #7dd3fc;
-  --on-accent: #0f172a;
-  --warning: #fbbf24;
-  --danger: #f87171;
+@theme {
+  --color-background: #111318;
+  --color-surface: #1a1d24;
+  --color-raised: #262a33;
+  --color-line: #2e333d;
+  --color-line-strong: #6b7280;
+  --color-ink: #e5e7eb;
+  --color-muted: #a1a1aa;
+  --color-disabled: #8b8f99;
+  --color-accent: #38bdf8;
+  --color-accent-hover: #7dd3fc;
+  --color-on-accent: #0f172a;
+  --color-warning: #fbbf24;
+  --color-danger: #f87171;
   /* Shows where a picture is transparent. It must look different from black. */
-  --canvas: #54565c;
-  --radius: 12px;
-  --radius-small: 8px;
+  --color-canvas: #54565c;
+  --font-sans: 'Segoe UI Variable Text', system-ui, sans-serif;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
 
-body {
-  margin: 0;
-  font-family: 'Segoe UI Variable Text', system-ui, sans-serif;
-  line-height: 1.5;
-  color: var(--text);
-  background: var(--background);
-}
+  /* Tailwind's reset changes these. They keep the values of the browser: the
+     size of text on a turned phone, the flash on a tap, the margins of messages,
+     the look of a link (it shows in the text of a missing thumbnail) and of the
+     progress bar. */
+  html {
+    -webkit-text-size-adjust: revert;
+    -webkit-tap-highlight-color: revert;
+  }
 
-main {
-  max-width: 75rem;
-  margin: 0 auto;
-  padding: 2rem 1.5rem;
-}
+  p {
+    margin: 1em 0;
+  }
 
-h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-}
+  a {
+    color: revert;
+    text-decoration: revert;
+  }
 
-button,
-input {
-  font: inherit;
-}
+  /* With a border from the reset, the browser drops its own look of the bar. */
+  progress {
+    border: revert;
+    vertical-align: revert;
+  }
 
-button {
-  min-height: 2.5rem;
-  padding: 0 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  color: var(--text);
-  background: var(--raised);
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    color 0.2s,
-    background-color 0.2s,
-    border-color 0.2s;
-}
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    color: var(--color-ink);
+    background: var(--color-background);
+  }
 
-button:hover:not(:disabled) {
-  border-color: var(--border-strong);
-}
+  main {
+    max-width: 75rem;
+    margin: 0 auto;
+    padding: 2rem 1.5rem;
+  }
 
-button:disabled {
-  color: #8b8f99;
-  cursor: default;
-}
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
+  button {
+    min-height: 2.5rem;
+    padding: 0 1rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    color: var(--color-ink);
+    background: var(--color-raised);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      color 0.2s,
+      background-color 0.2s,
+      border-color 0.2s;
+  }
 
-.message {
-  color: var(--danger);
-  overflow-wrap: anywhere;
-}
+  button:hover:not(:disabled) {
+    border-color: var(--color-line-strong);
+  }
 
-/* Upload */
+  button:disabled {
+    color: var(--color-disabled);
+    cursor: default;
+  }
 
-.upload {
-  margin: 1.5rem 0 2rem;
-}
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 
-.upload-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
+  /* The list must not scroll behind the dialog. The space of the scroll bar
+     stays, so that the list does not jump. */
+  html:not(:has(.image-page)) {
+    scrollbar-gutter: stable;
+  }
 
-.file-box {
-  position: relative;
-  display: flex;
-  flex: 1 1 18rem;
-  align-items: center;
-  gap: 1rem;
-  min-width: 0;
-  padding: 1rem 1.25rem;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  transition:
-    background-color 0.2s,
-    border-color 0.2s;
-}
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
 
-.file-box:hover:not(:has(input:disabled)) {
-  border-color: var(--accent);
-  background: var(--raised);
-}
+  /* Fingers need larger targets. */
+  @media (pointer: coarse) {
+    button {
+      min-height: 2.75rem;
+    }
+  }
 
-.file-box:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
+  @media (max-width: 40rem) {
+    main {
+      padding: 1.25rem 1rem;
+    }
+  }
 
-.file-box svg {
-  flex: none;
-  color: var(--text-muted);
-}
-
-.file-text {
-  min-width: 0;
-}
-
-.file-text label {
-  display: block;
-  color: var(--text-muted);
-  font-size: 0.875rem;
-}
-
-.file-name {
-  display: block;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-/* The invisible file input covers the box. So a click or a dropped file
-   anywhere in the box works without extra code. */
-.file-box input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.file-box input::file-selector-button {
-  cursor: pointer;
-}
-
-.file-box input:disabled,
-.file-box input:disabled::file-selector-button {
-  cursor: default;
-}
-
-.upload button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-width: 8.5rem;
-  min-height: 2.75rem;
-  border-radius: var(--radius);
-}
-
-.upload button:not(:disabled) {
-  border-color: transparent;
-  color: var(--on-accent);
-  background: var(--accent);
-  font-weight: 600;
-}
-
-.upload button:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.spinner {
-  width: 1rem;
-  height: 1rem;
-  border: 2px solid var(--border-strong);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition: none !important;
+    }
   }
 }
 
-.upload-progress {
-  margin-top: 0.75rem;
-}
+@layer components {
+  .message {
+    color: var(--color-danger);
+    overflow-wrap: anywhere;
+  }
 
-.upload-progress progress {
-  display: block;
-  width: 100%;
-  height: 0.5rem;
-  accent-color: var(--accent);
-}
+  /* Upload */
 
-.upload-progress p {
-  margin: 0.25rem 0 0;
-  color: var(--text-muted);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
+  .upload {
+    margin: 1.5rem 0 2rem;
+  }
 
-/* List */
+  .upload-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
 
-.empty {
-  margin: 0;
-  padding: 4rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text-muted);
-  text-align: center;
-}
+  .file-box {
+    position: relative;
+    display: flex;
+    flex: 1 1 18rem;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+    padding: 1rem 1.25rem;
+    border: 1px dashed var(--color-line-strong);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    transition:
+      background-color 0.2s,
+      border-color 0.2s;
+  }
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
-  gap: 1.25rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+  .file-box:hover:not(:has(input:disabled)) {
+    border-color: var(--color-accent);
+    background: var(--color-raised);
+  }
 
-.card {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  transition: border-color 0.2s;
-}
+  .file-box:has(input:focus-visible) {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 
-.card:hover {
-  border-color: var(--border-strong);
-}
+  .file-box svg {
+    flex: none;
+    color: var(--color-muted);
+  }
 
-.card a {
-  border-radius: var(--radius) var(--radius) 0 0;
-}
+  .file-text {
+    min-width: 0;
+  }
 
-.card img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: contain;
-  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
-  background: var(--canvas);
-}
+  .file-text label {
+    display: block;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+  }
 
-.card-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  padding: 0.875rem 1rem 1rem;
-}
+  .file-name {
+    display: block;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
 
-.card h2 {
-  margin: 0 0 0.25rem;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.375;
-  overflow-wrap: anywhere;
-}
+  /* The invisible file input covers the box. So a click or a dropped file
+     anywhere in the box works without extra code. */
+  .file-box input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
 
-.card p {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
+  .file-box input::file-selector-button {
+    cursor: pointer;
+  }
 
-.card-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: auto;
-  padding-top: 0.5rem;
-}
+  .file-box input:disabled,
+  .file-box input:disabled::file-selector-button {
+    cursor: default;
+  }
 
-.card button {
-  padding: 0 0.75rem;
-  color: var(--text-muted);
-  background: transparent;
-  font-size: 0.875rem;
-}
+  .upload button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-width: 8.5rem;
+    min-height: 2.75rem;
+    border-radius: var(--radius-xl);
+  }
 
-.card button:hover {
-  border-color: var(--danger);
-  color: var(--danger);
-}
+  .upload button:not(:disabled) {
+    border-color: transparent;
+    color: var(--color-on-accent);
+    background: var(--color-accent);
+    font-weight: 600;
+  }
 
-/* Whole image: in a dialog over the list, or alone at its own address. */
+  .upload button:hover:not(:disabled) {
+    background: var(--color-accent-hover);
+  }
 
-.image-page {
-  max-width: none;
-  height: 100vh;
-  height: 100dvh;
-  padding: 0;
-}
+  .spinner {
+    width: 1rem;
+    height: 1rem;
+    border: 2px solid var(--color-line-strong);
+    border-top-color: var(--color-accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
 
-.image-dialog {
-  width: calc(100vw - 4rem);
-  max-width: none;
-  height: calc(100vh - 4rem);
-  height: calc(100dvh - 4rem);
-  max-height: none;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  color: inherit;
-  background: var(--surface);
-}
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
-.image-dialog[open] {
-  animation: appear 0.2s ease-out;
-}
+  .upload-progress {
+    margin-top: 0.75rem;
+  }
 
-.image-dialog::backdrop {
-  background: rgb(0 0 0 / 70%);
-}
+  .upload-progress progress {
+    display: block;
+    width: 100%;
+    height: 0.5rem;
+    accent-color: var(--color-accent);
+  }
 
-@keyframes appear {
-  from {
+  .upload-progress p {
+    margin: 0.25rem 0 0;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* List */
+
+  .empty {
+    margin: 0;
+    padding: 4rem 1rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-xl);
+    color: var(--color-muted);
+    text-align: center;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+    gap: 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    transition: border-color 0.2s;
+  }
+
+  .card:hover {
+    border-color: var(--color-line-strong);
+  }
+
+  .card a {
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+
+  .card img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+    border-radius: calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px) 0 0;
+    background: var(--color-canvas);
+  }
+
+  .card-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding: 0.875rem 1rem 1rem;
+  }
+
+  .card h2 {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.375;
+    overflow-wrap: anywhere;
+  }
+
+  .card p {
+    margin: 0;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: auto;
+    padding-top: 0.5rem;
+  }
+
+  .card button {
+    padding: 0 0.75rem;
+    color: var(--color-muted);
+    background: transparent;
+    font-size: 0.875rem;
+  }
+
+  .card button:hover {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+
+  /* Whole image: in a dialog over the list, or alone at its own address. */
+
+  .image-page {
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    padding: 0;
+  }
+
+  .image-dialog {
+    /* The reset removes the margin that keeps a dialog in the middle. */
+    margin: auto;
+    width: calc(100vw - 4rem);
+    max-width: none;
+    height: calc(100vh - 4rem);
+    height: calc(100dvh - 4rem);
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-xl);
+    color: inherit;
+    background: var(--color-surface);
+  }
+
+  .image-dialog[open] {
+    animation: appear 0.2s ease-out;
+  }
+
+  .image-dialog::backdrop {
+    background: rgb(0 0 0 / 70%);
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* The picture takes the space that the details leave. */
+  .image-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .image-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-surface);
+  }
+
+  .image-info {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 2.5rem;
+    min-width: 0;
+  }
+
+  .close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.5rem;
+    padding: 0;
+  }
+
+  .image-head h1 {
+    font-size: 1.125rem;
+    overflow-wrap: anywhere;
+  }
+
+  .image-head dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.75rem;
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.375;
+  }
+
+  .image-head dt {
+    color: var(--color-muted);
+    font-size: 0.75rem;
+  }
+
+  .image-head dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .note {
+    margin: 0;
+    padding: 0.125rem 0.625rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: var(--color-warning);
+    font-size: 0.8125rem;
+  }
+
+  /* One finger drags the picture, so the browser must not scroll or zoom the
+     page here. */
+  .picture {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--color-canvas);
+    touch-action: none;
+    user-select: none;
+  }
+
+  .picture.movable {
+    cursor: grab;
+  }
+
+  .picture.movable:active {
+    cursor: grabbing;
+  }
+
+  /* Until the frame is measured: a small picture keeps its own size, in the
+     middle. */
+  .picture img {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  /* The app gives the size and the place. */
+  .picture img.placed {
+    inset: auto;
+    margin: 0;
+    max-width: none;
+    max-height: none;
+    object-fit: fill;
+  }
+
+  .picture img.pixelated {
+    image-rendering: pixelated;
+  }
+
+  /* A sharp picture is hidden until the browser has read it. Then its grey
+     background covers the blurry picture, also where the sharp one is
+     transparent, so that no blurry edge shows through. */
+  .picture img.sharp {
     opacity: 0;
   }
-}
 
-/* The list must not scroll behind the dialog. The space of the scroll bar
-   stays, so that the list does not jump. */
-html:not(:has(.image-page)) {
-  scrollbar-gutter: stable;
-}
+  .picture img.sharp.loaded {
+    opacity: 1;
+    background: var(--color-canvas);
+  }
 
-html:has(dialog[open]) {
-  overflow: hidden;
-}
+  /* "Loading…" in the middle of the empty frame. */
+  .picture-wait {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    margin: 0;
+  }
 
-/* The picture takes the space that the details leave. */
-.image-view {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
+  /* Why the plain picture is shown in the place of the map. */
+  .view-message {
+    margin: 0;
+    padding: 0.5rem 1.25rem;
+  }
 
-.image-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: 0.75rem 1.25rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
+  /* The solid panel keeps the buttons and their focus outline readable on dark
+     and bright images. */
+  .zoom {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    display: flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid var(--color-line-strong);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 40%);
+    cursor: default;
+  }
 
-.image-info {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 2.5rem;
-  min-width: 0;
-}
+  .zoom button {
+    min-width: 2.5rem;
+    padding: 0 0.625rem;
+    border-color: transparent;
+    background: transparent;
+  }
 
-.close {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: 2.5rem;
-  padding: 0;
-}
+  .zoom button:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--color-raised);
+  }
 
-.image-head h1 {
-  font-size: 1.125rem;
-  overflow-wrap: anywhere;
-}
+  .zoom button:focus-visible {
+    outline-offset: -2px;
+  }
 
-.image-head dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.75rem;
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.375;
-}
+  /* A message on top of a picture or a map. */
+  .picture-message {
+    width: fit-content;
+    margin: 0;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid currentColor;
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
 
-.image-head dt {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-}
+  .picture > .picture-message {
+    position: absolute;
+    bottom: 1rem;
+    left: 1rem;
+    right: 1rem;
+  }
 
-.image-head dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
+  /* Map */
 
-.note {
-  margin: 0;
-  padding: 0.125rem 0.625rem;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  color: var(--warning);
-  font-size: 0.8125rem;
-}
+  .map-target {
+    position: absolute;
+    inset: 0;
+  }
 
-/* One finger drags the picture, so the browser must not scroll or zoom the
-   page here. */
-.picture {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--canvas);
-  touch-action: none;
-  user-select: none;
-}
+  /* Above the attribution, which can take two lines on a narrow screen. A drag
+     on a message moves the map. */
+  .map-messages {
+    position: absolute;
+    bottom: 3.5rem;
+    left: 1rem;
+    right: 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    pointer-events: none;
+  }
 
-.picture.movable {
-  cursor: grab;
-}
+  /* Fingers need larger targets. */
+  @media (pointer: coarse) {
+    .zoom button,
+    .close {
+      min-width: 2.75rem;
+    }
+  }
 
-.picture.movable:active {
-  cursor: grabbing;
-}
+  @media (max-width: 40rem) {
+    .upload button {
+      flex: 1;
+    }
 
-/* Until the frame is measured: a small picture keeps its own size, in the
-   middle. */
-.picture img {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
+    .image-head {
+      padding: 0.75rem 1rem;
+    }
 
-/* The app gives the size and the place. */
-.picture img.placed {
-  inset: auto;
-  margin: 0;
-  max-width: none;
-  max-height: none;
-  object-fit: fill;
-}
+    .image-dialog {
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      border: 0;
+      border-radius: 0;
+    }
+  }
 
-.picture img.pixelated {
-  image-rendering: pixelated;
-}
+  @media (prefers-reduced-motion: reduce) {
+    .image-dialog[open] {
+      animation: none;
+    }
 
-/* A sharp picture is hidden until the browser has read it. Then its grey
-   background covers the blurry picture, also where the sharp one is
-   transparent, so that no blurry edge shows through. */
-.picture img.sharp {
-  opacity: 0;
-}
-
-.picture img.sharp.loaded {
-  opacity: 1;
-  background: var(--canvas);
-}
-
-/* "Loading…" in the middle of the empty frame. */
-.picture-wait {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  margin: 0;
-}
-
-/* Why the plain picture is shown in the place of the map. */
-.view-message {
-  margin: 0;
-  padding: 0.5rem 1.25rem;
-}
-
-/* The solid panel keeps the buttons and their focus outline readable on dark
-   and bright images. */
-.zoom {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  display: flex;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 40%);
-  cursor: default;
-}
-
-.zoom button {
-  min-width: 2.5rem;
-  padding: 0 0.625rem;
-  border-color: transparent;
-  background: transparent;
-}
-
-.zoom button:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--raised);
-}
-
-.zoom button:focus-visible {
-  outline-offset: -2px;
-}
-
-/* A message on top of a picture or a map. */
-.picture-message {
-  width: fit-content;
-  margin: 0;
-  padding: 0.5rem 0.875rem;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-small);
-  background: var(--surface);
-}
-
-.picture > .picture-message {
-  position: absolute;
-  bottom: 1rem;
-  left: 1rem;
-  right: 1rem;
-}
-
-/* Map */
-
-.map-target {
-  position: absolute;
-  inset: 0;
-}
-
-/* Above the attribution, which can take two lines on a narrow screen. A drag
-   on a message moves the map. */
-.map-messages {
-  position: absolute;
-  bottom: 3.5rem;
-  left: 1rem;
-  right: 1rem;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  pointer-events: none;
+    .spinner {
+      animation-duration: 3s;
+    }
+  }
 }
 
 /* The attribution of the basemap, dark like the page. */
-/* Stronger than ol.css, which loads later. */
+/* No layer: ol.css has none, so it would win over every layer. These are also
+   stronger than ol.css, which loads later. */
 .map-target .ol-attribution.ol-uncollapsible {
-  background: var(--surface);
+  background: var(--color-surface);
 }
 
 .map-target .ol-attribution ul {
-  color: var(--text);
+  color: var(--color-ink);
   text-shadow: none;
 }
 
 .map-target .ol-attribution a {
-  color: var(--accent);
-}
-
-/* Fingers need larger targets. */
-@media (pointer: coarse) {
-  button {
-    min-height: 2.75rem;
-  }
-
-  .zoom button,
-  .close {
-    min-width: 2.75rem;
-  }
-}
-
-@media (max-width: 40rem) {
-  main {
-    padding: 1.25rem 1rem;
-  }
-
-  .upload button {
-    flex: 1;
-  }
-
-  .image-head {
-    padding: 0.75rem 1rem;
-  }
-
-  .image-dialog {
-    width: 100vw;
-    height: 100vh;
-    height: 100dvh;
-    border: 0;
-    border-radius: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-  }
-
-  .image-dialog[open] {
-    animation: none;
-  }
-
-  .spinner {
-    animation-duration: 3s;
-  }
+  color: var(--color-accent);
 }

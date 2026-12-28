@@ -174,17 +174,17 @@ Run in the project folder. The first three do not depend on each other, so run t
 
 `--radius` (12px) is Tailwind's `rounded-xl`, and `--radius-small` (8px) is `rounded-lg`. The font goes into `--font-sans`.
 
-- [ ] **Step 1: Take screenshots of the present app,** at 1280 and 375 pixels wide: the empty list, the list with images, a chosen file, a running upload, an upload error, the dialog with a map, the dialog with a plain picture, `/images/{id}`, and "Image not found".
-- [ ] **Step 2: Install.** Run `npm --prefix web install --save-dev tailwindcss@^4.3.5 @tailwindcss/vite@^4.3.5`, and add `tailwindcss()` from `@tailwindcss/vite` to `plugins` in `vite.config.ts`. Tailwind 4 needs no PostCSS file and no `tailwind.config.js`.
-- [ ] **Step 3: Change `styles.css`** in this order:
+- [x] **Step 1: Take screenshots of the present app,** at 1280 and 375 pixels wide: the empty list, the list with images, a chosen file, a running upload, an upload error, the dialog with a map, the dialog with a plain picture, `/images/{id}`, and "Image not found".
+- [x] **Step 2: Install.** Run `npm --prefix web install --save-dev tailwindcss@^4.3.5 @tailwindcss/vite@^4.3.5`, and add `tailwindcss()` from `@tailwindcss/vite` to `plugins` in `vite.config.ts`. Tailwind 4 needs no PostCSS file and no `tailwind.config.js`.
+- [x] **Step 3: Change `styles.css`** in this order:
   1. `@import 'tailwindcss';`, then `@theme` with the names above. Replace every use of the old variables.
   2. `@layer base` for the rules on elements: `:root` (only `color-scheme`), `body`, `main`, `h1`, `button`, `:focus-visible`, the `html` rules, and the `button` and `main` rules in the media queries.
   3. `@layer components` for all class rules. Without a layer, they would win over every Tailwind class.
   4. No layer for the three `.map-target .ol-attribution` rules, because `ol.css` has no layer either. Say so in a comment.
-- [ ] **Step 4: Put back what the reset removes:** `p { margin: 1em 0 }` in the base layer, and `margin: auto` on `.image-dialog`. The present messages and the dialog use these browser defaults.
-- [ ] **Step 5: Add a row to `REQUIREMENTS.md`,** section 6: `Styles | Tailwind CSS 4 | Chosen by the project owner`.
-- [ ] **Step 6: Run tests, lint and build,** then the browser check. Expected: no visible difference. Look first at the dialog (in the middle), the space around messages, and the credit on the map.
-- [ ] **Step 7: Commit:** `feat: add Tailwind with the colours of the app`
+- [x] **Step 4: Put back what the reset removes:** `p { margin: 1em 0 }` in the base layer, and `margin: auto` on `.image-dialog`. The present messages and the dialog use these browser defaults.
+- [x] **Step 5: Add a row to `REQUIREMENTS.md`,** section 6: `Styles | Tailwind CSS 4 | Chosen by the project owner`.
+- [x] **Step 6: Run tests, lint and build,** then the browser check. Expected: no visible difference. Look first at the dialog (in the middle), the space around messages, and the credit on the map.
+- [x] **Step 7: Commit:** `feat: add Tailwind with the colours of the app`
 
 ### Task 4: Convert the list
 

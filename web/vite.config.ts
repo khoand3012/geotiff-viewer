@@ -2,6 +2,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { constants, gzipSync } from 'node:zlib'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
@@ -38,7 +39,7 @@ function serverPort(mode: string): string {
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), gzipAssets()],
+  plugins: [react(), tailwindcss(), gzipAssets()],
   build: {
     // Vite minifies the scripts and styles, removes unused code, and puts a
     // hash of the content in each file name.
