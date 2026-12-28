@@ -154,11 +154,21 @@ describe('createImageMap', () => {
     zoomBy(-1)
     expect(view.getResolution()).toBeCloseTo(start, 9)
     zoomBy(-30)
-    expect(view.getResolution()).toBeCloseTo(78271.51696402048, 6)
+    // The world in the 500 pixels of the height.
+    expect(view.getResolution()).toBeCloseTo((2 * 20037508.342789244) / 500, 6)
     zoomBy(30)
     expect(view.getResolution()).toBe(smallest)
     zoomBy(-1)
     expect(view.getResolution()).toBeCloseTo(smallest * 2, 9)
+  })
+
+  it('can show the whole world on a phone', () => {
+    const imageMap = create()
+    const { map, fit, zoomBy } = imageMap
+    resize(imageMap, 375, 600)
+    fit()
+    zoomBy(-30)
+    expect(map.getView().getResolution()).toBeCloseTo((2 * 20037508.342789244) / 375, 6)
   })
 
   it('puts the basemap below the image', () => {

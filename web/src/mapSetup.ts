@@ -48,7 +48,9 @@ export function createImageMap(target: HTMLElement, placement: Placed): ImageMap
   const resolutions = resolutionsTo(placement.max_zoom)
   const view = new View({
     minResolution: resolutions[placement.max_zoom],
-    maxResolution: resolutions[0],
+    // Twice the world in 512 pixels, so that a phone can also show the whole
+    // world. showFullExtent stops the zoom at the world.
+    maxResolution: 2 * resolutions[0],
     // Without this, a wide map cannot show the whole world.
     showFullExtent: true,
     enableRotation: false,
