@@ -14,12 +14,12 @@
 
 The old rule `.picture img` also matched an `img` logo of `BASEMAP_ATTRIBUTION`, because the credit is inside the frame. So the logo lay over the text, in the middle of the credit. Without the rule, the logo moved into the line of text: the browser check found this. That is a visible change that the plan does not accept. So `styles.css` now has a rule for this logo alone, and it looks as before (0 other pixels).
 
+For the same reason, `img` is removed from the `display: inline` rule: it had no effect on a positioned image.
+
 The old look seems to be a fault: the logo covers text. The default credit has no logo. **For the owner:** to put the logo in the line of text, change `web/src/styles.css` like this:
 
 1. In the rule `.map-target .ol-attribution img` in `@layer base`, delete `position`, `inset`, `margin` and `object-fit`. Keep `height: revert-layer`, and correct the comment above the rule.
 2. At the end of the file, without a layer, add `.map-target .ol-attribution img { display: inline; }`. Do not add `img` to the `svg` rule: that rule changes `vertical-align`, and a logo keeps the `middle` of `ol.css`.
-
-For the same reason, `img` is removed from the `display: inline` rule: it had no effect on a positioned image.
 
 ### Three findings of the Task 4 review
 
