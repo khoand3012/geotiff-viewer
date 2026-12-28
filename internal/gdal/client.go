@@ -17,7 +17,7 @@ import (
 
 // Client runs the GDAL tools.
 type Client struct {
-	Timeout time.Duration // for each command
+	Timeout time.Duration // for each command; must be above 0, or each fails with ErrTimeout
 	Trace   func(Command) // called before each command; can be nil
 }
 
@@ -29,7 +29,7 @@ type Command struct {
 }
 
 var (
-	ErrTimeout = errors.New("GDAL took too long")
+	ErrTimeout = errors.New("time limit reached")
 	// ErrFailed: the tool ran, and its exit code is not 0.
 	ErrFailed = errors.New("GDAL reported a failure")
 )

@@ -55,3 +55,12 @@ In a commit of their own, `test: keep the GDAL test helper out of the program`.
 - The stricter comparison script: see step 3 above.
 - `TestOnlyHere` now also fails for a file outside `internal/gdal` that imports `gdaltest` and is not a `_test.go` file. With a temporary file `internal/raster/zz_temporary.go` it failed: `internal/raster/zz_temporary.go imports gdaltest: it is only for tests`. The file is removed. Then `go test ./internal/gdal/...` and `go vet` passed.
 - `REQUIREMENTS.md` section 6: "In the program, only the package ...", and the sentence about `TestOnlyHere` names the new check.
+
+## Fixes after the last review
+
+- New case in `TestPrepareMapNotPlaced`: a world-wide image whose centre is at 105 degrees north gives `crosses_180`. A real file reaches `centrePixelWidth` through `PrepareMap`, so no direct test was needed.
+- To see it fail, the three lines for `gdal.ErrNotConverted` were removed for a moment: `PrepareMap() error: GDAL cannot convert these points`. With the lines it passes.
+- `gdal.ErrTimeout` has the text `time limit reached`, so the log reads `GDAL took too long: gdalinfo: time limit reached`. No code compares the text. `domain.ErrTimeout` is not changed.
+- Text only: `REQUIREMENTS.md` (`-if GTiff`), the comments of `Client.Timeout` and of `expanded.tif`, and the section Tests of `README.md`.
+- `CGO_ENABLED=0 go test ./...` passed, `go vet ./...` passed, `gofmt -l cmd internal` printed nothing. `commands.golden` is not changed.
+- Not checked: the web tests (no web file changed), and the log line in a running server.

@@ -238,7 +238,7 @@ Rules for running them:
 
 ### GDAL commands for the map
 
-Added on 28 December 2026. They use GDAL 3.13.4 and the same rules as above. The server now needs `gdalwarp` and `gdaltransform` too. Every command that opens the upload has `-if GTiff`, except `gdaltransform`, which has no such option.
+Added on 28 December 2026. They use GDAL 3.13.4 and the same rules as above. The server now needs `gdalwarp` and `gdaltransform` too. Every command that opens the upload directly has `-if GTiff`, except `gdaltransform`, which has no such option. A command that reads a VRT does not have it.
 
 The first map or tile request for an image prepares it, also for old uploads. The server writes `data/images/{id}/map/`:
 

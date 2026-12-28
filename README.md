@@ -113,6 +113,8 @@ go test ./...
 npm --prefix web test
 ```
 
+`TestCommands` compares the GDAL commands with `commands.golden`. Some numbers in them come from GDAL, so another GDAL version can change them. Read the difference first, and use `-update` only when it is expected.
+
 One test:
 
 ```powershell

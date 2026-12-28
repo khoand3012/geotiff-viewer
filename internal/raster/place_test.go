@@ -224,6 +224,8 @@ func TestPrepareMapNotPlaced(t *testing.T) {
 		{"UTM across 180", "EPSG:32701", "100000 8200000 240000 8060000", domain.ReasonCrosses180},
 		{"degrees across 180", "EPSG:4326", "179 -10 181 -12", domain.ReasonCrosses180},
 		{"the world from 0 to 360", "EPSG:4326", "0 90 360 -90", domain.ReasonCrosses180},
+		// GDAL cannot convert the image centre, at 105 degrees north.
+		{"the centre north of the pole", "EPSG:4326", "-180 150 180 60", domain.ReasonCrosses180},
 		{"on the moon", "IAU_2015:30100", "10 20 20 10", domain.ReasonNotConvertible},
 		{"geocentric CRS", "EPSG:4978", "0 400 400 0", domain.ReasonNotConvertible},
 	}

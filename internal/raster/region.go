@@ -39,6 +39,7 @@ func (r Renderer) Region(ctx context.Context, src, dir string, win domain.Window
 			return err
 		}
 		defer os.RemoveAll(tmp)
+		// A GeoTIFF too, so upload(src) below keeps the same settings for it.
 		colours := filepath.Join(tmp, "expanded.tif")
 		options := expanded(gdal.GTiff, d.Bands[0])
 		options.Window, options.Size = cut, size
