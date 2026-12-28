@@ -88,3 +88,22 @@ Thumbnail option `average` changed to `bilinear` in `render.go`, then changed ba
 
 - Another computer or another GDAL version. The `-scale` values and the `-te` numbers come from GDAL results and from float arithmetic, so they can differ there. Then the file must be written again with the old code.
 - Failure paths record no other command: a CRS that cannot be converted and an approximate position stop after, or repeat, commands that are recorded.
+
+## After the review
+
+Three findings, all fixed in `commands_test.go` and the golden file. `render.go` and `place.go` are the same as in commit 71e52df.
+
+1. All `-scale_N` values were whole numbers. The values of `emptyBand` are now divided by 7. The file has `-scale_1 0.1428571492433548 13.857142448425293 0 255`.
+2. The points for `gdaltransform` had no fractions. The case "wide" is now 401 x 399: `stdin "200.5 199.5\n201.5 199.5\n"`.
+3. Added: "small colour table" (`Inspect`, `Render`, no `-outsize` for the colours), "control points: Tile, from the base" (`base.vrt` with `-tps`, at `MinZoom-1`, because `MinZoom` still reads level 0 for this small image), and "colour table with control points" (`PrepareMap`, one `Tile`).
+
+The file now has 88 commands: `gdalinfo` 19, `gdal_translate` 50, `gdalwarp` 17, `gdaltransform` 2. This replaces the counts above.
+
+Proof, each change made for one run and then reverted with `git checkout`:
+
+- `formatFloat` with `%.6g`: FAIL. The first difference is a `-te` line. A second run with `-update` showed that the `-scale` lines differ too (`0.142857 13.8571`); the golden file was then restored.
+- Points with `%.0f`: FAIL, `got: stdin "200 200\n202 200\n"`, `want: stdin "200.5 199.5\n201.5 199.5\n"`.
+
+Golden file, compared block by block with 71e52df: no block removed; 5 blocks added; changed only "wide: PrepareMap" and "band without values: Render".
+
+Checks: `TestCommands` 3 times ok; all of `internal/raster` ok; other packages ok; `go vet ./...` exit 0; `gofmt -l cmd internal` empty.

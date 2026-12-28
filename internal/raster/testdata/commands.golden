@@ -545,6 +545,21 @@ gdalwarp
   file <tmp>/control-points/out/tile-11.webp
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== control points: Tile, from the base
+gdalwarp
+  -co QUALITY=80
+  -dstalpha
+  -of WEBP
+  -q
+  -r average
+  -t_srs EPSG:3857
+  -te 1.314961484995544e+07 1.5654303392804104e+06 1.3462700917811522e+07 1.8785164071364924e+06
+  -tps
+  -ts 512 512
+  file <tmp>/control-points/image/map/base.vrt
+  file <tmp>/control-points/out/tile-7.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 == wide: PrepareMap
 gdalinfo
   -if GTiff
@@ -571,7 +586,7 @@ gdaltransform
   file <tmp>/wide/image/original.tif
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
-  stdin "200 200\n201 200\n"
+  stdin "200.5 199.5\n201.5 199.5\n"
 gdalwarp
   -of VRT
   -q
@@ -606,7 +621,7 @@ gdal_translate
 gdal_translate
   -if GTiff
   -of VRT
-  -outsize 400 400
+  -outsize 401 399
   -q
   file <tmp>/wide/image/original.tif
   file <tmp>/wide/image/map-*/position.vrt
@@ -763,8 +778,8 @@ gdal_translate
   -of WEBP
   -ot Byte
   -q
-  -scale_1 1 97 0 255
-  -scale_3 1 97 0 255
+  -scale_1 0.1428571492433548 13.857142448425293 0 255
+  -scale_3 0.1428571492433548 13.857142448425293 0 255
   file <tmp>/band-without-values/image/render-*/small.tif
   file <tmp>/band-without-values/image/preview.webp
   env GDAL_PAM_ENABLED=NO
@@ -776,3 +791,136 @@ gdal_translate
   file <tmp>/band-without-values/image/preview.webp
   file <tmp>/band-without-values/image/thumbnail.webp
   env GDAL_PAM_ENABLED=NO
+== small colour table: Inspect
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/small-colour-table/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== small colour table: Render
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -expand rgb
+  -if GTiff
+  -mask mask,1
+  -of GTiff
+  -q
+  file <tmp>/small-colour-table/image/original.tif
+  file <tmp>/small-colour-table/image/render-*/small.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -ot Byte
+  -q
+  file <tmp>/small-colour-table/image/render-*/small.tif
+  file <tmp>/small-colour-table/image/preview.webp
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -co QUALITY=80
+  -of WEBP
+  -outsize 256 128
+  -q
+  -r average
+  file <tmp>/small-colour-table/image/preview.webp
+  file <tmp>/small-colour-table/image/thumbnail.webp
+  env GDAL_PAM_ENABLED=NO
+== colour table with control points: PrepareMap
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/colour-table-with-control-points/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  -tps
+  file <tmp>/colour-table-with-control-points/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalinfo
+  -json
+  file <tmp>/colour-table-with-control-points/image/map-*/grid.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  -to ONLY_BEST=YES
+  -to ALLOW_BALLPARK=NO
+  -tps
+  file <tmp>/colour-table-with-control-points/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -expand rgb
+  -if GTiff
+  -mask mask,1
+  -of VRT
+  -q
+  file <tmp>/colour-table-with-control-points/image/original.tif
+  file <tmp>/colour-table-with-control-points/image/map-*/expanded-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -colorinterp red,green,blue,alpha
+  -of VRT
+  -ot Byte
+  -q
+  file <tmp>/colour-table-with-control-points/image/map-*/expanded-0.vrt
+  file <tmp>/colour-table-with-control-points/image/map-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/colour-table-with-control-points/image/preview.webp
+  file <tmp>/colour-table-with-control-points/image/map-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -if GTiff
+  -of VRT
+  -outsize 600 300
+  -q
+  file <tmp>/colour-table-with-control-points/image/original.tif
+  file <tmp>/colour-table-with-control-points/image/map-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== colour table with control points: Tile, from a level
+gdalwarp
+  -co QUALITY=80
+  -dstalpha
+  -of WEBP
+  -q
+  -r near
+  -t_srs EPSG:3857
+  -te 1.3403997280088507e+07 1.6437018562444295e+06 1.3423565159329511e+07 1.6632697354854345e+06
+  -tps
+  -ts 512 512
+  file <tmp>/colour-table-with-control-points/image/map/level-0.vrt
+  file <tmp>/colour-table-with-control-points/out/tile-11.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR

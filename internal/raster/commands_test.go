@@ -173,13 +173,14 @@ func (r *recorder) tile(label string, p domain.Placement, z int) {
 }
 
 // emptyBand makes a 3-band Float32 file whose second band has no value to
-// measure, so that only the other two bands are stretched.
+// measure, so that only the other two bands are stretched. Their values have long
+// fractions, so that the recording sees how a number is written.
 func emptyBand(t *testing.T) string {
 	t.Helper()
 	const side = 100
 	values := make([]float32, 3*side*side)
 	for i := range values {
-		values[i] = float32(i % side)
+		values[i] = float32(i%side) / 7
 		if i/(side*side) == 1 {
 			values[i] = float32(math.NaN())
 		}
@@ -235,8 +236,12 @@ func TestCommands(t *testing.T) {
 	r.setUp()
 	p = r.prepareMap()
 	r.tile("from a level", p, p.MaxZoom)
+	// MinZoom still reads level 0 for this small image.
+	r.tile("from the base", p, p.MinZoom-1)
 
-	r = record("wide", located(t, "EPSG:4326", "-180 90 180 -90"))
+	// Odd sides, so that the points for gdaltransform have fractions.
+	r = record("wide", translate(t, "scene_a_no_crs.tif", "-outsize", "401", "399",
+		"-a_srs", "EPSG:4326", "-a_ullr", "-180", "90", "180", "-90"))
 	r.setUp()
 	r.prepareMap()
 
@@ -257,6 +262,18 @@ func TestCommands(t *testing.T) {
 
 	r = record("band without values", emptyBand(t))
 	r.render()
+
+	// No size for the expanded colours: the image is not larger than the preview.
+	r = record("small colour table", classMap(t))
+	r.render()
+
+	r = record("colour table with control points", classMap(t, "-a_srs", "EPSG:4326",
+		"-gcp", "0", "0", "120", "15", "-gcp", "600", "0", "121", "15",
+		"-gcp", "0", "300", "120", "14.5", "-gcp", "600", "300", "121", "14.5",
+		"-gcp", "300", "150", "120.5", "14.75"))
+	r.setUp()
+	p = r.prepareMap()
+	r.tile("from a level", p, p.MaxZoom)
 
 	got := text.String()
 	golden := filepath.Join("testdata", "commands.golden")
