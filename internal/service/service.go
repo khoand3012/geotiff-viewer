@@ -6,6 +6,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sync"
 
 	"geotiff-viewer/internal/domain"
 )
@@ -46,11 +48,14 @@ type Service struct {
 	records  Records
 	renderer Renderer
 	cfg      Config
+	locks    sync.Map      // image id to the lock of its preparation
+	jobs     chan struct{} // one place for each tile command that runs
 }
 
 // New returns a service that keeps its files in cfg.DataDir.
 func New(records Records, renderer Renderer, cfg Config) *Service {
-	return &Service{records: records, renderer: renderer, cfg: cfg}
+	return &Service{records: records, renderer: renderer, cfg: cfg,
+		jobs: make(chan struct{}, min(maxJobs, runtime.NumCPU()))}
 }
 
 // List returns the images that are not hidden, newest first.
