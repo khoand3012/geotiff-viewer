@@ -43,7 +43,8 @@ export default function ImagePage({ id }: { id: string }) {
   }
 
   return (
-    <main className="image-page">
+    // With `image-page`, styles.css keeps no room for a scroll bar.
+    <main className="image-page h-dvh max-w-none p-0">
       <ImageView image={image} />
     </main>
   )

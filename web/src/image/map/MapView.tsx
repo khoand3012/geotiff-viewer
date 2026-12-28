@@ -62,8 +62,11 @@ export default function MapView({ placement }: { placement: Placed }) {
 
   return (
     <div className="picture">
-      <div className="map-target" ref={targetRef} />
-      <div className="map-messages">
+      {/* styles.css finds the credit of the map by `map-target`. */}
+      <div className="map-target absolute inset-0" ref={targetRef} />
+      {/* Above the attribution, which can take two lines on a narrow screen. A
+          drag on a message moves the map. */}
+      <div className="pointer-events-none absolute right-4 bottom-14 left-4 flex flex-col items-start gap-2">
         {basemapFailed && (
           <p className="message picture-message" role="alert">
             The basemap could not be loaded.

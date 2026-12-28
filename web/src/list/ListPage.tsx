@@ -123,7 +123,7 @@ export default function ListPage() {
               />
             </a>
             <div className="flex flex-1 flex-col px-4 pt-3.5 pb-4">
-              <h2 className="mb-1 text-[1rem] leading-snug font-semibold wrap-anywhere">{image.original_name}</h2>
+              <h2 className="mb-1 leading-snug font-semibold wrap-anywhere">{image.original_name}</h2>
               <p className={detail}>
                 <time dateTime={image.uploaded_at}>{new Date(image.uploaded_at).toLocaleString()}</time>
               </p>

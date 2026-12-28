@@ -133,6 +133,8 @@ App ──> list ──> image ──> image/picture ──> shared
 
 `npm --prefix web run lint` checks these rules, except in test files. The rule is in `web/.oxlintrc.json`. It does not see the type `typeof import('...')`, a dynamic import with a template literal, or `import.meta.glob`. It also does not check which file of `image` the list opens, and `picture` and `map` can import a new file directly in `image` unless its name is like `ImageXyz`.
 
+Styles are Tailwind classes on the element. `web/src/styles.css` has only the theme, the base rules, the classes that several folders or both viewers share, and the rules for OpenLayers.
+
 ## Tests
 
 ```powershell

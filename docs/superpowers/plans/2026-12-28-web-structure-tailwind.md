@@ -208,12 +208,12 @@ Run in the project folder. The first three do not depend on each other, so run t
 **Interfaces:**
 - Consumes: the theme colours of Task 3.
 
-- [ ] **Step 1: Convert** `ImageView`, `ImageDialog` and `ImagePage`. Use `backdrop:` for the background of the dialog, and `h-dvh` without the old `100vh` fallback: every browser that Tailwind 4 supports knows `dvh`.
-- [ ] **Step 2: Convert** `PictureViewer` and `MapView`. Keep the class names `sharp`, `loaded`, `pixelated` and `movable` next to the Tailwind classes.
-- [ ] **Step 3: Keep these as component classes,** because both viewers use them: `.picture`, `.zoom` and its buttons, `.picture-message`. Keep the rules for `html:has(...)`, the animation `appear`, and the `.ol-attribution` rules in `styles.css`. If `html:not(:has(.image-page))` stays, `ImagePage` keeps the class `image-page`.
-- [ ] **Step 4: Delete the rules that nothing uses.** For each class still in `styles.css`, search `web/src` and `ol` for it.
-- [ ] **Step 5: Run tests, lint and build,** then the browser check of the dialog and the page, with `scene_c_utm.tif` (map), `scene_a_no_crs.tif` (plain picture), and an image over 2048 pixels without a position but with transparent corners (sharp picture). Also check a touch screen size and reduced motion.
-- [ ] **Step 6: Commit:** `refactor: style the whole image with Tailwind`
+- [x] **Step 1: Convert** `ImageView`, `ImageDialog` and `ImagePage`. Use `backdrop:` for the background of the dialog, and `h-dvh` without the old `100vh` fallback: every browser that Tailwind 4 supports knows `dvh`.
+- [x] **Step 2: Convert** `PictureViewer` and `MapView`. Keep the class names `sharp`, `loaded`, `pixelated` and `movable` next to the Tailwind classes.
+- [x] **Step 3: Keep these as component classes,** because both viewers use them: `.picture`, `.zoom` and its buttons, `.picture-message`. Keep the rules for `html:has(...)`, the animation `appear`, and the `.ol-attribution` rules in `styles.css`. If `html:not(:has(.image-page))` stays, `ImagePage` keeps the class `image-page`.
+- [x] **Step 4: Delete the rules that nothing uses.** For each class still in `styles.css`, search `web/src` and `ol` for it.
+- [x] **Step 5: Run tests, lint and build,** then the browser check of the dialog and the page, with `scene_c_utm.tif` (map), `scene_a_no_crs.tif` (plain picture), and an image over 2048 pixels without a position but with transparent corners (sharp picture). Also check a touch screen size and reduced motion.
+- [x] **Step 6: Commit:** `refactor: style the whole image with Tailwind`
 
 ## Not changed
 

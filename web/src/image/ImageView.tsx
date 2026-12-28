@@ -24,16 +24,21 @@ function bandText({ band_count, band_names }: ImageRecord): string {
   return `${count} (${band_names.map((name) => name || 'unnamed').join(', ')})`
 }
 
+const centred = 'absolute inset-0 m-0 grid place-content-center' // a text in the empty frame
+const note = 'note m-0 rounded-[999px] border border-current px-2.5 py-0.5 text-[0.8125rem] text-warning'
+const label = 'text-[0.75rem] text-muted' // of one detail
+const value = 'wrap-anywhere tabular-nums'
+
 // In the place of the picture, until it or the map can be shown.
 const waiting = (
   <div className="picture">
-    <p className="picture-wait">Loading…</p>
+    <p className={centred}>Loading…</p>
   </div>
 )
 
 const removed = (
   <div className="picture">
-    <p className="picture-wait" role="alert">
+    <p className={centred} role="alert">
       Image not found
     </p>
   </div>
@@ -43,7 +48,7 @@ const removed = (
 function PlainPicture({ image, message }: { image: ImageRecord; message: string }) {
   return (
     <>
-      <p className="message view-message" role="alert">
+      <p className="message m-0 px-5 py-2" role="alert">
         {message}
       </p>
       <PictureViewer image={image} />
@@ -107,38 +112,39 @@ function OneImage({ image, children }: Props) {
   }
 
   return (
-    <div className="image-view">
-      <header className="image-head">
-        <div className="image-info">
-          <h1>{image.original_name}</h1>
-          {answer && !answer.placed && <p className="note">{BADGES[answer.reason]}</p>}
-          {image.bands_assumed && <p className="note">Band order assumed</p>}
+    // The picture takes the space that the details leave.
+    <div className="flex h-full flex-col">
+      <header className="flex items-start gap-4 border-b border-b-line bg-surface px-5 py-3 max-sm:px-4">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-10 gap-y-3">
+          <h1 className="text-[1.125rem] wrap-anywhere">{image.original_name}</h1>
+          {answer && !answer.placed && <p className={note}>{BADGES[answer.reason]}</p>}
+          {image.bands_assumed && <p className={note}>Band order assumed</p>}
           {placed?.source === 'control_points' && (
-            <p className="note">Position from control points</p>
+            <p className={note}>Position from control points</p>
           )}
-          {placed?.approximate && <p className="note">Approximate position</p>}
-          <dl>
+          {placed?.approximate && <p className={note}>Approximate position</p>}
+          <dl className="flex flex-wrap gap-x-7 gap-y-2 text-[0.875rem] leading-snug">
             <div>
-              <dt>Size</dt>
-              <dd>
+              <dt className={label}>Size</dt>
+              <dd className={value}>
                 {image.width} × {image.height} pixels
               </dd>
             </div>
             <div>
-              <dt>Bands</dt>
-              <dd>{bandText(image)}</dd>
+              <dt className={label}>Bands</dt>
+              <dd className={value}>{bandText(image)}</dd>
             </div>
             <div>
-              <dt>Data type</dt>
-              <dd>{image.data_type}</dd>
+              <dt className={label}>Data type</dt>
+              <dd className={value}>{image.data_type}</dd>
             </div>
             <div>
-              <dt>CRS</dt>
-              <dd>{placed?.crs ?? image.crs ?? 'No CRS'}</dd>
+              <dt className={label}>CRS</dt>
+              <dd className={value}>{placed?.crs ?? image.crs ?? 'No CRS'}</dd>
             </div>
             <div>
-              <dt>Pixel size</dt>
-              <dd>
+              <dt className={label}>Pixel size</dt>
+              <dd className={value}>
                 {image.pixel_size
                   ? `${image.pixel_size[0]} × ${image.pixel_size[1]} (CRS units)`
                   : 'Not known'}

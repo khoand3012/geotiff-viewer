@@ -56,7 +56,7 @@ A script in headless Chrome ran the same steps on a build of `5ce27c8` and on th
 | After Task 3 | 12753 | 3697 bytes |
 | After Task 4 | 15558 | 4466 bytes |
 
-The class rules of the whole image are still there, next to the new utilities. Task 5 removes most of them. Tailwind also makes utilities from words in the source files: `invisible` (from the comment about the file input), `visible`, `static`, `hidden`, `rounded` and `border` are used by no element.
+The class rules of the whole image are still there, next to the new utilities. Task 5 removes most of them. Tailwind also makes utilities from words in the source files: `invisible` (from the comment about the file input), `visible`, `static`, `hidden` and `rounded` are used by no element. `border` is used by the list.
 
 ## Not checked
 

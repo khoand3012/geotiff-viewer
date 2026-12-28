@@ -55,6 +55,9 @@ function withView(state: State, view: View): State {
 
 const stop = (event: SyntheticEvent) => event.stopPropagation()
 
+// A picture whose size and place the app gives.
+const placed = 'absolute max-h-none max-w-none object-fill'
+
 export default function PictureViewer({ image }: { image: ImageRecord }) {
   const { id, width, height } = image
   const frameRef = useRef<HTMLDivElement>(null)
@@ -202,11 +205,11 @@ export default function PictureViewer({ image }: { image: ImageRecord }) {
   let message: string | null = null
   if (previewFailed) message = 'The picture could not be loaded.'
   else if (failed || sharp.some((s) => s.broken)) message = 'The sharp picture could not be loaded.'
-  const pixelated = view && view.scale > 1 ? ' pixelated' : ''
+  const pixelated = view && view.scale > 1 ? ' pixelated [image-rendering:pixelated]' : ''
 
   return (
     <div
-      className={movable ? 'picture movable' : 'picture'}
+      className={movable ? 'picture movable cursor-grab active:cursor-grabbing' : 'picture'}
       ref={frameRef}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
@@ -215,19 +218,24 @@ export default function PictureViewer({ image }: { image: ImageRecord }) {
       onLostPointerCapture={endDrag}
       onDoubleClick={fit}
     >
+      {/* Until the frame is measured: a small picture keeps its own size, in
+          the middle. */}
       <img
-        className={view && `placed${pixelated}`}
+        className={view ? `${placed}${pixelated}` : 'absolute inset-0 m-auto max-h-full max-w-full object-contain'}
         style={view && placeOf(view, { x: 0, y: 0, width, height })}
         src={`/api/images/${id}/preview`}
         alt={image.original_name}
         draggable={false}
         onError={() => setPreviewFailed(true)}
       />
+      {/* A sharp picture is hidden until the browser has read it. Then its grey
+          background covers the blurry picture, also where the sharp one is
+          transparent, so that no blurry edge shows through. */}
       {view &&
         sharp.map((s) => (
           <img
             key={s.url}
-            className={`placed sharp${s.loaded ? ' loaded' : ''}${pixelated}`}
+            className={`sharp ${placed} ${s.loaded ? 'loaded bg-canvas' : 'opacity-0'}${pixelated}`}
             style={placeOf(view, s.area)}
             src={s.url}
             alt=""
@@ -245,7 +253,7 @@ export default function PictureViewer({ image }: { image: ImageRecord }) {
           />
         ))}
       {message && (
-        <p className="message picture-message" role="alert">
+        <p className="message picture-message absolute right-4 bottom-4 left-4" role="alert">
           {message}
         </p>
       )}
