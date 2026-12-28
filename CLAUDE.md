@@ -16,3 +16,9 @@ When two sources disagree, the higher one wins:
 3. The research: [the report](docs/research/displaying-geotiff-on-the-web.md) and the notes in `docs/research/notes/`
 
 The implementation plan is a work list, not a source of truth. When you find a difference, tell the user and correct the lower document. Do not change working code only to match a document. A requirement that is not built yet is not a difference: it is work to do.
+
+## Workflow
+
+For every change that needs a plan, use the skill [build-plan](.claude/skills/build-plan/SKILL.md). It uses the agents in `.claude/agents/`: `implementer`, `task-reviewer` and `branch-reviewer`. Make a small change directly, with a test.
+
+The user decides about the approach. Stop, explain the reason and wait for the answer before you change it.
