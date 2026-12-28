@@ -27,7 +27,7 @@ func TileBounds(z, x, y int) [4]float64 {
 // and resolution is the width of one image pixel, both in metres.
 //
 // min is the largest zoom where the image fits in the size of one tile. max is
-// the first zoom that shows every image pixel, plus 2.
+// the first zoom that shows every image pixel, plus 2. Neither is below 0.
 func zoomRange(extent [4]float64, resolution float64) (min, max int) {
 	const rounding = 1e-6 // against rounding errors at a whole zoom
 
@@ -37,6 +37,9 @@ func zoomRange(extent [4]float64, resolution float64) (min, max int) {
 		min = 0
 	}
 	max = int(math.Ceil(math.Log2(pixelWidth(0)/resolution)-rounding)) + 2
+	if max < 0 { // an image with very large pixels
+		max = 0
+	}
 	if min > max { // a very small image
 		min = max
 	}

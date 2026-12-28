@@ -87,3 +87,36 @@ Command: `git add internal/raster docs/reports/map-tiles-task-1-report.md`, then
 
 - `Source` and `Reason` are not stored in the database. The later tasks read them again with `gdalinfo`.
 - The `Reason` constants `not_convertible`, `outside_map` and `crosses_180` are not used yet. Task 2 uses them.
+
+## Fixes after the review
+
+The review found four points.
+
+1. `zoomRange` could return negative zooms. For 36 x 18 pixels of the whole world it gave (-1, -1). Now `max` is at least 0. This rule comes before the rule "`min` is not larger than `max`".
+2. With `Source` = `control_points`, `Info.CRS` gave the name of the main CRS when there was one (for example a local CRS). Now it is always the CRS of the control points. I changed the comment of the field. This also applies to a file with a normal main CRS, control points and no geotransform.
+3. New test row: a normal main CRS, no geotransform, control points without a CRS gives `no_position`.
+4. New test cases in `TestZoomRange`: a wide extent and a tall extent.
+
+Failing run, with the new tests and the old code. Command: `go test -count=1 ./internal/raster/ -run "ParseInfo|TileBounds|ZoomRange"`
+
+```
+--- FAIL: TestParseInfoPosition (0.22s)
+    --- FAIL: TestParseInfoPosition/local_CRS_ENGCRS_and_control_points (0.00s)
+        info_test.go:123: ParseInfo() source "control_points", reason "", CRS "Site grid", want "control_points", "", "WGS 84"
+    --- FAIL: TestParseInfoPosition/local_CRS_LOCAL_CS_and_control_points (0.00s)
+        info_test.go:123: ParseInfo() source "control_points", reason "", CRS "Site grid", want "control_points", "", "WGS 84"
+--- FAIL: TestZoomRange (0.00s)
+    --- FAIL: TestZoomRange/36_x_18_pixels_of_the_whole_world (0.00s)
+        mercator_test.go:40: zoomRange() = -1, -1, want 0, 0
+FAIL
+```
+
+The tests for points 3 and 4 passed at once. The code already did this correctly; they now protect it.
+
+Passing run, same command:
+
+```
+ok  	geotiff-viewer/internal/raster	2.266s
+```
+
+`go test -count=1 ./...` passed (`api`, `raster`, `store`). `go vet ./...` passed. `gofmt -l internal cmd` printed nothing (after `gofmt -w` on the field spacing in `info.go`).

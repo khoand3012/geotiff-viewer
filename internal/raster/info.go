@@ -39,8 +39,10 @@ const (
 type Info struct {
 	Width, Height int
 	Bands         []Band
-	CRS           *string     // "WGS 84 / UTM zone 51N (EPSG:32651)"; nil when none
-	PixelSize     *[2]float64 // width, height, both positive; nil when no geotransform
+	// CRS is a name such as "WGS 84 / UTM zone 51N (EPSG:32651)", nil when none.
+	// With Source control_points it is the CRS of the control points.
+	CRS       *string
+	PixelSize *[2]float64 // width, height, both positive; nil when no geotransform
 
 	// Exactly one of the next two is not empty.
 	Source string // how the image is placed
@@ -119,6 +121,7 @@ func ParseInfo(gdalJSON []byte) (Info, error) {
 		info.Source = SourceGeotransform
 	case len(doc.GCPs.List) > 0 && gcpWKT != "" && !isLocal(gcpWKT):
 		info.Source = SourceControlPoints
+		info.CRS = crsName(gcpWKT) // the main CRS does not place the image
 	case wkt == "" && gcpWKT == "":
 		info.Reason = ReasonNoCRS
 	case isLocal(wkt) || isLocal(gcpWKT):
