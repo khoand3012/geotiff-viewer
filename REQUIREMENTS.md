@@ -26,7 +26,7 @@ If sources disagree, the code wins, then this document, then the research report
 | --- | --- | --- |
 | Whole image | One picture that fits the page, with zoom and pan to full detail | Chosen by the project owner after phase 1 worked |
 | Where the whole image opens | In a modal over the list, not in a new tab. The image's own address (`/images/{id}`) still works | Chosen by the project owner. This differs from the original task |
-| Zoom method | The page zooms the large picture. When it stops moving, the server cuts the visible area from the original file. No tiles | One GDAL command took 0.6 seconds or less on the 10,980-pixel images. No tile files and no map library are needed |
+| Zoom method | The page zooms the large picture. When it stops moving, the server cuts the visible area from the original file. No tiles. (The map uses tiles, see 28 December below) | One GDAL command took 0.6 seconds or less on the 10,980-pixel images. No tile files and no map library are needed |
 | Picture format | WebP for both pictures | Small files, with transparency. One format is simpler to create and test |
 | Thumbnail | 256 pixels, made from the large picture with average resampling | Avoids reading the GeoTIFF twice. Averaging prevents a grainy thumbnail |
 | Resampling of the large picture | GDAL's default (nearest pixel) | Does not slow down the first read of a large file |
@@ -49,11 +49,20 @@ If sources disagree, the code wins, then this document, then the research report
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See [the research report](docs/research/displaying-geotiff-on-the-web.md) | Reviewed by the project owner |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
+**Decided on 28 December 2026** (images on a world map, part 1). The full rules are in [the map tiles design](docs/superpowers/specs/2026-12-28-map-tiles-design.md). The server part is built. The web pages do not show a map yet.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Images on a map | The server makes 512-pixel tiles in Web Mercator (EPSG:3857) on request. It makes no tiles at upload and keeps no tile files. The browser can keep them | Stretching the picture between its four corners was up to 484 m wrong. All tiles at upload would be 3,073 files for one Sentinel-2 image |
+| Who reprojects | The server, from the CRS of the file | Exact position, down to single pixels |
+| Basemap | OpenStreetMap, online. For the map page, which is not built yet. The basemap provider then learns which place is viewed. The image is not sent | Chosen by the project owner |
+| Images that cannot be placed | No guess of a CRS, no companion files (`.tfw`, `.aux.xml`), no RPC data. The server gives the reason | A wrong place is worse than no place |
+
 **Assumptions, used unless the project owner changes them:**
 
 | Question | Assumption |
 | --- | --- |
-| Should the image be shown on a map, with a basemap? | No. Some files have no CRS and could not be placed on a map |
+| Should the image be shown on a map, with a basemap? | Yes, since 28 December 2026, see the decisions above. An image that cannot be placed, for example without a CRS, is still shown in the modal |
 | Does the grading require the course stack (FastAPI and rasterio)? | No |
 | Must uploads still be there after a restart? | Yes |
 | Who will use it, and where will it run? | One user on a local machine, and viewers on the office network during the demo. No login |
@@ -154,7 +163,8 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 | Backend | Go 1.27.5 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
 | Read GeoTIFF | `gdalinfo -json` and `gdal_translate` | Read metadata and small versions of large files |
 | Brightness | Go calculates the percentiles, and `gdal_translate -scale` applies them | GDAL has no direct option for a 2nd to 98th percentile stretch |
-| Create WebP | `gdal_translate` | Go's own packages cannot write WebP |
+| Create WebP | `gdal_translate`, and `gdalwarp` for map tiles | Go's own packages cannot write WebP |
+| Map tiles | `gdalwarp`, and `gdaltransform` to check the position | Reprojects to Web Mercator |
 | Image details | SQLite, with the `modernc.org/sqlite` driver | No server to set up, and no C compiler needed. Can move to PostgreSQL later |
 | Files | A local `data/` folder, not in Git | Simple. Can move to object storage later |
 
@@ -185,9 +195,33 @@ Rules for running them:
 - Pass arguments as a list, never through a shell. Never put the user's file name in a command.
 - Set a time limit for each command. Proposal: 60 seconds.
 - Use the exit code to decide if a command failed. GDAL printed an error for `multispectral_4band_cog.tif` but still succeeded.
-- Use `EMPTY_DIR` only in steps 1, 2 and 6. In step 3 it makes GDAL fail without a message.
+- Of steps 1 to 6, use `EMPTY_DIR` only in 1, 2 and 6. In step 3 it makes GDAL fail without a message. The map commands are below.
 - Set `GDAL_PAM_ENABLED=NO`, so that GDAL does not write extra `.aux.xml` files.
 - Delete temporary files after success and after failure.
+
+### GDAL commands for the map
+
+Added on 28 December 2026. They use GDAL 3.13.4 and the same rules as above. The server now needs `gdalwarp` and `gdaltransform` too.
+
+The first request for an image on the map prepares it, also for old uploads. The server writes `data/images/{id}/map/`:
+
+1. `gdalinfo -json -if GTiff` decides if the image can be placed: it needs a CRS that is not local, and a geotransform or control points. Never decide this from the exit code of `gdalwarp`.
+2. `gdalwarp -q -of VRT -t_srs EPSG:3857 [-tps] original.tif grid.vrt`, then `gdalinfo -json grid.vrt`, gives the extent and the pixel width on the map. `-tps` is used only for control points.
+3. Only for an extent at least 25% of the world wide: `gdaltransform -t_srs EPSG:3857 -output_xy [-tps] original.tif` converts the image centre and the point one pixel to its right. This finds images that cross the 180° line.
+4. The command of step 2 again, with `-to ONLY_BEST=YES -to ALLOW_BALLPARK=NO`. If only this one fails, the position is marked as approximate.
+5. `level-0.vrt`, `level-1.vrt`, …: `gdal_translate -of VRT` with the bands, mask and `-scale` values of `display.json`, as in step 6. Level `k` is 2^k times smaller. Level 0 is always made, and more levels while the longest side is over 2048 pixels. For a colour table, an `expanded-K.vrt` in colour comes first.
+6. `base.vrt`: `preview.webp` with the position data of the original. Zoomed-out tiles use it, so they do not read the large original.
+7. `map.json` keeps the answer. An image that cannot be placed is also remembered there.
+
+**VRT rule:** each VRT names its source relative to itself, so that the data folder can be moved. The folder `map/` is written under a temporary name and then renamed.
+
+One tile is one command:
+
+`gdalwarp -q -of WEBP -co QUALITY=80 -t_srs EPSG:3857 -te WEST SOUTH EAST NORTH -ts 512 512 -dstalpha -r near [-tps] level-K.vrt tile.webp`
+
+It uses the largest level whose pixels are not larger than the pixels of the tile. If that level is not made, it uses `base.vrt` with `-r average`. The tile is written to the temporary folder of the system. At most 8 tile commands run at the same time, or the number of processors if that is lower.
+
+`EMPTY_DIR` is on for every command that opens the upload, directly or through a VRT.
 
 ### API
 
@@ -200,12 +234,21 @@ Rules for running them:
 | `GET /api/images/{id}/thumbnail` | Small WebP | 200 | 404 |
 | `GET /api/images/{id}/preview` | Large WebP | 200 | 404 |
 | `GET /api/images/{id}/region?x=&y=&width=&height=` | WebP of one area, given in pixels of the original image. Longest side 2048 pixels at most, never enlarged | 200 | 400 the area is missing or not inside the image, 404 |
+| `GET /api/images/{id}/map` | Says if the image can be placed on the map, and where | 200, also for an image that cannot be placed | 404 `Image not found.` |
+| `GET /api/images/{id}/tiles/{z}/{x}/{y}` | One map tile: WebP, 512 × 512 pixels, transparent outside the image | 200 | 400 `This map tile does not exist.`, 404 (see below) |
 
 Any request can also return 500, for a GDAL time limit or an unexpected error. Every error has a clear message.
 
+**The two map addresses** ([full rules](docs/superpowers/specs/2026-12-28-map-tiles-design.md)):
+
+- `/map` for a placed image: `placed` (true), `crs`, `source` (`geotransform` or `control_points`), `approximate`, `extent` (west, south, east, north in EPSG:3857 metres), `min_zoom`, `max_zoom` and `tiles` (the tile address with `{z}`, `{x}`, `{y}` and `?v=1`).
+- `/map` for other images: `{"placed": false, "reason": ...}`. The reasons are `no_crs`, `local_crs`, `no_position`, `not_convertible`, `outside_map` and `crosses_180`.
+- Tiles use the normal web map numbering (`y` = 0 in the north), with 512-pixel tiles. 400: a value is not a whole number, the zoom is outside `min_zoom` to `max_zoom`, or the number is outside the grid. 404 `This map tile does not exist.`: the tile does not touch the extent, or the image is not placed. 404 `Image not found.`: unknown or hidden image.
+- A tile with status 200 has `Cache-Control: private, max-age=31536000, immutable`.
+
 ### Image record
 
-`id` (UUID), `original_name`, `uploaded_at` (UTC), `file_size`, `width`, `height`, `band_count`, `band_names`, `data_type`, `nodata`, `crs` (can be empty), `pixel_size` (can be empty), `bands_assumed` (true or false). The database also keeps `hidden`, which the API does not return.
+`id` (UUID), `original_name`, `uploaded_at` (UTC), `file_size`, `width`, `height`, `band_count`, `band_names`, `data_type`, `nodata`, `crs` (can be empty; for new uploads, the CRS of the control points when there is no other), `pixel_size` (can be empty), `bands_assumed` (true or false). The database also keeps `hidden`, which the API does not return.
 
 ## 7. Quality and safety
 

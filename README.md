@@ -8,6 +8,8 @@ A local web app for GeoTIFF images. You can:
 - zoom in and move around that image, down to single pixels of the original file,
 - remove an image from the list.
 
+The server can also say where an image is on a world map, and make map tiles of it. The web pages do not show a map yet.
+
 A Go server uses the GDAL command-line tools to make WebP pictures. The web pages use React. [REQUIREMENTS.md](REQUIREMENTS.md) has the scope and the decisions.
 
 ## Install
@@ -21,7 +23,7 @@ The commands are for PowerShell on Windows. Run them in the project folder.
 | GDAL | tested with 3.13.4 from OSGeo4W | `gdalinfo --version` |
 | GNU Make (optional) | tested with 4.4.1, from `winget install ezwinports.make` | `make --version` |
 
-The server needs `gdalinfo` and `gdal_translate` on the PATH. If `gdalinfo --version` fails, find the `bin` folder of OSGeo4W, for example `C:\OSGeo4W\bin`. Add it to the `Path` variable in the Windows environment variables. Then open a new terminal.
+The server needs four GDAL tools on the PATH: `gdalinfo`, `gdal_translate`, `gdalwarp` and `gdaltransform`. It does not start without them. If `gdalinfo --version` fails, find the `bin` folder of OSGeo4W, for example `C:\OSGeo4W\bin`. Add it to the `Path` variable in the Windows environment variables. Then open a new terminal.
 
 ## Build and run
 
@@ -107,8 +109,9 @@ go run ./cmd/server -addr 0.0.0.0:8080
 
 ## Known limits
 
-- The delete button only hides an image. It does not free disk space. There is no restore.
-- If the server stops during an upload, the unfinished folder stays in `data/images`. Remove it by hand. The server does not clean up.
+- The delete button only hides an image. It does not free disk space. There is no restore. A browser can keep map tiles of a removed image in its cache.
+- On the map, an image that crosses the 180° line is not placed. An image that is partly north or south of about 85° is cut there. A wrong CRS in the file gives a wrong place.
+- If the server stops during an upload, the unfinished folder stays in `data/images`. Remove it by hand. A stop during the first map request of an image can leave a `map-*` folder in the folder of that image. The server does not clean up.
 - If you cancel an upload while the server saves the record, the list can show an entry without files. This is very rare. Remove it with the delete button.
 - A web page open in your browser can add files to the app. This is not blocked. Add a check before any production use.
 - There is no limit on the number of pixels. A small harmful file can use much time or memory. Each GDAL command stops after 60 seconds.
@@ -119,4 +122,4 @@ go run ./cmd/server -addr 0.0.0.0:8080
 - NaN ("not a number") values that the file does not declare as NoData appear black, not transparent.
 - Files with complex numbers are rejected.
 - Upload one file at a time.
-- Not included: login, map view, editing or analysis, search, and formats other than GeoTIFF and TIFF.
+- Not included: login, a map view in the web pages (planned), editing or analysis, search, and formats other than GeoTIFF and TIFF.
