@@ -60,7 +60,7 @@ Status: **approved by the owner**, 28 December 2026, with Task 5.
 **Interfaces:**
 - Produces: `Renderer.trace func(command)`, not exported, called in `runInput` before the start of a tool. `command{Tool string; Args, Env []string; Stdin string}`. `Env` has only the settings that we add. `nil` means no recording.
 
-- [ ] **Step 1: Write `TestCommands`.** It calls the real functions with `trace` set, and compares the text of all commands with the golden file. The flag `-update` writes the file. One text block for each call:
+- [x] **Step 1: Write `TestCommands`.** It calls the real functions with `trace` set, and compares the text of all commands with the golden file. The flag `-update` writes the file. One text block for each call:
 
 | Case | File | Calls |
 | --- | --- | --- |
@@ -73,11 +73,11 @@ Status: **approved by the owner**, 28 December 2026, with Task 5.
 
 The text of one command: the tool, then the options with their values, sorted by option name (repeated options keep their order), then the files, the environment settings and the standard input. Temporary folders become `<tmp>`, with a random part of a name as `*`. The number of values of each option is a table in the test; an option that is not in the table fails the test.
 
-- [ ] **Step 2: Run it without the hook.** `go test ./internal/raster -run TestCommands`. Expected: it does not compile, `trace` is missing.
-- [ ] **Step 3: Add the hook, and write the golden file with `-update`.** Read the file: each of the four tools is there, and each option that the code can build is there at least once. List both in the report.
-- [ ] **Step 4: Run it 5 times without `-update`.** Expected: PASS each time. Change one option in `render.go`, see the test fail, and change it back.
-- [ ] **Step 5: Keep the program of today.** `go build -o <scratchpad>/before.exe ./cmd/server`. Task 4 compares with it.
-- [ ] **Step 6: All Go tests, vet, commit** `test: record the GDAL commands`
+- [x] **Step 2: Run it without the hook.** `go test ./internal/raster -run TestCommands`. Expected: it does not compile, `trace` is missing.
+- [x] **Step 3: Add the hook, and write the golden file with `-update`.** Read the file: each of the four tools is there, and each option that the code can build is there at least once. List both in the report.
+- [x] **Step 4: Run it 5 times without `-update`.** Expected: PASS each time. Change one option in `render.go`, see the test fail, and change it back.
+- [x] **Step 5: Keep the program of today.** `go build -o <scratchpad>/before.exe ./cmd/server`. Task 4 compares with it.
+- [x] **Step 6: All Go tests, vet, commit** `test: record the GDAL commands`
 
 ### Task 2: The package `internal/gdal`
 

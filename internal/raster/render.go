@@ -40,6 +40,15 @@ type display struct {
 // section 6, "GDAL commands".
 type Renderer struct {
 	Timeout time.Duration // for each GDAL command
+
+	trace func(command) // for tests, to record each command; nil records nothing
+}
+
+// command is one start of a GDAL tool. Env has only the settings that we add.
+type command struct {
+	Tool      string
+	Args, Env []string
+	Stdin     string
 }
 
 // Inspect reads the metadata of the TIFF file at src.
@@ -211,6 +220,18 @@ func (r Renderer) runInput(ctx context.Context, stdin io.Reader, readsUpload boo
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, &stdout, &stderr
+
+	if r.trace != nil {
+		var input []byte
+		if stdin != nil {
+			var err error
+			if input, err = io.ReadAll(stdin); err != nil {
+				return nil, err
+			}
+			cmd.Stdin = bytes.NewReader(input)
+		}
+		r.trace(command{Tool: tool, Args: args, Env: cmd.Env[len(os.Environ()):], Stdin: string(input)})
+	}
 
 	err := cmd.Run()
 	switch {

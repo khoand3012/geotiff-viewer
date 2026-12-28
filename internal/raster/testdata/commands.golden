@@ -1,0 +1,778 @@
+== picture bands: Inspect
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/picture-bands/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== picture bands: Render
+gdal_translate
+  -b 3
+  -b 2
+  -b 1
+  -b mask,3
+  -if GTiff
+  -of GTiff
+  -ot Float64
+  -outsize 2048 410
+  -q
+  file <tmp>/picture-bands/image/original.tif
+  file <tmp>/picture-bands/image/render-*/small.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -co INTERLEAVE=BSQ
+  -of ENVI
+  -q
+  file <tmp>/picture-bands/image/render-*/small.tif
+  file <tmp>/picture-bands/image/render-*/small.raw
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -a_nodata none
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -ot Byte
+  -q
+  -scale_1 222 2152 0 255
+  -scale_2 454 1795 0 255
+  -scale_3 240 1596 0 255
+  file <tmp>/picture-bands/image/render-*/small.tif
+  file <tmp>/picture-bands/image/preview.webp
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -co QUALITY=80
+  -of WEBP
+  -outsize 256 51
+  -q
+  -r average
+  file <tmp>/picture-bands/image/preview.webp
+  file <tmp>/picture-bands/image/thumbnail.webp
+  env GDAL_PAM_ENABLED=NO
+== picture bands: PrepareMap
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/picture-bands/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  file <tmp>/picture-bands/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalinfo
+  -json
+  file <tmp>/picture-bands/image/map-*/grid.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  -to ONLY_BEST=YES
+  -to ALLOW_BALLPARK=NO
+  file <tmp>/picture-bands/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 3
+  -b 2
+  -b 1
+  -b mask,3
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -q
+  -scale_1 222 2152 0 255
+  -scale_2 454 1795 0 255
+  -scale_3 240 1596 0 255
+  file <tmp>/picture-bands/image/original.tif
+  file <tmp>/picture-bands/image/map-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 3
+  -b 2
+  -b 1
+  -b mask,3
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -outsize 2500 500
+  -q
+  -scale_1 222 2152 0 255
+  -scale_2 454 1795 0 255
+  -scale_3 240 1596 0 255
+  file <tmp>/picture-bands/image/original.tif
+  file <tmp>/picture-bands/image/map-*/level-1.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/picture-bands/image/preview.webp
+  file <tmp>/picture-bands/image/map-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -if GTiff
+  -of VRT
+  -outsize 2048 410
+  -q
+  file <tmp>/picture-bands/image/original.tif
+  file <tmp>/picture-bands/image/map-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== picture bands: Region, reduced
+gdal_translate
+  -a_nodata none
+  -b 3
+  -b 2
+  -b 1
+  -b mask,3
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of WEBP
+  -ot Byte
+  -outsize 2048 614
+  -q
+  -scale_1 222 2152 0 255
+  -scale_2 454 1795 0 255
+  -scale_3 240 1596 0 255
+  -srcwin 10 20 3000 900
+  file <tmp>/picture-bands/image/original.tif
+  file <tmp>/picture-bands/out/region.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== picture bands: Region, not reduced
+gdal_translate
+  -a_nodata none
+  -b 3
+  -b 2
+  -b 1
+  -b mask,3
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of WEBP
+  -ot Byte
+  -q
+  -scale_1 222 2152 0 255
+  -scale_2 454 1795 0 255
+  -scale_3 240 1596 0 255
+  -srcwin 10 20 400 300
+  file <tmp>/picture-bands/image/original.tif
+  file <tmp>/picture-bands/out/region.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== picture bands: Tile, from a level
+gdalwarp
+  -co QUALITY=80
+  -dstalpha
+  -of WEBP
+  -q
+  -r near
+  -t_srs EPSG:3857
+  -te 1.3469885998470329e+07 1.665868594447132e+06 1.3470038872526899e+07 1.6660214685037024e+06
+  -ts 512 512
+  file <tmp>/picture-bands/image/map/level-0.vrt
+  file <tmp>/picture-bands/out/tile-18.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== picture bands: Tile, from the base
+gdalwarp
+  -co QUALITY=80
+  -dstalpha
+  -of WEBP
+  -q
+  -r average
+  -t_srs EPSG:3857
+  -te 1.3462700917811524e+07 1.6632697354854343e+06 1.3472484857432026e+07 1.6730536751059368e+06
+  -ts 512 512
+  file <tmp>/picture-bands/image/map/base.vrt
+  file <tmp>/picture-bands/out/tile-12.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== 8-bit colour: Inspect
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/8-bit-colour/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== 8-bit colour: Render
+gdal_translate
+  -b 3
+  -b 2
+  -b 1
+  -b mask,3
+  -if GTiff
+  -of GTiff
+  -ot Float64
+  -q
+  file <tmp>/8-bit-colour/image/original.tif
+  file <tmp>/8-bit-colour/image/render-*/small.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -ot Byte
+  -q
+  file <tmp>/8-bit-colour/image/render-*/small.tif
+  file <tmp>/8-bit-colour/image/preview.webp
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -co QUALITY=80
+  -of WEBP
+  -outsize 256 256
+  -q
+  -r average
+  file <tmp>/8-bit-colour/image/preview.webp
+  file <tmp>/8-bit-colour/image/thumbnail.webp
+  env GDAL_PAM_ENABLED=NO
+== 8-bit colour: Region, not reduced
+gdal_translate
+  -a_nodata none
+  -b 3
+  -b 2
+  -b 1
+  -b mask,3
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of WEBP
+  -ot Byte
+  -q
+  -srcwin 10 20 100 80
+  file <tmp>/8-bit-colour/image/original.tif
+  file <tmp>/8-bit-colour/out/region.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== colour table: Inspect
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/colour-table/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== colour table: Render
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -expand rgb
+  -if GTiff
+  -mask mask,1
+  -of GTiff
+  -outsize 2048 1024
+  -q
+  file <tmp>/colour-table/image/original.tif
+  file <tmp>/colour-table/image/render-*/small.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -ot Byte
+  -q
+  file <tmp>/colour-table/image/render-*/small.tif
+  file <tmp>/colour-table/image/preview.webp
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -co QUALITY=80
+  -of WEBP
+  -outsize 256 128
+  -q
+  -r average
+  file <tmp>/colour-table/image/preview.webp
+  file <tmp>/colour-table/image/thumbnail.webp
+  env GDAL_PAM_ENABLED=NO
+== colour table: PrepareMap
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/colour-table/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  file <tmp>/colour-table/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalinfo
+  -json
+  file <tmp>/colour-table/image/map-*/grid.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  -to ONLY_BEST=YES
+  -to ALLOW_BALLPARK=NO
+  file <tmp>/colour-table/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -expand rgb
+  -if GTiff
+  -mask mask,1
+  -of VRT
+  -q
+  file <tmp>/colour-table/image/original.tif
+  file <tmp>/colour-table/image/map-*/expanded-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -colorinterp red,green,blue,alpha
+  -of VRT
+  -ot Byte
+  -q
+  file <tmp>/colour-table/image/map-*/expanded-0.vrt
+  file <tmp>/colour-table/image/map-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -expand rgb
+  -if GTiff
+  -mask mask,1
+  -of VRT
+  -outsize 2500 1250
+  -q
+  file <tmp>/colour-table/image/original.tif
+  file <tmp>/colour-table/image/map-*/expanded-1.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -colorinterp red,green,blue,alpha
+  -of VRT
+  -ot Byte
+  -q
+  file <tmp>/colour-table/image/map-*/expanded-1.vrt
+  file <tmp>/colour-table/image/map-*/level-1.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/colour-table/image/preview.webp
+  file <tmp>/colour-table/image/map-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -if GTiff
+  -of VRT
+  -outsize 2048 1024
+  -q
+  file <tmp>/colour-table/image/original.tif
+  file <tmp>/colour-table/image/map-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== colour table: Region, reduced
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -expand rgb
+  -if GTiff
+  -mask mask,1
+  -of GTiff
+  -outsize 2048 614
+  -q
+  -srcwin 10 20 3000 900
+  file <tmp>/colour-table/image/original.tif
+  file <tmp>/colour-table/out/region-*/expanded.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of WEBP
+  -ot Byte
+  -q
+  file <tmp>/colour-table/out/region-*/expanded.tif
+  file <tmp>/colour-table/out/region.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== colour table: Region, not reduced
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -expand rgb
+  -if GTiff
+  -mask mask,1
+  -of GTiff
+  -q
+  -srcwin 10 20 400 300
+  file <tmp>/colour-table/image/original.tif
+  file <tmp>/colour-table/out/region-*/expanded.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of WEBP
+  -ot Byte
+  -q
+  file <tmp>/colour-table/out/region-*/expanded.tif
+  file <tmp>/colour-table/out/region.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== control points: PrepareMap
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/control-points/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  -tps
+  file <tmp>/control-points/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalinfo
+  -json
+  file <tmp>/control-points/image/map-*/grid.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  -to ONLY_BEST=YES
+  -to ALLOW_BALLPARK=NO
+  -tps
+  file <tmp>/control-points/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -q
+  file <tmp>/control-points/image/original.tif
+  file <tmp>/control-points/image/map-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/control-points/image/preview.webp
+  file <tmp>/control-points/image/map-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -if GTiff
+  -of VRT
+  -outsize 400 400
+  -q
+  file <tmp>/control-points/image/original.tif
+  file <tmp>/control-points/image/map-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== control points: Tile, from a level
+gdalwarp
+  -co QUALITY=80
+  -dstalpha
+  -of WEBP
+  -q
+  -r near
+  -t_srs EPSG:3857
+  -te 1.3403997280088507e+07 1.624133977003425e+06 1.3423565159329511e+07 1.64370185624443e+06
+  -tps
+  -ts 512 512
+  file <tmp>/control-points/image/map/level-0.vrt
+  file <tmp>/control-points/out/tile-11.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== wide: PrepareMap
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/wide/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  file <tmp>/wide/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalinfo
+  -json
+  file <tmp>/wide/image/map-*/grid.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdaltransform
+  -output_xy
+  -t_srs EPSG:3857
+  file <tmp>/wide/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+  stdin "200 200\n201 200\n"
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  -to ONLY_BEST=YES
+  -to ALLOW_BALLPARK=NO
+  file <tmp>/wide/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -q
+  file <tmp>/wide/image/original.tif
+  file <tmp>/wide/image/map-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/wide/image/preview.webp
+  file <tmp>/wide/image/map-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -if GTiff
+  -of VRT
+  -outsize 400 400
+  -q
+  file <tmp>/wide/image/original.tif
+  file <tmp>/wide/image/map-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== wide control points: PrepareMap
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/wide-control-points/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  -tps
+  file <tmp>/wide-control-points/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalinfo
+  -json
+  file <tmp>/wide-control-points/image/map-*/grid.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdaltransform
+  -output_xy
+  -t_srs EPSG:3857
+  -tps
+  file <tmp>/wide-control-points/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+  stdin "200 200\n201 200\n"
+gdalwarp
+  -of VRT
+  -q
+  -t_srs EPSG:3857
+  -to ONLY_BEST=YES
+  -to ALLOW_BALLPARK=NO
+  -tps
+  file <tmp>/wide-control-points/image/original.tif
+  file /vsistdout/
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -q
+  file <tmp>/wide-control-points/image/original.tif
+  file <tmp>/wide-control-points/image/map-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/wide-control-points/image/preview.webp
+  file <tmp>/wide-control-points/image/map-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -if GTiff
+  -of VRT
+  -outsize 400 400
+  -q
+  file <tmp>/wide-control-points/image/original.tif
+  file <tmp>/wide-control-points/image/map-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== no CRS: PrepareMap
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/no-CRS/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== small: Inspect
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/small/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== small: Render
+gdal_translate
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -if GTiff
+  -of GTiff
+  -ot Float64
+  -q
+  file <tmp>/small/image/original.tif
+  file <tmp>/small/image/render-*/small.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -ot Byte
+  -q
+  file <tmp>/small/image/render-*/small.tif
+  file <tmp>/small/image/preview.webp
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -co QUALITY=80
+  -of WEBP
+  -q
+  -r average
+  file <tmp>/small/image/preview.webp
+  file <tmp>/small/image/thumbnail.webp
+  env GDAL_PAM_ENABLED=NO
+== band without values: Inspect
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/band-without-values/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== band without values: Render
+gdal_translate
+  -b 1
+  -b 2
+  -b 3
+  -b mask,1
+  -if GTiff
+  -of GTiff
+  -ot Float64
+  -q
+  file <tmp>/band-without-values/image/original.tif
+  file <tmp>/band-without-values/image/render-*/small.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -co INTERLEAVE=BSQ
+  -of ENVI
+  -q
+  file <tmp>/band-without-values/image/render-*/small.tif
+  file <tmp>/band-without-values/image/render-*/small.raw
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -a_nodata none
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -ot Byte
+  -q
+  -scale_1 1 97 0 255
+  -scale_3 1 97 0 255
+  file <tmp>/band-without-values/image/render-*/small.tif
+  file <tmp>/band-without-values/image/preview.webp
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -co QUALITY=80
+  -of WEBP
+  -q
+  -r average
+  file <tmp>/band-without-values/image/preview.webp
+  file <tmp>/band-without-values/image/thumbnail.webp
+  env GDAL_PAM_ENABLED=NO
