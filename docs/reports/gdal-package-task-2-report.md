@@ -56,3 +56,31 @@ The proof by test is Task 3.
   same as in `runInput`.
 - A tool that is killed by a signal.
 - The server was not started: no code of the program changed.
+
+## After the review
+
+The review of ace0cec found three gaps in the tests. Only test files and this report changed.
+
+1. **The context ends while a tool runs.** `TestMain` turns the test program into a slow
+   `gdalinfo` when `FAKE_STARTED` is set. It writes that file, sleeps 30 s and ends.
+   - `TestCancelWhileToolRuns`: cancel after the file appears. Gives `context.Canceled`.
+   - `TestTimeLimitWhileToolRuns`: limit of 2 s, doubled up to 16 s if the fake did not start
+     in time. Gives `ErrTimeout`.
+   - `TestCancelAfterTimeLimit`: limit passed and parent cancelled. No race: a negative
+     `Timeout` has passed when the context is made, and `Trace` then cancels the parent. It
+     needs no fake tool.
+   - The wrong comment in the old `cancelled` case is removed.
+2. **`Check`** (`TestCheckEachTool`): empty fake files are put in the PATH one by one.
+3. **Environment settings** (`TestInputEnvOfEachTool`): `Translate`, `Warp`, `WarpVRT` and
+   `Transform`, with `Upload` true and false.
+
+Each change of `client.go` was made for a moment and then restored:
+
+| Change | Tests that fail |
+| --- | --- |
+| Case `ctx.Err() != nil` removed | CancelWhileToolRuns, CancelAfterTimeLimit |
+| Time limit case above `ctx.Err()` | CancelAfterTimeLimit only |
+| `ErrFailed` case above both | CancelWhileToolRuns, TimeLimitWhileToolRuns |
+
+The new tests and `TestErrors` passed 5 times (`-count=5`). All Go tests, `go vet` and `gofmt`
+are clean. The item "A cancel while a tool runs" under "Not checked" is now checked.
