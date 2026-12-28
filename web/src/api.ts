@@ -16,6 +16,32 @@ export interface ImageRecord {
   bands_assumed: boolean
 }
 
+export type NotPlacedReason =
+  | 'no_crs'
+  | 'no_position'
+  | 'local_crs'
+  | 'not_convertible'
+  | 'outside_map'
+  | 'crosses_180'
+
+export interface Placed {
+  placed: true
+  crs: string
+  source: 'geotransform' | 'control_points'
+  approximate: boolean
+  extent: [number, number, number, number] // west, south, east, north, EPSG:3857
+  min_zoom: number
+  max_zoom: number
+  tiles: string // address with {z}, {x} and {y}
+}
+
+export type Placement = Placed | { placed: false; reason: NotPlacedReason }
+
+export interface Config {
+  basemap_url: string
+  basemap_attribution: string
+}
+
 export const MAX_FILE_BYTES = 5_000_000_000 // same value as the server
 
 // An answer of the server with an error status. The message is the server's
@@ -56,6 +82,15 @@ export async function getRegion(
 ): Promise<Blob> {
   const query = `x=${x}&y=${y}&width=${width}&height=${height}`
   return (await send(`/api/images/${encodeURIComponent(id)}/region?${query}`, { signal })).blob()
+}
+
+// The place of one image on the world map, or why it has none.
+export async function getPlacement(id: string, signal: AbortSignal): Promise<Placement> {
+  return (await send(`/api/images/${encodeURIComponent(id)}/map`, { signal })).json()
+}
+
+export async function getConfig(signal: AbortSignal): Promise<Config> {
+  return (await send('/api/config', { signal })).json()
 }
 
 // Uses XMLHttpRequest, because fetch does not report how much is sent.

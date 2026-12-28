@@ -1,0 +1,90 @@
+// The map of one placed image. This file and its imports are loaded only when
+// an image is placed.
+import 'ol/ol.css'
+import type XYZ from 'ol/source/XYZ.js'
+import { useEffect, useRef, useState } from 'react'
+import { getConfig, type Placed } from './api.ts'
+import { createImageMap, type ImageMap } from './mapSetup.ts'
+
+// Tells when a tile of the source fails or loads. Returns how to stop that.
+function watchTiles(source: XYZ, setFailed: (failed: boolean) => void): () => void {
+  const onError = () => setFailed(true)
+  const onLoad = () => setFailed(false)
+  source.on('tileloaderror', onError)
+  source.on('tileloadend', onLoad)
+  return () => {
+    source.un('tileloaderror', onError)
+    source.un('tileloadend', onLoad)
+  }
+}
+
+export default function MapView({ placement }: { placement: Placed }) {
+  const targetRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<ImageMap>(null)
+  const [basemapFailed, setBasemapFailed] = useState(false)
+  const [imageFailed, setImageFailed] = useState(false)
+
+  useEffect(() => {
+    const imageMap = createImageMap(targetRef.current!, placement)
+    const { map } = imageMap
+    mapRef.current = imageMap
+    const stops = [watchTiles(imageMap.imageSource, setImageFailed)]
+
+    // The first fit needs the size of the frame. Later, the user's view stays.
+    function fitFirst() {
+      const size = map.getSize()
+      if (!size?.[0] || !size[1]) return
+      map.un('change:size', fitFirst)
+      imageMap.fit()
+    }
+    map.on('change:size', fitFirst)
+    fitFirst()
+
+    const controller = new AbortController()
+    getConfig(controller.signal)
+      .then((config) => {
+        if (controller.signal.aborted) return
+        const basemap = imageMap.addBasemap(config)
+        if (basemap) stops.push(watchTiles(basemap, setBasemapFailed))
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setBasemapFailed(true)
+      })
+
+    return () => {
+      controller.abort()
+      stops.forEach((stop) => stop())
+      map.setTarget(undefined)
+      map.dispose()
+    }
+  }, [placement])
+
+  return (
+    <div className="picture">
+      <div className="map-target" ref={targetRef} />
+      <div className="map-messages">
+        {basemapFailed && (
+          <p className="message picture-message" role="alert">
+            The basemap could not be loaded.
+          </p>
+        )}
+        {imageFailed && (
+          <p className="message picture-message" role="alert">
+            Some parts of the image could not be loaded.
+          </p>
+        )}
+      </div>
+      <div className="zoom">
+        <button type="button" aria-label="Zoom in" onClick={() => mapRef.current?.zoomBy(1)}>
+          +
+        </button>
+        <button type="button" aria-label="Zoom out" onClick={() => mapRef.current?.zoomBy(-1)}>
+          −
+        </button>
+        <button type="button" onClick={() => mapRef.current?.fit()}>
+          Fit
+        </button>
+      </div>
+    </div>
+  )
+}

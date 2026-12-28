@@ -235,7 +235,7 @@ export default function PictureViewer({ image }: { image: ImageRecord }) {
           />
         ))}
       {failed && (
-        <p className="message sharp-failed" role="alert">
+        <p className="message picture-message" role="alert">
           The sharp picture could not be loaded.
         </p>
       )}

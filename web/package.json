@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "ol": "^10.11.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
