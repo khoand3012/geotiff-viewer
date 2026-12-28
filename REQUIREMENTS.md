@@ -238,12 +238,12 @@ Rules for running them:
 
 ### GDAL commands for the map
 
-Added on 28 December 2026. They use GDAL 3.13.4 and the same rules as above. The server now needs `gdalwarp` and `gdaltransform` too.
+Added on 28 December 2026. They use GDAL 3.13.4 and the same rules as above. The server now needs `gdalwarp` and `gdaltransform` too. Every command that opens the upload has `-if GTiff`, except `gdaltransform`, which has no such option.
 
 The first map or tile request for an image prepares it, also for old uploads. The server writes `data/images/{id}/map/`:
 
 1. `gdalinfo -json -if GTiff` is the first check: the image needs a CRS that is not local, and a geotransform or control points. Never decide this from the exit code of `gdalwarp`.
-2. `gdalwarp -q -of VRT -t_srs EPSG:3857 [-tps] original.tif /vsistdout/`, then `gdalinfo -json grid.vrt`, gives the extent and the pixel width on the map. The server writes `grid.vrt` from the output of `gdalwarp`, so that a full disk is an error and not a reason. `-tps` is used only for control points. If the command fails, the reason is `not_convertible`. If the extent is completely north or south of the map, it is `outside_map`.
+2. `gdalwarp -q -if GTiff -of VRT -t_srs EPSG:3857 [-tps] original.tif /vsistdout/`, then `gdalinfo -json grid.vrt`, gives the extent and the pixel width on the map. The server writes `grid.vrt` from the output of `gdalwarp`, so that a full disk is an error and not a reason. `-tps` is used only for control points. If the command fails, the reason is `not_convertible`. If the extent is completely north or south of the map, it is `outside_map`.
 3. Only for an extent at least 25% of the world wide: `gdaltransform -t_srs EPSG:3857 -output_xy [-tps] original.tif` converts the image centre and the point one pixel to its right. This finds images that cross the 180° line (`crosses_180`).
 4. The command of step 2 again, with `-to ONLY_BEST=YES -to ALLOW_BALLPARK=NO`. If only this one fails, the position is marked as approximate.
 5. `level-0.vrt`, `level-1.vrt`, …: `gdal_translate -of VRT` with the bands, mask and `-scale` values of `display.json`, as in step 6. Level `k` is 2^k times smaller. Level 0 is always made, and more levels while the longest side is over 2048 pixels. For a colour table, an `expanded-K.vrt` in colour comes first.

@@ -57,6 +57,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -70,6 +71,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -313,6 +315,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -326,6 +329,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -476,6 +480,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -490,6 +495,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -568,6 +574,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -588,6 +595,7 @@ gdaltransform
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
   stdin "200.5 199.5\n201.5 199.5\n"
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -635,6 +643,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -657,6 +666,7 @@ gdaltransform
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
   stdin "200 200\n201 200\n"
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -843,6 +853,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857
@@ -857,6 +868,7 @@ gdalinfo
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
 gdalwarp
+  -if GTiff
   -of VRT
   -q
   -t_srs EPSG:3857

@@ -217,7 +217,7 @@ The code of `raster` is copied, not moved, so that the program works after this 
 
 **Files:** Modify `internal/raster/place.go`, `internal/raster/testdata/commands.golden`, `REQUIREMENTS.md` section 6.
 
-- [ ] **Step 1: Change the golden file by hand:** `-if GTiff` in the two `gdalwarp` commands that read the upload and write to `/vsistdout/`. Run `TestCommands`. Expected: FAIL.
-- [ ] **Step 2: Set `TIFFOnly: true` for these two calls.** Run all Go tests. Expected: PASS. The commands of the tiles read a VRT, so they do not change.
-- [ ] **Step 3: Repeat step 3 of Task 4** for the files of `map/`. Expected: no difference.
-- [ ] **Step 4: Commit** `fix: open an upload only as GeoTIFF when it is placed on the map`
+- [x] **Step 1: Change the golden file by hand:** `-if GTiff` in the two `gdalwarp` commands that read the upload and write to `/vsistdout/`. Run `TestCommands`. Expected: FAIL.
+- [x] **Step 2: Set `TIFFOnly: true` for these two calls.** Run all Go tests. Expected: PASS. The commands of the tiles read a VRT, so they do not change.
+- [x] **Step 3: Repeat step 3 of Task 4** for the files of `map/`. Expected: no difference.
+- [x] **Step 4: Commit** `fix: open an upload only as GeoTIFF when it is placed on the map`

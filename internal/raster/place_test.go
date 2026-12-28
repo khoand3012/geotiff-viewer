@@ -481,3 +481,24 @@ func TestMapFileKeys(t *testing.T) {
 		t.Errorf("keys = %v, want %v", got, want)
 	}
 }
+
+// A file that another GDAL driver can read is not opened as an upload: the
+// commands that find the position allow only GeoTIFF.
+func TestPositionOpensOnlyGeoTIFF(t *testing.T) {
+	tif := located(t, "EPSG:32651", "500000 1700000 506000 1697000")
+	info, err := testRenderer.Inspect(context.Background(), tif)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A VRT that has the name of an upload.
+	src := filepath.Join(t.TempDir(), "original.tif")
+	gdaltest.Run(t, "gdal_translate", "-q", "-of", "VRT", tif, src)
+
+	p, err := testRenderer.position(context.Background(), src, t.TempDir(), info)
+	if err != nil {
+		t.Fatalf("position() error: %v", err)
+	}
+	if p.Placed || p.Reason != domain.ReasonNotConvertible {
+		t.Errorf("position() = %+v, want reason %q", p, domain.ReasonNotConvertible)
+	}
+}

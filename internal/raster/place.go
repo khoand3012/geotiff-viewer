@@ -95,7 +95,7 @@ func (r Renderer) position(ctx context.Context, src, tmp string, info domain.Inf
 		return domain.Placement{Reason: info.Reason}, nil
 	}
 
-	in := gdal.Input{Path: src, Upload: true}
+	in := upload(src)
 	options := gdal.WarpOptions{To: gdal.WebMercator, ControlPoints: info.Source == domain.SourceControlPoints}
 	// The VRT comes back to us and we write it, so a full disk is never the
 	// reason that the tool fails.
