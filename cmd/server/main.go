@@ -41,7 +41,7 @@ func main() {
 	// Nothing is deleted at start-up: an unfinished folder of an earlier run
 	// stays.
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "images"), 0o755); err != nil {
-		log.Fatalf("create the data folders: %v", err)
+		log.Fatalf("create the data folders in DATA_DIR %s: %v", cfg.DataDir, err)
 	}
 	st, err := store.Open(filepath.Join(cfg.DataDir, "viewer.db"))
 	if err != nil {

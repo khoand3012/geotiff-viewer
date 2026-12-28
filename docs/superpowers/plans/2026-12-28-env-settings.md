@@ -24,6 +24,7 @@ Rules that are not settings stay in the code, for example the size of the previe
 
 - A real environment variable wins over `.env`, and `.env` wins over the default. No `.env` file is not an error.
 - A wrong value stops the start with one clear line that names the setting, for example `MAX_FILE_MB must be a whole number above 0, but it is "abc".` A `.env` that cannot be read or parsed also stops the start. Never use a default in place of a wrong value.
+- An unknown name in `.env` also stops the start, so that a typing mistake cannot give the default.
 - `.env.example` is in git, with every setting, its default and a short comment. It has the safe address `127.0.0.1:8080`. `.env` is in `.gitignore`.
 - The owner's own `.env` is made from it, with `ADDR=0.0.0.0:8080`, because `make start` does this today.
 - The page gets the largest file size from `GET /api/config` as `max_file_bytes`. The upload form asks for it when the list opens. Until the answer is here, or when it fails, the form shows no limit and does not check the size: the server still refuses a large file with 413. An opened image without a position still asks for no `/api/config`.
@@ -42,7 +43,7 @@ Rules that are not settings stay in the code, for example the size of the previe
 | `.env.example`, `.env` (new) | The settings |
 | `README.md`, `REQUIREMENTS.md`, the image-on-map design | The table of settings, the privacy text (`BASEMAP_URL=`), the network text, the new link |
 
-Read `.env` with `github.com/joho/godotenv` (MIT, no dependencies of its own): the attribution has quotes and `<`, which a small parser of our own would easily get wrong. Use `godotenv.Read`, so that the process environment is not changed.
+A small reader in `internal/config` reads `.env`, and it does not change the process environment. Each line is `NAME=value`, and a value is used exactly as written, without one pair of quotes. The first version used `github.com/joho/godotenv`, which changed values without a word: it removed backslashes in double quotes and read `$NAME` as a variable.
 
 ## Steps
 

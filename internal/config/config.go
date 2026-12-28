@@ -3,6 +3,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,8 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/joho/godotenv"
+	"unicode/utf8"
 )
 
 // Config holds the settings of the server.
@@ -34,6 +34,17 @@ const (
 	maxFileMB = (math.MaxInt64 - 1<<20) / bytesPerMB
 )
 
+// fallbacks has the name of every setting, with its default.
+var fallbacks = map[string]string{
+	"ADDR":                "127.0.0.1:8080",
+	"DATA_DIR":            "data",
+	"WEB_DIR":             "web/dist",
+	"BASEMAP_URL":         "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+	"BASEMAP_ATTRIBUTION": `© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors`,
+	"MAX_FILE_MB":         "5000",
+	"GDAL_TIMEOUT":        "60s",
+}
+
 // Load reads the settings. A real environment variable wins over envFile, and
 // envFile wins over the default. A missing envFile is not an error. The
 // environment of the process is not changed.
@@ -43,23 +54,22 @@ func Load(envFile string) (Config, error) {
 		return Config{}, err
 	}
 	// value returns the setting. A value that is present but empty counts.
-	value := func(name, fallback string) string {
+	value := func(name string) string {
 		if v, ok := os.LookupEnv(name); ok {
 			return v
 		}
 		if v, ok := file[name]; ok {
 			return v
 		}
-		return fallback
+		return fallbacks[name]
 	}
 
 	cfg := Config{
-		Addr:       value("ADDR", "127.0.0.1:8080"),
-		DataDir:    value("DATA_DIR", "data"),
-		WebDir:     value("WEB_DIR", "web/dist"),
-		BasemapURL: value("BASEMAP_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
-		BasemapAttribution: value("BASEMAP_ATTRIBUTION",
-			`© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors`),
+		Addr:               value("ADDR"),
+		DataDir:            value("DATA_DIR"),
+		WebDir:             value("WEB_DIR"),
+		BasemapURL:         value("BASEMAP_URL"),
+		BasemapAttribution: value("BASEMAP_ATTRIBUTION"),
 	}
 
 	if !isAddress(cfg.Addr) {
@@ -72,7 +82,7 @@ func Load(envFile string) (Config, error) {
 		return Config{}, errors.New("WEB_DIR must be a folder, but it is empty.")
 	}
 
-	size := value("MAX_FILE_MB", "5000")
+	size := value("MAX_FILE_MB")
 	mb, err := strconv.ParseInt(size, 10, 64)
 	// Out of range, ParseInt returns the largest or the smallest number.
 	if mb > maxFileMB {
@@ -83,7 +93,7 @@ func Load(envFile string) (Config, error) {
 	}
 	cfg.MaxFileBytes = mb * bytesPerMB
 
-	timeout := value("GDAL_TIMEOUT", "60s")
+	timeout := value("GDAL_TIMEOUT")
 	cfg.GDALTimeout, err = time.ParseDuration(timeout)
 	if err != nil || cfg.GDALTimeout <= 0 {
 		return Config{}, fmt.Errorf("GDAL_TIMEOUT must be a duration above 0, such as 60s, but it is %q.", timeout)
@@ -92,41 +102,83 @@ func Load(envFile string) (Config, error) {
 }
 
 // readFile reads the settings of the file. Without the file, there are none.
+//
+// Each line is NAME=value. Empty lines and lines that start with "#" are
+// skipped. A value is used exactly as it is written, without its spaces around
+// it and without one pair of quotes: there are no escapes and no variables. A
+// message never repeats a value.
 func readFile(path string) (map[string]string, error) {
-	values, err := godotenv.Read(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	content, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
-	case err != nil && hasByteOrderMark(path):
-		return nil, fmt.Errorf("Cannot read %s: it starts with a byte order mark. Save it as UTF-8 without BOM.", path)
-	case err != nil:
-		// A parse error quotes the rest of the file, on many lines.
-		reason, _, _ := strings.Cut(err.Error(), " near ")
-		if strings.HasPrefix(reason, "unterminated quoted value") {
-			reason = "a quote is not closed"
-		}
-		return nil, fmt.Errorf("Cannot read %s: %s.", path, reason)
 	}
-	// godotenv accepts a last line without "=" and gives it no name.
-	if _, ok := values[""]; ok {
-		return nil, fmt.Errorf("Cannot read %s: a line has no \"=\".", path)
+	if err != nil {
+		// The path is in the message once.
+		var pathError *fs.PathError
+		if errors.As(err, &pathError) {
+			err = pathError.Err
+		}
+		return nil, fmt.Errorf("Cannot read %s: %v.", path, err)
+	}
+	// Windows PowerShell writes the mark of UTF-8.
+	content = bytes.TrimPrefix(content, []byte("\ufeff"))
+	// UTF-16 without its mark is valid UTF-8, but it has zero bytes.
+	if !utf8.Valid(content) || bytes.IndexByte(content, 0) >= 0 {
+		return nil, fmt.Errorf("Cannot read %s: it is not UTF-8 text. Save it as UTF-8.", path)
+	}
+
+	values := map[string]string{}
+	number := 0
+	for line := range strings.Lines(string(content)) {
+		number++
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		wrong := func(format string, args ...any) (map[string]string, error) {
+			return nil, fmt.Errorf("%s line %d"+format, append([]any{path, number}, args...)...)
+		}
+
+		name, rest, found := strings.Cut(line, "=")
+		if !found {
+			return wrong(` has no "=".`)
+		}
+		name = strings.TrimSpace(name)
+		if _, known := fallbacks[name]; !known {
+			// Other text before "=" can be a part of a value.
+			if !isName(name) {
+				return wrong(" has an unknown setting.")
+			}
+			return wrong(" has an unknown setting %q.", name)
+		}
+		if _, twice := values[name]; twice {
+			return wrong(" sets %s a second time.", name)
+		}
+
+		value := strings.TrimSpace(rest)
+		switch {
+		case strings.HasPrefix(value, `"`) || strings.HasPrefix(value, "'"):
+			if len(value) < 2 || value[len(value)-1] != value[0] {
+				return wrong(": the quote of %s is not closed at the end of the line.", name)
+			}
+			value = value[1 : len(value)-1]
+		// A comment here would become a part of the value.
+		case strings.Contains(rest, " #") || strings.Contains(rest, "\t#"):
+			return wrong(`: %s has " #" in its value. Put a comment on its own line.`, name)
+		}
+		values[name] = value
 	}
 	return values, nil
 }
 
-// hasByteOrderMark tells whether the file starts with the mark of UTF-8 or
-// UTF-16. godotenv cannot read such a file.
-func hasByteOrderMark(path string) bool {
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	for _, mark := range []string{"\xef\xbb\xbf", "\xff\xfe", "\xfe\xff"} {
-		if strings.HasPrefix(string(content), mark) {
-			return true
+// isName tells whether text can be the name of a setting.
+func isName(text string) bool {
+	for _, r := range text {
+		if r != '_' && (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') && (r < '0' || r > '9') {
+			return false
 		}
 	}
-	return false
+	return text != ""
 }
 
 // isAddress tells whether addr is "host:port" with a port number. The host can

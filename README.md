@@ -72,8 +72,10 @@ Copy-Item .env.example .env
 - `make` and `go run ./cmd/server` read the same file. Run them in the project folder. Restart the server after a change.
 - An environment variable with the same name wins over `.env`. A setting that is in neither has its default.
 - A wrong value stops the start, with a message that names the setting.
-- Save `.env` as UTF-8 without a byte order mark. `Copy-Item` keeps this. In Windows PowerShell 5.1, `>` and `Set-Content -Encoding utf8` add the mark.
+- Each line is `NAME=value`. A value is used exactly as it is written: there are no escapes and no `$` variables. One pair of quotes around a value is removed.
+- An unknown name, a name that is there twice, a line without `=` or a quote that is not closed stops the start.
 - Put a comment on its own line.
+- Save `.env` as UTF-8, with or without a byte order mark. In Windows PowerShell 5.1, `>` writes UTF-16, which stops the start.
 
 If you change `BASEMAP_URL`, change `BASEMAP_ATTRIBUTION` too.
 

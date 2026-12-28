@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/joho/godotenv"
 )
 
 var names = []string{"ADDR", "DATA_DIR", "WEB_DIR", "BASEMAP_URL", "BASEMAP_ATTRIBUTION", "MAX_FILE_MB", "GDAL_TIMEOUT"}
@@ -208,11 +206,10 @@ func TestLargestFileSize(t *testing.T) {
 func TestFileThatCannotBeRead(t *testing.T) {
 	long := strings.Repeat("# filler\n", 100)
 	for name, path := range map[string]func(t *testing.T) string{
-		"a folder":          func(t *testing.T) string { return t.TempDir() },
-		"a wrong name":      func(t *testing.T) string { return envFile(t, "ADDR-X=1\n"+long) },
-		"an open quote":     func(t *testing.T) string { return envFile(t, "DATA_DIR=\"data\n"+long) },
-		"a line without =":  func(t *testing.T) string { return envFile(t, "ADDR=127.0.0.1:1\nMAX_FILE_MB 100") },
-		"a byte order mark": func(t *testing.T) string { return envFile(t, "\ufeffADDR=127.0.0.1:1\n"+long) },
+		"a folder":         func(t *testing.T) string { return t.TempDir() },
+		"a wrong name":     func(t *testing.T) string { return envFile(t, "ADDR-X=1\n"+long) },
+		"an open quote":    func(t *testing.T) string { return envFile(t, "DATA_DIR=\"data\n"+long) },
+		"a line without =": func(t *testing.T) string { return envFile(t, "ADDR=127.0.0.1:1\nMAX_FILE_MB 100") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			clean(t)
@@ -229,17 +226,25 @@ func TestFileThatCannotBeRead(t *testing.T) {
 	}
 }
 
-// Windows PowerShell 5.1 can write such files.
-func TestFileWithByteOrderMark(t *testing.T) {
+// Windows PowerShell 5.1 writes the mark of UTF-8, and UTF-16 with ">".
+func TestByteOrderMark(t *testing.T) {
+	clean(t)
+	if got := load(t, envFile(t, "\ufeffADDR=127.0.0.1:1\r\n")); got.Addr != "127.0.0.1:1" {
+		t.Errorf("Addr = %q, want 127.0.0.1:1", got.Addr)
+	}
+}
+
+func TestNotUTF8(t *testing.T) {
 	for name, content := range map[string]string{
-		"UTF-8":  "\ufeffADDR=127.0.0.1:1\n",
-		"UTF-16": "\xff\xfeA\x00=\x001\x00",
+		"UTF-16":              "\xff\xfeA\x00=\x001\x00",
+		"UTF-16 without mark": "A\x00=\x001\x00",
+		"another code page":   "DATA_DIR=caf\xe9\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			clean(t)
 			path := envFile(t, content)
 			_, err := Load(path)
-			want := "Cannot read " + path + ": it starts with a byte order mark. Save it as UTF-8 without BOM."
+			want := "Cannot read " + path + ": it is not UTF-8 text. Save it as UTF-8."
 			if err == nil || err.Error() != want {
 				t.Errorf("error = %v, want %s", err, want)
 			}
@@ -247,10 +252,79 @@ func TestFileWithByteOrderMark(t *testing.T) {
 	}
 }
 
+// A value is used exactly as it is written.
+func TestValuesStayAsWritten(t *testing.T) {
+	for line, want := range map[string]string{
+		`DATA_DIR="D:\maps\images"`:    `D:\maps\images`,
+		`DATA_DIR='D:\maps\images'`:    `D:\maps\images`,
+		`DATA_DIR=D:\maps\images`:      `D:\maps\images`,
+		`DATA_DIR=C:\data$OLD`:         `C:\data$OLD`,
+		`DATA_DIR="C:\data$OLD"`:       `C:\data$OLD`,
+		`DATA_DIR=${HOME}\data`:        `${HOME}\data`,
+		`DATA_DIR=a#b`:                 `a#b`,
+		`DATA_DIR="a #b"`:              `a #b`,
+		`DATA_DIR=" data "`:            ` data `,
+		`DATA_DIR='it''s'`:             `it''s`,
+		`DATA_DIR=it's`:                `it's`,
+		`  DATA_DIR  =  my data  `:     `my data`,
+		"\tDATA_DIR\t=\t\"my data\"\t": `my data`,
+		`DATA_DIR=a=b`:                 `a=b`,
+	} {
+		clean(t)
+		if got := load(t, envFile(t, line+"\n")); got.DataDir != want {
+			t.Errorf("%s: DataDir = %q, want %q", line, got.DataDir, want)
+		}
+	}
+	clean(t)
+	const url = "https://tiles.test/{z}/{x}/{y}.png?key=ab$CD"
+	if got := load(t, envFile(t, "BASEMAP_URL="+url)); got.BasemapURL != url {
+		t.Errorf("BasemapURL = %q, want %q", got.BasemapURL, url)
+	}
+}
+
+func TestWrongLines(t *testing.T) {
+	const secret = "s3cret"
+	for _, tt := range []struct{ name, content, want string }{
+		{"no =", "# c\n\nMAX_FILE_MB " + secret + "\n", `line 3 has no "=".`},
+		{"unknown name", "ADDR=127.0.0.1:1\r\nBASEMAP_ULR=" + secret + "\r\n", `line 2 has an unknown setting "BASEMAP_ULR".`},
+		{"the first unknown name", "ZED=1\nALPHA=2\n", `line 1 has an unknown setting "ZED".`},
+		{"a name in small letters", "addr=" + secret, `line 1 has an unknown setting "addr".`},
+		// The text before "=" can be a part of a value. It is not repeated.
+		{"no name", "BASEMAP_URL https://tiles.test/?key=" + secret, `line 1 has an unknown setting.`},
+		{"twice", "DATA_DIR=a\nDATA_DIR=" + secret + "\n", `line 2 sets DATA_DIR a second time.`},
+		{"open double quote", `DATA_DIR="` + secret, `line 1: the quote of DATA_DIR is not closed at the end of the line.`},
+		{"open single quote", `DATA_DIR='`, `line 1: the quote of DATA_DIR is not closed at the end of the line.`},
+		{"two kinds of quotes", `DATA_DIR="` + secret + `'`, `line 1: the quote of DATA_DIR is not closed at the end of the line.`},
+		{"text after the quote", `DATA_DIR="` + secret + `" # c`, `line 1: the quote of DATA_DIR is not closed at the end of the line.`},
+		{"comment after a value", "DATA_DIR=" + secret + " # c", `line 1: DATA_DIR has " #" in its value. Put a comment on its own line.`},
+		{"comment after a tab", "DATA_DIR=" + secret + "\t# c", `line 1: DATA_DIR has " #" in its value. Put a comment on its own line.`},
+		{"comment in place of a value", "BASEMAP_URL= # none", `line 1: BASEMAP_URL has " #" in its value. Put a comment on its own line.`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t)
+			path := envFile(t, tt.content)
+			_, err := Load(path)
+			want := path + " " + tt.want
+			if err == nil || err.Error() != want {
+				t.Errorf("error = %v, want %s", err, want)
+			}
+		})
+	}
+}
+
+// Only the names of the file are checked.
+func TestUnknownEnvironmentVariable(t *testing.T) {
+	clean(t)
+	t.Setenv("BASEMAP_ULR", "x")
+	if got := load(t, envFile(t, "")); got != defaults {
+		t.Errorf("Load() = %+v, want %+v", got, defaults)
+	}
+}
+
 func TestExample(t *testing.T) {
 	clean(t)
 	const example = "../../.env.example"
-	values, err := godotenv.Read(example)
+	values, err := readFile(example)
 	if err != nil {
 		t.Fatal(err)
 	}
