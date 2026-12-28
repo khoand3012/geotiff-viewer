@@ -34,6 +34,11 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "address to listen on")
 	dataDir := flag.String("data", "data", "folder for the database and the images")
 	webDir := flag.String("web", "web/dist", "folder with the built web app")
+	basemap := flag.String("basemap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+		"tile address of the basemap; empty means no basemap")
+	basemapAttribution := flag.String("basemap-attribution",
+		`© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors`,
+		"credit for the basemap, shown on the map")
 	flag.Parse()
 
 	for _, tool := range []string{"gdalinfo", "gdal_translate", "gdalwarp", "gdaltransform"} {
@@ -63,7 +68,11 @@ func main() {
 
 	svc := service.New(st, raster.Renderer{Timeout: gdalTimeout},
 		service.Config{DataDir: *dataDir, MaxFileBytes: maxFileBytes})
-	apiHandler := api.New(svc, maxFileBytes)
+	apiHandler := api.New(svc, api.Config{
+		MaxFileBytes:       maxFileBytes,
+		BasemapURL:         *basemap,
+		BasemapAttribution: *basemapAttribution,
+	})
 	// No total read timeout: a large upload takes time.
 	server := &http.Server{
 		Handler:           api.WithStatic(apiHandler, *webDir),

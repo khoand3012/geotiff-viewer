@@ -23,17 +23,24 @@ const (
 	msgTimeout       = "The image took too long to process."
 )
 
+// Config holds the settings of the API.
+type Config struct {
+	MaxFileBytes       int64  // the limit of the service for one file
+	BasemapURL         string // tile address of the basemap; empty means no basemap
+	BasemapAttribution string // credit for the basemap, may contain HTML
+}
+
 type handler struct {
 	service      *service.Service
 	maxFileBytes int64
 }
 
-// New returns the handler of the API. It serves /api/ only. maxFileBytes is the
-// limit of the service for one file.
-func New(svc *service.Service, maxFileBytes int64) http.Handler {
-	h := &handler{service: svc, maxFileBytes: maxFileBytes}
+// New returns the handler of the API. It serves /api/ only.
+func New(svc *service.Service, cfg Config) http.Handler {
+	h := &handler{service: svc, maxFileBytes: cfg.MaxFileBytes}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/config", config(cfg))
 	mux.HandleFunc("POST /api/images", h.upload)
 	mux.HandleFunc("GET /api/images", h.list)
 	mux.HandleFunc("GET /api/images/{id}", h.details)
@@ -47,6 +54,17 @@ func New(svc *service.Service, maxFileBytes int64) http.Handler {
 		writeError(w, http.StatusNotFound, msgNotFound)
 	})
 	return mux
+}
+
+// config answers with the settings that the web page needs.
+func config(cfg Config) http.HandlerFunc {
+	answer := map[string]string{
+		"basemap_url":         cfg.BasemapURL,
+		"basemap_attribution": cfg.BasemapAttribution,
+	}
+	return func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, answer)
+	}
 }
 
 // imageAnswer is the JSON of one image. It has the fields of domain.Image.

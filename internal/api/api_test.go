@@ -31,7 +31,7 @@ type app struct {
 // newAPI connects the parts in the same way as cmd/server.
 func newAPI(st *store.Store, r raster.Renderer, dataDir string, maxFileBytes int64) http.Handler {
 	svc := service.New(st, r, service.Config{DataDir: dataDir, MaxFileBytes: maxFileBytes})
-	return New(svc, maxFileBytes)
+	return New(svc, Config{MaxFileBytes: maxFileBytes})
 }
 
 func newApp(t *testing.T, maxFileBytes int64) app {
@@ -370,5 +370,23 @@ func TestImageJSON(t *testing.T) {
 		"id", "nodata", "original_name", "pixel_size", "uploaded_at", "width"}
 	if keys := slices.Sorted(maps.Keys(got)); !slices.Equal(keys, want) {
 		t.Errorf("keys = %v, want %v", keys, want)
+	}
+}
+
+// The web page reads these names to show the basemap.
+func TestConfig(t *testing.T) {
+	svc := service.New(nil, raster.Renderer{}, service.Config{})
+	for name, cfg := range map[string]Config{
+		"set":   {BasemapURL: "https://tiles.test/{z}/{x}/{y}.png", BasemapAttribution: "© Test"},
+		"empty": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := app{handler: New(svc, cfg)}
+			got := decode[map[string]string](t, a.get("/api/config"), http.StatusOK)
+			want := map[string]string{"basemap_url": cfg.BasemapURL, "basemap_attribution": cfg.BasemapAttribution}
+			if !maps.Equal(got, want) {
+				t.Errorf("config = %q, want %q", got, want)
+			}
+		})
 	}
 }
