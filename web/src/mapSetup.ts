@@ -1,13 +1,12 @@
 // The OpenLayers map of one image: its layers and tile grid. No React.
 import Attribution from 'ol/control/Attribution.js'
-import type ImageTile from 'ol/ImageTile.js'
 import { defaults } from 'ol/interaction/defaults.js'
 import TileLayer from 'ol/layer/Tile.js'
 import Map from 'ol/Map.js'
+import ImageTileSource from 'ol/source/ImageTile.js'
 import XYZ from 'ol/source/XYZ.js'
-import type { LoadFunction } from 'ol/Tile.js'
 import TileGrid from 'ol/tilegrid/TileGrid.js'
-import TileState from 'ol/TileState.js'
+import { expandUrl, pickUrl, renderXYZTemplate } from 'ol/uri.js'
 import View from 'ol/View.js'
 import type { Config, Placed } from './api.ts'
 
@@ -39,25 +38,41 @@ export function imageTileGrid(placement: Placed): TileGrid {
   })
 }
 
-// Loads a tile like OpenLayers does, but fails it after BASEMAP_TIMEOUT.
-const loadWithTimeout: LoadFunction = (tile, src) => {
-  const picture = (tile as ImageTile).getImage() as HTMLImageElement
-  const timer = setTimeout(() => {
-    tile.setState(TileState.ERROR) // The source sends tileloaderror.
-    picture.src = '' // Stops the request.
-  }, BASEMAP_TIMEOUT)
-  function onChange() {
-    clearTimeout(timer)
-    tile.removeEventListener('change', onChange)
-  }
-  tile.addEventListener('change', onChange)
-  picture.src = src
+// Loads one basemap picture. It fails after BASEMAP_TIMEOUT, and it stops when
+// the signal aborts: OpenLayers then disposes the tile. No crossOrigin, so that
+// a server without CORS headers works too.
+function loadPicture(address: string, signal: AbortSignal): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const picture = new Image()
+    function end() {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', stop)
+      picture.onload = picture.onerror = null
+    }
+    function fail() {
+      end()
+      reject(new Error('The basemap tile could not be loaded.'))
+    }
+    function stop() {
+      fail()
+      picture.src = '' // Stops the request.
+    }
+    const timer = setTimeout(stop, BASEMAP_TIMEOUT)
+    signal.addEventListener('abort', stop)
+    picture.onload = () => {
+      end()
+      resolve(picture)
+    }
+    picture.onerror = fail
+    picture.src = address
+  })
 }
 
 export interface ImageMap {
   map: Map
   imageSource: XYZ
-  addBasemap(config: Pick<Config, 'basemap_url' | 'basemap_attribution'>): XYZ | null // null for an empty address
+  // null for an empty address
+  addBasemap(config: Pick<Config, 'basemap_url' | 'basemap_attribution'>): ImageTileSource | null
   fit(): void // the whole image, with 40 pixels around it
   zoomBy(steps: number): void
 }
@@ -93,11 +108,13 @@ export function createImageMap(target: HTMLElement, placement: Placed): ImageMap
     imageSource,
     addBasemap({ basemap_url, basemap_attribution }) {
       if (!basemap_url) return null
-      const source = new XYZ({
-        url: basemap_url,
+      // The address can have a range of subdomains, such as {a-c}.
+      const templates = expandUrl(basemap_url)
+      const source = new ImageTileSource({
         attributions: basemap_attribution,
         maxZoom: BASEMAP_MAX_ZOOM,
-        tileLoadFunction: loadWithTimeout,
+        loader: (z, x, y, { maxY, signal }) =>
+          loadPicture(renderXYZTemplate(pickUrl(templates, z, x, y), z, x, y, maxY), signal),
       })
       map.getLayers().insertAt(0, new TileLayer({ source }))
       return source

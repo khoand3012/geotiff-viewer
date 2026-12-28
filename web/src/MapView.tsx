@@ -1,13 +1,14 @@
 // The map of one placed image. This file and its imports are loaded only when
 // an image is placed.
 import 'ol/ol.css'
+import type ImageTileSource from 'ol/source/ImageTile.js'
 import type XYZ from 'ol/source/XYZ.js'
 import { useEffect, useRef, useState } from 'react'
 import { getConfig, type Placed } from './api.ts'
 import { createImageMap, type ImageMap } from './mapSetup.ts'
 
 // Tells when a tile of the source fails or loads. Returns how to stop that.
-function watchTiles(source: XYZ, setFailed: (failed: boolean) => void): () => void {
+function watchTiles(source: XYZ | ImageTileSource, setFailed: (failed: boolean) => void): () => void {
   const onError = () => setFailed(true)
   const onLoad = () => setFailed(false)
   source.on('tileloaderror', onError)

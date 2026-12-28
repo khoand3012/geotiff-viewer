@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type ImageTile from 'ol/ImageTile.js'
+import type ImageTileSource from 'ol/source/ImageTile.js'
 import type XYZ from 'ol/source/XYZ.js'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
@@ -31,7 +31,7 @@ const config = {
 // The real maps, so that the tests can reach them and their sources.
 interface Made {
   imageMap: ImageMap
-  basemap: XYZ | null
+  basemap: ImageTileSource | null
   fit: Mock<ImageMap['fit']>
   zoomBy: Mock<ImageMap['zoomBy']>
   dispose: Mock<() => void>
@@ -85,18 +85,26 @@ class FakeResizeObserver {
 }
 
 // jsdom loads no pictures. So the test ends the loading of one tile itself.
-function endTile(source: XYZ, event: 'load' | 'error') {
-  const projection = last().imageMap.map.getView().getProjection()
-  const tile = source.getTile(13, 6849, 3755, 1, projection) as ImageTile
-  act(() => {
-    tile.load()
-    const picture = tile.getImage() as HTMLImageElement
+async function endTile(source: XYZ | ImageTileSource, event: 'load' | 'error') {
+  // The sources answer through promises, so act must wait.
+  await act(async () => {
+    const picture = requestTile(source)
     Object.defineProperties(picture, {
       naturalWidth: { value: 512 },
       naturalHeight: { value: 512 },
     })
     picture.dispatchEvent(new Event(event))
   })
+}
+
+// Starts the loading of one tile and returns its picture.
+function requestTile(source: XYZ | ImageTileSource): HTMLImageElement {
+  const projection = last().imageMap.map.getView().getProjection()
+  const set = vi.spyOn(HTMLImageElement.prototype, 'src', 'set')
+  source.getTile(13, 6849, 3755, 1, projection)!.load()
+  const picture = set.mock.contexts.at(-1) as HTMLImageElement
+  set.mockRestore()
+  return picture
 }
 
 let fetchMock: Mock<typeof fetch>
@@ -168,29 +176,31 @@ describe('MapView', () => {
   it('takes the basemap from the settings of the server', async () => {
     await show()
     expect(fetchMock).toHaveBeenCalledWith('/api/config', expect.anything())
-    expect(last().basemap!.getUrls()).toEqual([config.basemap_url])
+    expect(requestTile(last().basemap!).getAttribute('src')).toBe(
+      'https://tiles.example/13/6849/3755.png',
+    )
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('says when the basemap fails, until a later tile of it loads', async () => {
     await show()
     const { basemap, imageMap } = last()
-    endTile(basemap!, 'error')
+    await endTile(basemap!, 'error')
     expect(screen.getByRole('alert')).toHaveTextContent(basemapText)
-    endTile(imageMap.imageSource, 'load')
+    await endTile(imageMap.imageSource, 'load')
     expect(screen.getByRole('alert')).toHaveTextContent(basemapText)
-    endTile(basemap!, 'load')
+    await endTile(basemap!, 'load')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('says when image tiles fail, until a later one loads', async () => {
     await show()
     const { basemap, imageMap } = last()
-    endTile(imageMap.imageSource, 'error')
+    await endTile(imageMap.imageSource, 'error')
     expect(screen.getByRole('alert')).toHaveTextContent(imageText)
-    endTile(basemap!, 'load')
+    await endTile(basemap!, 'load')
     expect(screen.getByRole('alert')).toHaveTextContent(imageText)
-    endTile(imageMap.imageSource, 'load')
+    await endTile(imageMap.imageSource, 'load')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 

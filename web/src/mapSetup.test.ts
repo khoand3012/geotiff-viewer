@@ -1,10 +1,10 @@
 import Attribution from 'ol/control/Attribution.js'
-import type ImageTile from 'ol/ImageTile.js'
 import DragPan from 'ol/interaction/DragPan.js'
 import DragRotate from 'ol/interaction/DragRotate.js'
 import PinchRotate from 'ol/interaction/PinchRotate.js'
 import type TileLayer from 'ol/layer/Tile.js'
 import type { Projection } from 'ol/proj.js'
+import ImageTileSource from 'ol/source/ImageTile.js'
 import type XYZ from 'ol/source/XYZ.js'
 import TileQueue from 'ol/TileQueue.js'
 import TileState from 'ol/TileState.js'
@@ -65,6 +65,15 @@ function create(more: Partial<Placed> = {}) {
   const imageMap = createImageMap(target, { ...placement, ...more })
   made.push(imageMap)
   return imageMap
+}
+
+// The picture that gets an address while `start` runs.
+function pictureFrom(start: () => void): HTMLImageElement {
+  const set = vi.spyOn(HTMLImageElement.prototype, 'src', 'set')
+  start()
+  const picture = set.mock.contexts.at(-1) as HTMLImageElement
+  set.mockRestore()
+  return picture
 }
 
 describe('imageTileGrid', () => {
@@ -184,8 +193,44 @@ describe('createImageMap', () => {
     expect(basemap.getAttributions()!({} as never)).toEqual([config.basemap_attribution])
     expect(basemap.getTileGrid()!.getTileSize(0)).toEqual(256)
     expect(basemap.getTileGrid()!.getMaxZoom()).toBe(19)
-    expect(basemap.getUrls()).toEqual([config.basemap_url])
     expect(basemap.getWrapX()).toBe(true)
+  })
+
+  it('loads the basemap with the recommended source', () => {
+    expect(create().addBasemap(config)).toBeInstanceOf(ImageTileSource)
+  })
+
+  // The basemap picture of one tile, while it loads.
+  function requestTile(basemap_url: string, z: number, x: number, y: number) {
+    const imageMap = create()
+    const source = imageMap.addBasemap({ ...config, basemap_url })!
+    const projection = imageMap.map.getView().getProjection()
+    return pictureFrom(() => source.getTile(z, x, y, 1, projection)!.load())
+  }
+
+  it.each([
+    ['a plain template', config.basemap_url, 'https://tiles.example/13/6849/3755.png'],
+    [
+      'a range of subdomains',
+      'https://{a-c}.tiles.example/{z}/{x}/{y}.png',
+      'https://c.tiles.example/13/6849/3755.png',
+    ],
+    [
+      'a y from the bottom',
+      'https://tiles.example/{z}/{x}/{-y}.png',
+      'https://tiles.example/13/6849/4436.png',
+    ],
+  ])('asks for a basemap tile with %s', (_, template, address) => {
+    expect(requestTile(template, 13, 6849, 3755).getAttribute('src')).toBe(address)
+  })
+
+  it('repeats the basemap beyond the date line', () => {
+    const picture = requestTile(config.basemap_url, 13, 6849 + 2 ** 13, 3755)
+    expect(picture.getAttribute('src')).toBe('https://tiles.example/13/6849/3755.png')
+  })
+
+  it('asks without CORS, so that a server without its headers works', () => {
+    expect(requestTile(config.basemap_url, 13, 6849, 3755).crossOrigin).toBeFalsy()
   })
 
   it('adds no basemap for an empty address', () => {
@@ -211,10 +256,13 @@ describe('a basemap tile that never answers', () => {
     vi.restoreAllMocks()
   })
 
+  // The sources answer through promises. This lets them finish.
+  const settle = () => vi.advanceTimersByTimeAsync(0)
+
   // One tile of the source, loading in a real tile queue with one place.
-  function load(imageMap: ImageMap, source: XYZ) {
+  function load(imageMap: ImageMap, source: XYZ | ImageTileSource) {
     const projection = imageMap.map.getView().getProjection()
-    const tile = source.getTile(13, 6849, 3755, 1, projection) as ImageTile
+    const tile = source.getTile(13, 6849, 3755, 1, projection)!
     const events: string[] = []
     source.on('tileloadend', () => events.push('load'))
     source.on('tileloaderror', () => events.push('error'))
@@ -223,14 +271,14 @@ describe('a basemap tile that never answers', () => {
       () => {},
     )
     queue.enqueue([tile, '', [0, 0], 1])
-    queue.loadMoreTiles(1, 1)
-    const picture = tile.getImage() as HTMLImageElement
-    function answer(event: 'load' | 'error') {
+    const picture = pictureFrom(() => queue.loadMoreTiles(1, 1))
+    async function answer(event: 'load' | 'error') {
       Object.defineProperties(picture, {
         naturalWidth: { configurable: true, value: 256 },
         naturalHeight: { configurable: true, value: 256 },
       })
       picture.dispatchEvent(new Event(event))
+      await settle()
     }
     return { tile, picture, events, queue, answer }
   }
@@ -240,14 +288,14 @@ describe('a basemap tile that never answers', () => {
     return { imageMap, ...load(imageMap, imageMap.addBasemap(config)!) }
   }
 
-  it('fails after 10 seconds and frees its place', () => {
+  it('fails after 10 seconds and frees its place', async () => {
     const { tile, picture, events, queue } = loadBasemap()
     expect(picture.getAttribute('src')).toBe('https://tiles.example/13/6849/3755.png')
-    vi.advanceTimersByTime(9_999)
+    await vi.advanceTimersByTimeAsync(9_999)
     expect(tile.getState()).toBe(TileState.LOADING)
     expect(events).toEqual([])
     expect(queue.getTilesLoading()).toBe(1)
-    vi.advanceTimersByTime(1)
+    await vi.advanceTimersByTimeAsync(1)
     expect(tile.getState()).toBe(TileState.ERROR)
     expect(events).toEqual(['error'])
     expect(queue.getTilesLoading()).toBe(0)
@@ -255,10 +303,10 @@ describe('a basemap tile that never answers', () => {
     expect(picture.getAttribute('src')).toBe('')
   })
 
-  it.each(['load', 'error'] as const)('takes a late %s without a new message', (late) => {
+  it.each(['load', 'error'] as const)('takes a late %s without a new message', async (late) => {
     const { events, queue, answer } = loadBasemap()
-    vi.advanceTimersByTime(10_000)
-    expect(() => answer(late)).not.toThrow()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await answer(late)
     expect(events).toEqual(['error'])
     expect(queue.getTilesLoading()).toBe(0)
   })
@@ -266,14 +314,30 @@ describe('a basemap tile that never answers', () => {
   it.each([
     ['load', TileState.LOADED],
     ['error', TileState.ERROR],
-  ] as const)('leaves no timer after an early %s', (event, state) => {
-    const { tile, events, answer } = loadBasemap()
-    vi.advanceTimersByTime(9_000)
-    answer(event)
+  ] as const)('leaves no timer after an early %s', async (event, state) => {
+    const { tile, picture, events, answer } = loadBasemap()
+    await vi.advanceTimersByTimeAsync(9_000)
+    await answer(event)
     expect(vi.getTimerCount()).toBe(0)
-    vi.advanceTimersByTime(60_000)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(picture.getAttribute('src')).not.toBe('')
     expect(tile.getState()).toBe(state)
     expect(events).toEqual([event])
+  })
+
+  // OpenLayers disposes a tile that leaves its cache. That aborts its signal.
+  it('stops the request when the tile is disposed', async () => {
+    const { tile, picture, events, queue, answer } = loadBasemap()
+    await vi.advanceTimersByTimeAsync(1_000) // The map draws its first frames.
+    tile.dispose()
+    expect(picture.getAttribute('src')).toBe('')
+    expect(vi.getTimerCount()).toBe(0)
+    await settle()
+    // The promise of the loader is settled: OpenLayers marks the tile as failed.
+    expect(tile.getState()).toBe(TileState.ERROR)
+    await answer('load')
+    expect(events).toEqual([]) // No message for a tile that nobody wants.
+    expect(queue.getTilesLoading()).toBe(0)
   })
 
   it('sets no limit for an image tile', () => {
