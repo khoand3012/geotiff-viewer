@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sync"
 
 	"geotiff-viewer/internal/raster"
 	"geotiff-viewer/internal/store"
@@ -37,11 +39,13 @@ type handler struct {
 	store    *store.Store
 	renderer raster.Renderer
 	cfg      Config
+	locks    sync.Map      // image id to the lock of its preparation
+	jobs     chan struct{} // one place for each tile command that runs
 }
 
 // New returns the handler of the API. It serves /api/ only.
 func New(st *store.Store, r raster.Renderer, cfg Config) http.Handler {
-	h := &handler{store: st, renderer: r, cfg: cfg}
+	h := newHandler(st, r, cfg)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/images", h.upload)
@@ -51,10 +55,17 @@ func New(st *store.Store, r raster.Renderer, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/images/{id}/thumbnail", h.picture(thumbnailFile))
 	mux.HandleFunc("GET /api/images/{id}/preview", h.picture(previewFile))
 	mux.HandleFunc("GET /api/images/{id}/region", h.region)
+	mux.HandleFunc("GET /api/images/{id}/map", h.mapInfo)
+	mux.HandleFunc("GET /api/images/{id}/tiles/{z}/{x}/{y}", h.tile)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, msgNotFound)
 	})
 	return mux
+}
+
+func newHandler(st *store.Store, r raster.Renderer, cfg Config) *handler {
+	return &handler{store: st, renderer: r, cfg: cfg,
+		jobs: make(chan struct{}, min(maxJobs, runtime.NumCPU()))}
 }
 
 // imageDir is the folder of one image. id must be an id that the server made.

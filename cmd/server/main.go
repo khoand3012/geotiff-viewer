@@ -35,7 +35,7 @@ func main() {
 	webDir := flag.String("web", "web/dist", "folder with the built web app")
 	flag.Parse()
 
-	for _, tool := range []string{"gdalinfo", "gdal_translate"} {
+	for _, tool := range []string{"gdalinfo", "gdal_translate", "gdalwarp", "gdaltransform"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			fail("GDAL was not found. Install GDAL and add its tools to the PATH.")
 		}
