@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -84,7 +85,7 @@ func (r Renderer) Render(ctx context.Context, src string, info Info, dir string)
 	small := filepath.Join(tmp, "small.tif")
 	var args []string
 	if shown.Palette {
-		args = expandArgs(sel.Bands[0])
+		args = expandArgs("GTiff", sel.Bands[0])
 	} else {
 		args = append([]string{"-q", "-if", "GTiff", "-of", "GTiff", "-ot", "Float64"}, bandArgs(sel.Bands)...)
 	}
@@ -166,10 +167,10 @@ func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([
 var expandedBands = [3]int{1, 2, 3}
 
 // expandArgs returns the options of gdal_translate that turn the colour table of
-// a band into red, green and blue bands. The result keeps the mask as an internal
+// a band into red, green and blue bands, in a file of the format. The result keeps the mask as an internal
 // mask, because -expand cannot write the mask as a band.
-func expandArgs(band int) []string {
-	return []string{"-q", "-if", "GTiff", "-of", "GTiff", "--config", "GDAL_TIFF_INTERNAL_MASK", "YES",
+func expandArgs(format string, band int) []string {
+	return []string{"-q", "-if", "GTiff", "-of", format, "--config", "GDAL_TIFF_INTERNAL_MASK", "YES",
 		"-b", strconv.Itoa(band), "-expand", "rgb", "-mask", "mask," + strconv.Itoa(band), "-a_nodata", "none"}
 }
 
@@ -199,6 +200,11 @@ func scaleArgs(scale [3]*[2]float64) []string {
 // decides failure: GDAL can print errors and still succeed. readsUpload is true
 // when the command opens the uploaded file.
 func (r Renderer) run(ctx context.Context, readsUpload bool, tool string, args ...string) ([]byte, error) {
+	return r.runInput(ctx, nil, readsUpload, tool, args...)
+}
+
+// runInput is run with stdin as the standard input of the tool.
+func (r Renderer) runInput(ctx context.Context, stdin io.Reader, readsUpload bool, tool string, args ...string) ([]byte, error) {
 	limited, cancel := context.WithTimeout(ctx, r.Timeout)
 	defer cancel()
 
@@ -208,7 +214,7 @@ func (r Renderer) run(ctx context.Context, readsUpload bool, tool string, args .
 		cmd.Env = append(cmd.Env, "GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR")
 	}
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, &stdout, &stderr
 
 	err := cmd.Run()
 	switch {

@@ -39,7 +39,7 @@ func (r Renderer) Region(ctx context.Context, src, dir string, win Window, dst s
 		}
 		defer os.RemoveAll(tmp)
 		expanded := filepath.Join(tmp, "expanded.tif")
-		args := append(expandArgs(d.Bands[0]), cut...)
+		args := append(expandArgs("GTiff", d.Bands[0]), cut...)
 		if _, err := r.run(ctx, true, "gdal_translate", append(args, src, expanded)...); err != nil {
 			return err
 		}
