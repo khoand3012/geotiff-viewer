@@ -54,14 +54,14 @@ App ──> list ──> image ──> image/picture ──> shared
 
 `App` also loads `image/ImagePage`. `list` uses `image` in one place only: the lazy import of `ImageDialog`. Every folder may use `shared`.
 
-**What gets better:** today all 23 files of `src` are in one folder, and `api.ts` imports a type from `view.ts`, so the API code depends on the zoom code.
+**What gets better:** before Part 1, all 23 files of `src` were in one folder, and `api.ts` imported a type from `view.ts`, so the API code depended on the zoom code.
 
 ## Decisions for the owner
 
 | Decision | Proposal | Other choice |
 | --- | --- | --- |
 | How to group the files | By what the user sees: `list`, `image`, `shared` | By kind: `components`, `hooks`, `utils`. Files that change together are then far apart |
-| Size of `api.ts` | Keep one file. It has 126 lines | One file for each topic. More files, little gain now |
+| Size of `api.ts` | Keep one file. It has 131 lines | One file for each topic. More files, little gain now |
 | Dependency rule | `oxlint` checks it | Only write it in this document. Nothing then stops a wrong import |
 | How far to go with Tailwind | Convert all components. CSS stays only for the cases in Task 3 and Task 5 | Stop after Task 3: Tailwind is ready for new code, and the old classes stay. Less change, but two ways to write styles |
 | Oldest browsers | Tailwind 4 needs Chrome 111, Safari 16.4 or Firefox 128 | Tailwind 3 supports older browsers, but is the older version |
@@ -135,7 +135,7 @@ Run in the project folder. The first three do not depend on each other, so run t
 | `src/list/**` | `image/picture`, `image/map`, `ol` |
 | Files directly in `src` | `ol` |
 | Files directly in `src/image` | `ol` |
-| `src/image/picture/**`, `src/image/map/**` | the files directly in `src/image` |
+| `src/image/picture/**`, `src/image/map/**` | the files directly in `src/image`, matched by name: `Image*` |
 | `src/shared/**`, `src/list/**`, `src/image/**` | `App.tsx`, `main.tsx` |
 
 - [x] **Step 2: Prove that it works.** For each row, add one forbidden import for a moment and run lint. Expected: an error each time. Remove the import. If a later override replaces an earlier one for the same file, repeat the needed patterns in the later one.
@@ -189,7 +189,7 @@ Run in the project folder. The first three do not depend on each other, so run t
 ### Task 4: Convert the list
 
 **Files:**
-- Modify: `web/src/list/ListPage.tsx`, `web/src/list/UploadForm.tsx`, `web/src/shared/LoadBoundary.tsx`, `web/src/styles.css`
+- Modify: `web/src/list/ListPage.tsx`, `web/src/list/UploadForm.tsx`, `web/src/styles.css`
 
 **Interfaces:**
 - Consumes: the theme colours of Task 3.

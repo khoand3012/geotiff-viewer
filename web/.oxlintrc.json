@@ -12,6 +12,7 @@
   // The dependencies between the folders of src, see README.md.
   // A later override replaces an earlier one for the same file, so each one lists all its patterns.
   // A new file directly in image needs a name like ImageXyz, or its own pattern.
+  // A file named like that inside picture or map is also blocked when a subfolder imports it with ../.
   "overrides": [
     {
       "files": ["src/shared/**"],
