@@ -220,6 +220,7 @@ describe('ImageView', () => {
     }
     const ListPage = (await import('./ListPage.tsx')).default
     fetchMock.mockResolvedValueOnce(Response.json([record('abc'), record('def')]))
+    fetchMock.mockResolvedValueOnce(Response.json({})) // /api/config
     fetchMock.mockResolvedValueOnce(Response.json(placed()))
     const user = userEvent.setup()
     render(<ListPage />)

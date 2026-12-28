@@ -29,7 +29,7 @@ describe('App', () => {
   it('shows the list at /', () => {
     showAt('/')
     expect(screen.getByRole('heading', { name: 'GeoTIFF Viewer' })).toBeInTheDocument()
-    expect(requests()).toEqual(['/api/images'])
+    expect(requests()).toEqual(['/api/images', '/api/config'])
   })
 
   it('shows the image page at /images/{id}', async () => {

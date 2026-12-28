@@ -373,17 +373,20 @@ func TestImageJSON(t *testing.T) {
 	}
 }
 
-// The web page reads these names to show the basemap.
+// The web page reads these names to show the basemap and to check the size of
+// a file.
 func TestConfig(t *testing.T) {
 	svc := service.New(nil, raster.Renderer{}, service.Config{})
 	for name, cfg := range map[string]Config{
-		"set":   {BasemapURL: "https://tiles.test/{z}/{x}/{y}.png", BasemapAttribution: "© Test"},
+		"set": {BasemapURL: "https://tiles.test/{z}/{x}/{y}.png", BasemapAttribution: "© Test",
+			MaxFileBytes: 12_000_000},
 		"empty": {},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := app{handler: New(svc, cfg)}
-			got := decode[map[string]string](t, a.get("/api/config"), http.StatusOK)
-			want := map[string]string{"basemap_url": cfg.BasemapURL, "basemap_attribution": cfg.BasemapAttribution}
+			got := decode[map[string]any](t, a.get("/api/config"), http.StatusOK)
+			want := map[string]any{"basemap_url": cfg.BasemapURL, "basemap_attribution": cfg.BasemapAttribution,
+				"max_file_bytes": float64(cfg.MaxFileBytes)} // a JSON number
 			if !maps.Equal(got, want) {
 				t.Errorf("config = %q, want %q", got, want)
 			}

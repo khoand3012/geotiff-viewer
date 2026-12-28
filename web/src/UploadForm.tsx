@@ -1,16 +1,21 @@
 import { useRef, useState, type ChangeEvent, type SubmitEvent } from 'react'
-import { ApiError, MAX_FILE_BYTES, uploadImage, type ImageRecord } from './api.ts'
+import { ApiError, uploadImage, type ImageRecord } from './api.ts'
 
 const notSent = 'The upload did not finish. Check that the server is running and try again.'
-const limit = `${MAX_FILE_BYTES / 1_000_000} MB`
+
+// The server's limit is a whole number of MB.
+const limitText = (bytes: number) => `${bytes / 1_000_000} MB`
 
 // These checks save the user a long upload. The server's own checks protect
 // the app. The size check matters most: the server closes the connection for a
 // file that is too large, and the browser may then show only a network error.
-function problemWith(file: File): string | null {
+// Without a known limit (null), only the server checks the size.
+function problemWith(file: File, maxBytes: number | null): string | null {
   if (!/\.tiff?$/i.test(file.name)) return 'Choose a .tif or .tiff file.'
   if (file.size === 0) return 'This file is empty.'
-  if (file.size > MAX_FILE_BYTES) return `The file is too large. The limit is ${limit}.`
+  if (maxBytes !== null && file.size > maxBytes) {
+    return `The file is too large. The limit is ${limitText(maxBytes)}.`
+  }
   return null
 }
 
@@ -36,7 +41,12 @@ function Progress({ sent, size }: { sent: number; size: number }) {
   )
 }
 
-export default function UploadForm({ onUploaded }: { onUploaded: (image: ImageRecord) => void }) {
+interface Props {
+  maxFileBytes: number | null // null while the limit is not known
+  onUploaded: (image: ImageRecord) => void
+}
+
+export default function UploadForm({ maxFileBytes, onUploaded }: Props) {
   const [file, setFile] = useState<File | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
@@ -51,7 +61,7 @@ export default function UploadForm({ onUploaded }: { onUploaded: (image: ImageRe
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!file || uploading) return
-    const problem = problemWith(file)
+    const problem = problemWith(file, maxFileBytes)
     setMessage(problem)
     if (problem) return
 
@@ -79,7 +89,10 @@ export default function UploadForm({ onUploaded }: { onUploaded: (image: ImageRe
             <span className="file-name">
               {file ? `${file.name} (${fileSize(file.size)})` : 'Choose a file or drop it here'}
             </span>
-            <label htmlFor="file">GeoTIFF file (.tif or .tiff, up to {limit})</label>
+            <label htmlFor="file">
+              GeoTIFF file (.tif or .tiff
+              {maxFileBytes !== null && `, up to ${limitText(maxFileBytes)}`})
+            </label>
           </div>
           <input ref={input} id="file" type="file" accept=".tif,.tiff" disabled={uploading} onChange={choose} />
         </div>

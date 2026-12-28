@@ -58,9 +58,10 @@ func New(svc *service.Service, cfg Config) http.Handler {
 
 // config answers with the settings that the web page needs.
 func config(cfg Config) http.HandlerFunc {
-	answer := map[string]string{
+	answer := map[string]any{
 		"basemap_url":         cfg.BasemapURL,
 		"basemap_attribution": cfg.BasemapAttribution,
+		"max_file_bytes":      cfg.MaxFileBytes,
 	}
 	return func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, answer)

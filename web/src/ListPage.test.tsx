@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { ApiError, getImage, MAX_FILE_BYTES, type ImageRecord } from './api.ts'
+import { ApiError, getImage, type ImageRecord } from './api.ts'
 import ListPage from './ListPage.tsx'
 
 const emptyText = 'No images yet. Upload a GeoTIFF to start.'
@@ -10,6 +10,11 @@ const notSentText = 'The upload did not finish. Check that the server is running
 const removeQuestion = 'Remove this image from the list? The file stays on the server.'
 const removeFailedText = 'The image could not be removed. Please try again.'
 const loadFailedText = 'The images could not be loaded. Is the server running?'
+const maxFileBytes = 5_000_000_000
+
+// The answer of /api/config.
+const config = (max_file_bytes: number) =>
+  json(200, { basemap_url: '', basemap_attribution: '', max_file_bytes })
 
 function record(id: string, name: string, more: Partial<ImageRecord> = {}): ImageRecord {
   return {
@@ -79,8 +84,11 @@ class FakeRequest extends EventTarget {
 }
 
 beforeEach(() => {
-  // The answer for the map position, unless a test gives another one.
-  fetchMock = vi.fn<typeof fetch>(async () => json(200, { placed: false, reason: 'no_crs' }))
+  // The answer for the settings, and else for the map position, unless a test
+  // gives another one.
+  fetchMock = vi.fn<typeof fetch>(async (url) =>
+    url === '/api/config' ? config(maxFileBytes) : json(200, { placed: false, reason: 'no_crs' }),
+  )
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('XMLHttpRequest', function () {
     return (lastUpload = new FakeRequest())
@@ -127,7 +135,7 @@ describe('the list', () => {
   it('says so when there are no images', async () => {
     showPage()
     expect(await screen.findByText(emptyText)).toBeInTheDocument()
-    expect(requests()).toEqual(['GET /api/images'])
+    expect(requests()).toEqual(['GET /api/images', 'GET /api/config'])
   })
 
   it('shows the details of an image and links to it', async () => {
@@ -190,7 +198,7 @@ describe('the whole image', () => {
     expect(dialog.getByText('No CRS')).toBeInTheDocument()
     expect(dialog.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument()
     // The list already has the details. Only the map position is new.
-    expect(requests()).toEqual(['GET /api/images', 'GET /api/images/abc/map'])
+    expect(requests()).toEqual(['GET /api/images', 'GET /api/config', 'GET /api/images/abc/map'])
   })
 
   it('closes with the button, and then another image can open', async () => {
@@ -252,8 +260,8 @@ describe('upload', () => {
     expect(uploadButton()).toBeDisabled()
     expect(uploadButton()).toHaveTextContent('Uploading…')
     await user.click(uploadButton())
-    expect(requests()).toEqual(['GET /api/images', 'POST /api/images'])
-    const body = fetchMock.mock.calls[1][1]?.body as FormData
+    expect(requests()).toEqual(['GET /api/images', 'GET /api/config', 'POST /api/images'])
+    const body = fetchMock.mock.calls[2][1]?.body as FormData
     expect((body.get('file') as File).name).toBe('new.tif')
 
     answer.resolve(json(201, record('2', 'new.tif')))
@@ -262,7 +270,7 @@ describe('upload', () => {
     expect(fileInput().files).toHaveLength(0)
     expect(uploadButton()).toHaveTextContent('Upload')
     expect(uploadButton()).toBeDisabled()
-    expect(requests()).toHaveLength(2) // no reload of the list
+    expect(requests()).toHaveLength(3) // no reload of the list
   })
 
   it('shows the progress while it sends, then that the server works', async () => {
@@ -366,7 +374,7 @@ describe('upload', () => {
   it.each([
     ['a wrong name', () => new File(['data'], 'photo.png'), 'Choose a .tif or .tiff file.'],
     ['an empty file', () => new File([], 'a.tif'), 'This file is empty.'],
-    ['a file over the limit', () => sized(MAX_FILE_BYTES + 1), 'The file is too large. The limit is 5000 MB.'],
+    ['a file over the limit', () => sized(maxFileBytes + 1), 'The file is too large. The limit is 5000 MB.'],
   ])('does not send %s', async (_, makeFile, message) => {
     const user = showPage()
     await screen.findByText(emptyText)
@@ -375,7 +383,7 @@ describe('upload', () => {
     await user.click(uploadButton())
 
     expect(screen.getByRole('alert')).toHaveTextContent(message)
-    expect(requests()).toEqual(['GET /api/images'])
+    expect(requests()).toEqual(['GET /api/images', 'GET /api/config'])
 
     await user.upload(fileInput(), tiff())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -384,7 +392,7 @@ describe('upload', () => {
   it.each([
     ['A.TIF', () => tiff('A.TIF')],
     ['a.tiff', () => tiff('a.tiff')],
-    ['a file of exactly the limit', () => sized(MAX_FILE_BYTES)],
+    ['a file of exactly the limit', () => sized(maxFileBytes)],
   ])('sends %s', async (_, makeFile) => {
     const user = showPage()
     await screen.findByText(emptyText)
@@ -394,6 +402,53 @@ describe('upload', () => {
     await user.click(uploadButton())
 
     expect(await screen.findByText('sent.tif')).toBeInTheDocument()
+  })
+})
+
+describe('the largest file', () => {
+  const sized = (size: number) => {
+    const file = new File(['data'], 'a.tif', { type: 'image/tiff' })
+    Object.defineProperty(file, 'size', { value: size })
+    return file
+  }
+  const label = () => document.querySelector('label[for="file"]')
+
+  it('comes from the server', async () => {
+    fetchMock.mockImplementation(async (url) =>
+      url === '/api/config' ? config(12_000_000) : json(200, []),
+    )
+    const user = userEvent.setup()
+    render(<ListPage />)
+    await waitFor(() => expect(label()).toHaveTextContent('GeoTIFF file (.tif or .tiff, up to 12 MB)'))
+
+    await user.upload(fileInput(), sized(12_000_001))
+    await user.click(uploadButton())
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The file is too large. The limit is 12 MB.')
+    expect(requests()).toEqual(['GET /api/images', 'GET /api/config'])
+  })
+
+  it.each([
+    ['the answer is not here yet', () => new Promise<Response>(() => {})],
+    ['the request fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the server answers with an error', () => Promise.resolve(json(500, { error: 'x' }))],
+    ['the answer has no limit', () => Promise.resolve(json(200, {}))],
+  ])('is not shown or checked when %s', async (_, answer) => {
+    fetchMock.mockImplementation(async (url, init) => {
+      if (url === '/api/config') return answer()
+      return init?.method === 'POST' ? json(201, record('2', 'sent.tif')) : json(200, [])
+    })
+    const user = userEvent.setup()
+    render(<ListPage />)
+    await screen.findByText(emptyText)
+    expect(label()).toHaveTextContent(/^GeoTIFF file \(\.tif or \.tiff\)$/)
+
+    await user.upload(fileInput(), sized(9_000_000_000_000))
+    await user.click(uploadButton())
+
+    // The server checks the size.
+    expect(await screen.findByText('sent.tif')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 
@@ -417,14 +472,14 @@ describe('delete', () => {
     expect(await screen.findByText(emptyText)).toBeInTheDocument()
     expect(screen.queryByText('river.tif')).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(requests()).toEqual(['GET /api/images', 'DELETE /api/images/abc'])
+    expect(requests()).toEqual(['GET /api/images', 'GET /api/config', 'DELETE /api/images/abc'])
   })
 
   it('does nothing when the user says no', async () => {
     await clickDelete(false)
 
     expect(screen.getByText('river.tif')).toBeInTheDocument()
-    expect(requests()).toEqual(['GET /api/images'])
+    expect(requests()).toEqual(['GET /api/images', 'GET /api/config'])
   })
 
   it.each([

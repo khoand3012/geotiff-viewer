@@ -2,7 +2,7 @@
 
 A local web app for GeoTIFF images. You can:
 
-- upload a `.tif` or `.tiff` file (5000 MB at most),
+- upload a `.tif` or `.tiff` file (5000 MB at most, you can change this),
 - see a list of your images with thumbnails,
 - open a whole image over the list (Ctrl+click opens it in a new browser tab),
 - see where that image is, on a world map,
@@ -32,7 +32,7 @@ make
 
 This is the same as `make start`. It builds the web pages and starts the Go server, which serves them. Open `http://127.0.0.1:8080`. Press Ctrl+C to stop the server.
 
-**`make start` and `make server` listen on `0.0.0.0:8080`, so other computers on the network can open the app.** See the warning under "Open the app to the office network". For this computer only, use `go run ./cmd/server`.
+The settings are in the file `.env`, see "Settings". Without this file, the server is open to this computer only.
 
 | Command | Does |
 | --- | --- |
@@ -51,29 +51,41 @@ go run ./cmd/server
 
 Uploads are saved in the `data` folder and stay there after a restart.
 
-Options of the server program:
+## Settings
 
-| Option | Does | Default |
+All settings are in the file `.env` in the project folder. Git does not keep this file. Make it from the example:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+| Name | Does | Default |
 | --- | --- | --- |
-| `-addr` | Address to listen on | `127.0.0.1:8080` |
-| `-data` | Data folder | `data` |
-| `-web` | Built web files | `web/dist` |
-| `-basemap` | Tile address of the basemap. Empty means no basemap | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
-| `-basemap-attribution` | Credit for the basemap, shown on the map. It can contain HTML | `© OpenStreetMap contributors`, with a link |
+| `ADDR` | Address of the server | `127.0.0.1:8080` |
+| `DATA_DIR` | Folder for the database and the images | `data` |
+| `WEB_DIR` | Folder with the built web pages | `web/dist` |
+| `BASEMAP_URL` | Tile address of the basemap. Empty means no basemap | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
+| `BASEMAP_ATTRIBUTION` | Credit for the basemap, shown on the map. It can contain HTML | `© OpenStreetMap contributors`, with a link |
+| `MAX_FILE_MB` | Largest file of an upload, in MB (1 MB = 1,000,000 bytes) | `5000` |
+| `GDAL_TIMEOUT` | Time limit of one GDAL command, such as `60s` or `2m` | `60s` |
 
-If you change `-basemap`, change `-basemap-attribution` too.
+- `make` and `go run ./cmd/server` read the same file. Run them in the project folder. Restart the server after a change.
+- An environment variable with the same name wins over `.env`. A setting that is in neither has its default.
+- A wrong value stops the start, with a message that names the setting.
+- Save `.env` as UTF-8 without a byte order mark. `Copy-Item` keeps this. In Windows PowerShell 5.1, `>` and `Set-Content -Encoding utf8` add the mark.
+- Put a comment on its own line.
+
+If you change `BASEMAP_URL`, change `BASEMAP_ATTRIBUTION` too.
 
 ## Image on the world map
 
 An image with a position in its file opens on a street map, at its true place. You can zoom and pan with the mouse, two fingers or the buttons "+", "−" and "Fit". The map cannot be rotated. An image without a position, for example without a CRS, shows a badge with the reason and the plain picture. No map is loaded for it.
 
-**Privacy warning: opening an image on the map tells the basemap provider (by default openstreetmap.org) where the image is, and your network address.** The image itself is not sent. For images with a sensitive location, start the server without a basemap:
+**Privacy warning: opening an image on the map tells the basemap provider (by default openstreetmap.org) where the image is, and your network address.** The image itself is not sent. For images with a sensitive location, use no basemap. Put this line in `.env`, with nothing after the `=`, and restart the server:
 
-```powershell
-go run ./cmd/server -basemap=
 ```
-
-Write `-basemap=` in this way: Windows PowerShell drops the empty value in `-basemap ""`. Do not use `make` for this, because it starts the server with the basemap.
+BASEMAP_URL=
+```
 
 The basemap needs an internet connection, on the computer with the browser. Without it, or without a basemap, the image is still shown at its place, on a plain background.
 
@@ -89,7 +101,7 @@ Wait for the line that starts with `GeoTIFF viewer:`, then open `http://localhos
 
 Without Make, run `go run ./cmd/server` in one terminal and `npm --prefix web run dev` in a second one.
 
-The web development server sends API calls to `127.0.0.1:8080`.
+The web development server sends API calls to `127.0.0.1`, at the port of `ADDR`.
 
 ## Tests
 
@@ -126,8 +138,10 @@ If you publish a screenshot of this image, add the credit: `Contains modified Co
 
 **Warning: the app has no login. Anyone on the network can see, upload and remove images. Never open it to the internet.**
 
-```powershell
-go run ./cmd/server -addr 0.0.0.0:8080
+Put this line in `.env`, then start the server:
+
+```
+ADDR=0.0.0.0:8080
 ```
 
 1. Run `ipconfig` and find the IPv4 address of this computer.
@@ -148,7 +162,7 @@ go run ./cmd/server -addr 0.0.0.0:8080
 - If the server stops during an upload, the unfinished folder stays in `data/images`. Remove it by hand. A stop during the first map request of an image can leave a `map-*` folder in the folder of that image. The server does not clean up.
 - If you cancel an upload while the server saves the record, the list can show an entry without files. This is very rare. Remove it with the delete button.
 - A web page open in your browser can add files to the app. This is not blocked. Add a check before any production use.
-- There is no limit on the number of pixels. A small harmful file can use much time or memory. Each GDAL command stops after 60 seconds.
+- There is no limit on the number of pixels. A small harmful file can use much time or memory. Each GDAL command stops after 60 seconds (`GDAL_TIMEOUT`).
 - On the plain picture, zoom with two fingers on a touch screen (pinch zoom) is not included. Use the "+" and "−" buttons.
 - 8-bit values are shown as they are. A low-contrast image stays low-contrast.
 - If the file does not say which bands are red, green and blue, the app uses the first three.

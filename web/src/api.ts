@@ -40,9 +40,8 @@ export type Placement = Placed | { placed: false; reason: NotPlacedReason }
 export interface Config {
   basemap_url: string
   basemap_attribution: string
+  max_file_bytes: number // the largest file of an upload
 }
-
-export const MAX_FILE_BYTES = 5_000_000_000 // same value as the server
 
 // An answer of the server with an error status. The message is the server's
 // own text, or empty when the answer has none.

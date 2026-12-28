@@ -35,14 +35,14 @@ If sources disagree, the code wins, then this document, then the research report
 | Complex-number data | Reject with a clear message | Needs special handling that is not in the task |
 | Colour table | Show the file's own colours, in the thumbnail, the large picture and zoom | Chosen by the project owner. The values are class numbers, not brightness: shown as grey, the classes 1 and 2 look black |
 | 8-bit brightness | Show the values as they are | Simple. Known limit: a low-contrast 8-bit image stays low-contrast |
-| Largest file | 5000 MB (5,000,000,000 bytes) | Chosen by the project owner. It was 500 MB before |
+| Largest file | 5000 MB (5,000,000,000 bytes). This is the default of the setting `MAX_FILE_MB` | Chosen by the project owner. It was 500 MB before |
 | Pixel limit | None. The file size limit and the time limit for each GDAL command still apply | Chosen by the project owner. Known risk: a small harmful file can use a lot of time or memory |
 | Damaged pixel data | Reject with status 422 and a clear message | The user learns that the file is the problem |
 | Transparency | Use the file's mask: declared NoData, alpha band or internal mask | GDAL gives this mask directly |
 | Delete button | It only hides the image. The files and the record stay on the server. No restore function in phase 1 | Chosen by the project owner. Nothing is lost by a wrong click. Known limit: disk space is not freed |
 | Cancel during the last step | Accepted as a known limit. If an upload is cancelled in the few milliseconds while the record is saved, a list entry without files can remain | Very rare. The user can remove the entry with the delete button |
 | Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand |
-| Network access | The default address of the server program is this computer only (`127.0.0.1:8080`). Start with `-addr 0.0.0.0:8080` to open the app to the office network. `make start` and `make server` do this | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
+| Network access | The default address of the server program is this computer only (`127.0.0.1:8080`). Set `ADDR=0.0.0.0:8080` in `.env` to open the app to the office network. The owner's own `.env` does this | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
 | Uploads sent by other websites | Not blocked | This is a demo. Known risk: a web page open in the user's browser could add files. Add a check before any production use |
 | Undeclared NaN and infinite values | Leave them out when calculating the brightness | Chosen by the project owner. Before this, many such values made the upload fail. Known limit: undeclared NaN ("not a number") appears black, not transparent |
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See [the research report](docs/research/displaying-geotiff-on-the-web.md) | Reviewed by the project owner |
@@ -54,10 +54,17 @@ If sources disagree, the code wins, then this document, then the research report
 | --- | --- | --- |
 | Images on a map | The server makes 512-pixel tiles in Web Mercator (EPSG:3857) on request. It makes no tiles at upload and keeps no tile files. The browser can keep them | Stretching the picture between its four corners was up to 484 m wrong. All tiles at upload would be 3,073 files for one Sentinel-2 image |
 | Who reprojects | The server, from the CRS of the file | Exact position, down to single pixels |
-| Basemap | OpenStreetMap, online. Its address and credit are server settings (`-basemap`, `-basemap-attribution`). The provider learns which place is viewed, and the network address. The image is not sent. For a sensitive location, start the server with `-basemap=` (no basemap) | Chosen by the project owner |
+| Basemap | OpenStreetMap, online. Its address and credit are server settings (`BASEMAP_URL`, `BASEMAP_ATTRIBUTION`). The provider learns which place is viewed, and the network address. The image is not sent. For a sensitive location, set `BASEMAP_URL=` in `.env` (no basemap) | Chosen by the project owner |
 | Where the map is shown | The map replaces the plain picture, in the modal and on the page `/images/{id}`. This replaces the earlier assumption "no basemap" | The user knows at once where the image was taken |
 | Map library | OpenLayers (`ol` 10.11). Its code loads only when an image is on the map | Proposed, and accepted with the design. It needs no WebGL and is smaller than MapLibre |
 | Images that cannot be placed | No guess of a CRS, no companion files (`.tfw`, `.aux.xml`), no RPC data. The page shows a badge with the reason and the plain picture, and loads no map | A wrong place is worse than no place |
+
+**Decided on 28 December 2026** (settings). The full rules are in [the settings plan](docs/superpowers/plans/2026-12-28-env-settings.md).
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Settings | All settings of the app are in the file `.env` in the project folder: `ADDR`, `DATA_DIR`, `WEB_DIR`, `BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `MAX_FILE_MB`, `GDAL_TIMEOUT`. The server program has no command-line options. An environment variable wins over `.env`, and `.env` over the default. A wrong value stops the start. Git keeps `.env.example`, not `.env` | Chosen by the project owner |
+| The link of the basemap credit | Opens in a new tab, so that the image stays open | Chosen by the project owner |
 
 **Assumptions, used unless the project owner changes them:**
 
@@ -221,7 +228,7 @@ For a band with a colour table, steps 2 and 6 first make a temporary GeoTIFF in 
 Rules for running them:
 
 - Pass arguments as a list, never through a shell. Never put the user's file name in a command.
-- Set a time limit for each command. Proposal: 60 seconds.
+- Set a time limit for each command. It is the setting `GDAL_TIMEOUT`, 60 seconds by default.
 - Use the exit code to decide if a command failed. GDAL printed an error for `multispectral_4band_cog.tif` but still succeeded.
 - Of steps 1 to 6, use `EMPTY_DIR` only in 1, 2 and 6. In step 3 it makes GDAL fail without a message. The map commands are below.
 - Set `GDAL_PAM_ENABLED=NO`, so that GDAL does not write extra `.aux.xml` files.
@@ -257,7 +264,7 @@ It uses the largest level whose pixels are not larger than the pixels of the til
 | --- | --- | --- | --- |
 | `POST /api/images` | Upload one file | 201 with the image details | 400 no file sent, 413 too large, 422 not a readable TIFF, damaged pixel data or complex-number data |
 | `GET /api/images` | List, newest first | 200 | |
-| `GET /api/config` | Settings for the web page: `{"basemap_url": "...", "basemap_attribution": "..."}`. An empty address means no basemap | 200 | |
+| `GET /api/config` | Settings for the web page: `{"basemap_url": "...", "basemap_attribution": "...", "max_file_bytes": 5000000000}`. An empty address means no basemap. `max_file_bytes` is the largest file of an upload | 200 | |
 | `GET /api/images/{id}` | Details of one image | 200 | 404 |
 | `DELETE /api/images/{id}` | Hide one image. Deletes no files | 204 | 404 |
 | `GET /api/images/{id}/thumbnail` | Small WebP | 200 | 404 |
@@ -286,7 +293,7 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 - **File names:** save files under the generated `id`, never under the user's file name. A name such as `../../file.tif` must not be able to leave the data folder.
 - **File check:** open the file with `gdalinfo -if GTiff`, which allows only the GeoTIFF driver. Do not trust the file extension. Reject complex-number data with a clear message.
 - **Data:** use only synthetic or open data. Do not upload client or operational data.
-- **Location privacy:** an image on the map asks the basemap provider for the tiles around it. Start the server with `-basemap=` for a sensitive location.
+- **Location privacy:** an image on the map asks the basemap provider for the tiles around it. Set `BASEMAP_URL=` in `.env` for a sensitive location.
 - **No login:** use it only on this computer or on the office network, and only for the demo. Never open it to the internet.
 
 ## 8. Build order

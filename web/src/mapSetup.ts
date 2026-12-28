@@ -57,7 +57,7 @@ const loadWithTimeout: LoadFunction = (tile, src) => {
 export interface ImageMap {
   map: Map
   imageSource: XYZ
-  addBasemap(config: Config): XYZ | null // null for an empty address
+  addBasemap(config: Pick<Config, 'basemap_url' | 'basemap_attribution'>): XYZ | null // null for an empty address
   fit(): void // the whole image, with 40 pixels around it
   zoomBy(steps: number): void
 }

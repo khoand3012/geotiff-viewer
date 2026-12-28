@@ -46,10 +46,10 @@ Read `.env` with `github.com/joho/godotenv` (MIT, no dependencies of its own): t
 
 ## Steps
 
-- [ ] Tests of `Load`: no file gives the defaults; a file; a real variable wins over the file; `BASEMAP_URL=` in the file gives an empty address; a variable that is set but empty; quotes in the attribution; each wrong value gives an error that names the setting; `.env.example` gives exactly the defaults.
-- [ ] `internal/config`, `main.go`, the Makefile, `.gitignore`, `.env.example`, `.env`.
-- [ ] `/api/config` and the upload form, test first.
-- [ ] The Vite proxy.
-- [ ] The link opens in a new tab: check that it does in the browser and that the image stays open.
-- [ ] Documents. No text about `-addr`, `-data`, `-web` or `-basemap` stays in README, REQUIREMENTS or the specs.
-- [ ] `go vet`, all Go tests, `npm test`, lint and build. Start the real server with a temporary `.env`-style environment, not with the owner's `data` folder.
+- [x] Tests of `Load`: no file gives the defaults; a file; a real variable wins over the file; `BASEMAP_URL=` in the file gives an empty address; a variable that is set but empty; quotes in the attribution; each wrong value gives an error that names the setting; `.env.example` gives exactly the defaults.
+- [x] `internal/config`, `main.go`, the Makefile, `.gitignore`, `.env.example`, `.env`.
+- [x] `/api/config` and the upload form, test first.
+- [x] The Vite proxy.
+- [x] The link opens in a new tab: check that it does in the browser and that the image stays open.
+- [x] Documents. No text about `-addr`, `-data`, `-web` or `-basemap` stays in README, REQUIREMENTS or the specs.
+- [x] `go vet`, all Go tests, `npm test`, lint and build. Start the real server with a temporary `.env`-style environment, not with the owner's `data` folder.

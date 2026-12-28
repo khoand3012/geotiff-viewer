@@ -106,7 +106,7 @@ The VRT files must name their source relative to themselves, so that the data fo
 
 Use the largest level whose pixels are not larger than the pixels of the tile. If that level is not made, use `base.vrt` with `-r average`.
 
-**Limits.** At most 8 tile commands run at the same time, or the number of processors if that is lower. Others wait. A request that the browser cancels stops waiting, and its command is stopped. The rules for GDAL commands in REQUIREMENTS section 6 still apply, including the 60 seconds and `EMPTY_DIR`. The tile is written to the temporary folder of the system.
+**Limits.** At most 8 tile commands run at the same time, or the number of processors if that is lower. Others wait. A request that the browser cancels stops waiting, and its command is stopped. The rules for GDAL commands in REQUIREMENTS section 6 still apply, including the time limit (`GDAL_TIMEOUT`, 60 seconds by default) and `EMPTY_DIR`. The tile is written to the temporary folder of the system.
 
 **The CRS in the image details.** For new uploads, `crs` is the CRS of the control points when there is no other. Old records stay as they are; the page uses the `crs` of the map answer.
 

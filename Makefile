@@ -1,4 +1,5 @@
 # "make" builds the web pages and starts the Go server, which serves them.
+# The settings are in the file .env, see .env.example.
 
 .PHONY: start build\:client server client
 
@@ -9,9 +10,9 @@ start: build\:client
 build\:client: web/node_modules
 	npm --prefix web run build
 
-# The API and the built pages, on http://127.0.0.1:8080
+# The API and the built pages, at ADDR (http://127.0.0.1:8080 without one).
 server:
-	go run ./cmd/server --addr=0.0.0.0:8080
+	go run ./cmd/server
 
 # Development: pages that change as you edit, on http://localhost:5173. Needs
 # the server too: "make -j2 server client" starts both.

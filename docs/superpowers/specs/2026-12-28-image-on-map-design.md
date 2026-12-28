@@ -28,7 +28,7 @@ This replaces the assumption "no basemap" in [REQUIREMENTS.md](../../../REQUIREM
 
 Other approaches: MapLibre is better for sharp vector basemaps, but needs WebGL2. Letting the browser reproject the image needs less server work, but does not support rotated images or control points.
 
-**Privacy.** Opening an image on the map asks openstreetmap.org for the tiles around it. So the provider can see which place is viewed, and the network address. The image itself is never sent. The owner accepted this for the demo. Do not use it for images whose location is sensitive: start the server with `-basemap=`. (Windows PowerShell drops the empty value in `-basemap ""`.)
+**Privacy.** Opening an image on the map asks openstreetmap.org for the tiles around it. So the provider can see which place is viewed, and the network address. The image itself is never sent. The owner accepted this for the demo. Do not use it for images whose location is sensitive: set `BASEMAP_URL=` (nothing after the `=`) in `.env` and restart the server.
 
 ## What the user sees
 
@@ -83,14 +83,16 @@ A tile message disappears when a later tile of the same layer loads.
 
 ## Settings
 
-Two new flags of the server program:
+Two settings of the server, in the file `.env` (see [the settings plan](../plans/2026-12-28-env-settings.md)):
 
-| Flag | Default |
+| Name | Default |
 | --- | --- |
-| `-basemap` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. An empty value means no basemap |
-| `-basemap-attribution` | `© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors` |
+| `BASEMAP_URL` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. Present but empty means no basemap |
+| `BASEMAP_ATTRIBUTION` | `© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors` |
 
-The page gets them from `GET /api/config`: `{"basemap_url": "...", "basemap_attribution": "..."}`. If this request fails, the page shows the basemap message and the image without a basemap. The page asks for it only when an image is placed.
+The link in the credit opens in a new tab, so that the image stays open.
+
+The page gets them from `GET /api/config`: `{"basemap_url": "...", "basemap_attribution": "...", "max_file_bytes": 5000000000}`. The last field is for the upload form. If this request fails, the page shows the basemap message and the image without a basemap. For the map, the page asks for it only when an image is placed. The list page also asks for it when it opens, for the upload form.
 
 The rules of OpenStreetMap: the attribution is always visible, the browser sends its normal `Referer` header, and nothing is downloaded in advance.
 

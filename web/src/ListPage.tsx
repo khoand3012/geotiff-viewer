@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
-import { ApiError, deleteImage, listImages, type ImageRecord } from './api.ts'
+import { ApiError, deleteImage, getConfig, listImages, type ImageRecord } from './api.ts'
 import { bandCount } from './bandCount.ts'
 import UploadForm from './UploadForm.tsx'
 
@@ -12,6 +12,7 @@ export default function ListPage() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [removeFailed, setRemoveFailed] = useState(false)
   const [opened, setOpened] = useState<ImageRecord | null>(null)
+  const [maxFileBytes, setMaxFileBytes] = useState<number | null>(null)
 
   useEffect(() => {
     listImages().then(
@@ -25,6 +26,19 @@ export default function ListPage() {
       },
       () => setLoadFailed(true),
     )
+  }, [])
+
+  // The largest file that the server accepts. Without an answer, the form shows
+  // no limit, and the server still refuses a larger file.
+  useEffect(() => {
+    const controller = new AbortController()
+    getConfig(controller.signal).then(
+      (config) => {
+        if (config.max_file_bytes > 0) setMaxFileBytes(config.max_file_bytes)
+      },
+      () => {},
+    )
+    return () => controller.abort()
   }, [])
 
   // With these keys, the browser opens the image's own address in a new tab,
@@ -53,7 +67,10 @@ export default function ListPage() {
   return (
     <main>
       <h1>GeoTIFF Viewer</h1>
-      <UploadForm onUploaded={(image) => setImages((current) => [image, ...current])} />
+      <UploadForm
+        maxFileBytes={maxFileBytes}
+        onUploaded={(image) => setImages((current) => [image, ...current])}
+      />
       {loadFailed && (
         <p className="message" role="alert">
           The images could not be loaded. Is the server running?
