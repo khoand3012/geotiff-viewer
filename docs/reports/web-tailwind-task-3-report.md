@@ -60,12 +60,13 @@ The 135 kinds of style differences that are left. None has a visible or usable e
 | 36 | Custom properties: the old names are gone, the theme names are new | Only names. The colours are the same |
 | 8 | `border-*-style: none` to `solid` | The reset sets `border: 0 solid`. The width is 0 |
 | 1 | `tab-size: 8` to `4` | The app shows no tab characters |
-| 2 | `font-family` and `line-height` on `html` (and `head`) | `body` sets both, as before |
-| 1 | `vertical-align: baseline` to `middle` on `svg` | Each icon is in a flex box, where this does nothing |
+| 2 | `font-family` on `html`; `line-height` on `html` and on the button inside the file input | `body` sets both, as before. The file input is invisible |
+| 1 | `vertical-align: baseline` to `middle`, mostly on images, also on `svg` | The thumbnails are blocks, the viewer pictures are positioned and each icon is in a flex box. There this does nothing |
 | 2 | `max-width: none` to `100%` on images | The thumbnails are already `width: 100%`. The viewer pictures have their own rules |
 | 1 | `box-sizing` of the dialog backdrop | It has no size, padding or border of its own |
 | 1 | `list-style-type: disc` to `none` on the list of the map credit | Its items already have `list-style: none` |
-| 66 | The button inside the file input: size, border, padding, colours, font | The input has `opacity: 0` and covers the whole box. Its box did not change, so a click or a drop works as before |
+| 1 | `appearance: auto` to `button` on the buttons of the app and on the button inside the file input | The buttons of the app have their own border and background. The pictures are the same |
+| 65 | The button inside the file input: size, border, padding, colours, font | The input has `opacity: 0` and covers the whole box. Its box did not change, so a click or a drop works as before |
 | 17 | Text and border colour of the disabled file input | The same: it is invisible |
 
 ### Size of the CSS

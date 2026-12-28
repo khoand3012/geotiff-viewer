@@ -1,6 +1,6 @@
 # Web Folder Structure and Tailwind Implementation Plan
 
-Status: **Part 1 approved by the owner**, 28 December 2026. Part 2 (Tailwind) waits for the decision of the owner.
+Status: **Part 1 approved by the owner**, 28 December 2026. **Part 2 (Tailwind) approved by the owner**, 28 December 2026, all components.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -194,11 +194,11 @@ Run in the project folder. The first three do not depend on each other, so run t
 **Interfaces:**
 - Consumes: the theme colours of Task 3.
 
-- [ ] **Step 1: Replace the classes** of the sections "Upload" and "List" with Tailwind classes on the elements, and delete their rules from `styles.css`, also in the media queries. Use `max-sm:` for the narrow layout, `motion-reduce:` for reduced motion, `has-[...]` for the file box, and `animate-spin` for the spinner with its present time (0.8 s, or 3 s with reduced motion).
-- [ ] **Step 2: Keep `.message` as a component class.** `list`, `image` and `shared` all use it.
-- [ ] **Step 3: Keep the comment about the invisible file input.** Move it to the element.
-- [ ] **Step 4: Run tests, lint and build,** then the browser check of the list. Also check: drop a file on the box, move through the page with the Tab key, and turn on reduced motion.
-- [ ] **Step 5: Commit:** `refactor: style the list with Tailwind`
+- [x] **Step 1: Replace the classes** of the sections "Upload" and "List" with Tailwind classes on the elements, and delete their rules from `styles.css`, also in the media queries. Use `max-sm:` for the narrow layout, `motion-reduce:` for reduced motion, `has-[...]` for the file box, and `animate-spin` for the spinner with its present time (0.8 s, or 3 s with reduced motion).
+- [x] **Step 2: Keep `.message` as a component class.** `list`, `image` and `shared` all use it.
+- [x] **Step 3: Keep the comment about the invisible file input.** Move it to the element.
+- [x] **Step 4: Run tests, lint and build,** then the browser check of the list. Also check: drop a file on the box, move through the page with the Tab key, and turn on reduced motion.
+- [x] **Step 5: Commit:** `refactor: style the list with Tailwind`
 
 ### Task 5: Convert the whole image
 

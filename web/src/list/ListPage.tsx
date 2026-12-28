@@ -7,6 +7,8 @@ import UploadForm from './UploadForm.tsx'
 const loadDialog = () => import('../image/ImageDialog.tsx')
 const ImageDialog = lazy(loadDialog)
 
+const detail = 'm-0 text-[0.875rem] text-muted tabular-nums' // the lines under the name on a card
+
 export default function ListPage() {
   const [images, setImages] = useState<ImageRecord[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -101,26 +103,43 @@ export default function ListPage() {
           </Suspense>
         </LoadBoundary>
       )}
-      {loaded && images.length === 0 && <p className="empty">No images yet. Upload a GeoTIFF to start.</p>}
-      <ul className="cards">
+      {loaded && images.length === 0 && <p className="m-0 rounded-xl border border-line px-4 py-16 text-center text-muted">No images yet. Upload a GeoTIFF to start.</p>}
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-5">
         {images.map((image) => (
-          <li key={image.id} className="card">
-            <a href={`/images/${image.id}`} aria-haspopup="dialog" onClick={(event) => open(event, image)}>
-              <img src={`/api/images/${image.id}/thumbnail`} alt={image.original_name} />
+          <li
+            key={image.id}
+            className="flex flex-col rounded-xl border border-line bg-surface [transition:border-color_0.2s] hover:border-line-strong"
+          >
+            <a
+              className="rounded-t-xl"
+              href={`/images/${image.id}`}
+              aria-haspopup="dialog"
+              onClick={(event) => open(event, image)}
+            >
+              <img
+                className="block aspect-4/3 w-full rounded-t-[calc(var(--radius-xl)-1px)] bg-canvas object-contain"
+                src={`/api/images/${image.id}/thumbnail`}
+                alt={image.original_name}
+              />
             </a>
-            <div className="card-body">
-              <h2>{image.original_name}</h2>
-              <p>
+            <div className="flex flex-1 flex-col px-4 pt-3.5 pb-4">
+              <h2 className="mb-1 text-[1rem] leading-snug font-semibold wrap-anywhere">{image.original_name}</h2>
+              <p className={detail}>
                 <time dateTime={image.uploaded_at}>{new Date(image.uploaded_at).toLocaleString()}</time>
               </p>
-              <div className="card-foot">
+              <div className="mt-auto flex flex-wrap items-end justify-between gap-2 pt-2">
                 <div>
-                  <p>
+                  <p className={detail}>
                     {image.width} × {image.height} pixels
                   </p>
-                  <p>{bandCount(image.band_count)}</p>
+                  <p className={detail}>{bandCount(image.band_count)}</p>
                 </div>
-                <button type="button" aria-label={`Delete ${image.original_name}`} onClick={() => remove(image.id)}>
+                <button
+                  className="bg-transparent px-3 text-[0.875rem] text-muted hover:border-danger hover:text-danger"
+                  type="button"
+                  aria-label={`Delete ${image.original_name}`}
+                  onClick={() => remove(image.id)}
+                >
                   Delete
                 </button>
               </div>
