@@ -153,7 +153,7 @@ Four text corrections. No pattern and no code changed.
 
 1. `web/.oxlintrc.json`: the comment above `overrides` now also says that a file named like `ImageXyz` inside `picture` or `map` is blocked when a subfolder imports it with `../`.
 2. Plan, table of Task 2: the row for `picture` and `map` says that the files directly in `src/image` are matched by name, `Image*`.
-3. Plan: "What gets better" is now about the state before Part 1 (23 files in `src`, counted at `d31ea55`). `api.ts` has 131 lines (`wc -l`), not 126.
+3. Plan: "What gets better" is now about the state before Part 1 (23 files in `src`, counted at `e1eedf7`). `api.ts` has 131 lines (`wc -l`), not 126.
 4. Plan, Task 4 "Files": `LoadBoundary.tsx` removed. Checked: its only class is `message`, which Step 2 keeps.
 
 **Only comments and text changed:** `git diff` of the commit's files shows one added comment line in the config and four changed lines in the plan, besides this section.
