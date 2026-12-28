@@ -65,7 +65,7 @@ LL xErr -0.58 yErr -0.03
 LR xErr  0.61 yErr  0.02      (metres in EPSG:3857)
 ```
 
-The measurement is exact to one screen pixel (1.2 m). At the "Fit" view (3.35 m per pixel) the same method gave 3.0 m at most. Screenshots: 1798442754292-absrgt (Fit), 1798442791783-1yehep (upper left corner), 1798442791783-sfatwq (lower right corner).
+The measurement is exact to one screen pixel (1.2 m). At the "Fit" view (3.35 m per pixel) the same method gave 3.0 m at most. Screenshots: 1798442754292-absrgt (Fit), 1798442791783-1yehep (upper left corner).
 
 ### Point 4: zoom, "Fit", dragging, back to a place: PASS, with one part not checked
 
@@ -160,3 +160,4 @@ Skipped, as told. It needs the owner's permission. The box stays unticked. The f
 4. `make start` opens the app to the office network and uses the OpenStreetMap basemap. There is no way to give `-basemap=` through `make`. The owner may want to change this.
 5. The old "Colour tables" row in `REQUIREMENTS.md`, section 2.
 6. Browser pane: before the check it had one tab on `http://127.0.0.1:8090` that was not mine. Opening my address moved that tab. I closed it at the end. I did not call port 8090.
+7. In task 4 the plain picture was not seen when the map code failed: the server was stopped, so the picture was broken. `Loading…` and a disappearing tile message were not seen in the browser. All three were seen later: see `image-on-map-final-fixes-report.md`.

@@ -44,7 +44,6 @@ If sources disagree, the code wins, then this document, then the research report
 | Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand |
 | Network access | The default address of the server program is this computer only (`127.0.0.1:8080`). Start with `-addr 0.0.0.0:8080` to open the app to the office network. `make start` and `make server` do this | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
 | Uploads sent by other websites | Not blocked | This is a demo. Known risk: a web page open in the user's browser could add files. Add a check before any production use |
-| Colour tables | No special handling | Accepted by the project owner. Known limit: a file with a colour table shows wrong greys |
 | Undeclared NaN and infinite values | Leave them out when calculating the brightness | Chosen by the project owner. Before this, many such values made the upload fail. Known limit: undeclared NaN ("not a number") appears black, not transparent |
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See [the research report](docs/research/displaying-geotiff-on-the-web.md) | Reviewed by the project owner |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
@@ -141,16 +140,16 @@ These criteria are for the plain picture, which is shown for an image that is no
 ### Story 6: See the image on a world map
 As a user, I want to see an image at its true place on a world map, so that I know where it was taken.
 
-- [ ] `multispectral_4band.tif`, `scene_b_nodata.tif` and `scene_c_utm.tif` open on the map near 121° east, 14.8° north (Luzon, Philippines).
-- [ ] `scene_a_no_crs.tif` and `multispectral_bad_no_crs.tif` show "No CRS detected", and the browser asks for no map code, tile or basemap.
+- [x] `multispectral_4band.tif`, `scene_b_nodata.tif` and `scene_c_utm.tif` open on the map near 121° east, 14.8° north (Luzon, Philippines).
+- [x] `scene_a_no_crs.tif` and `multispectral_bad_no_crs.tif` show "No CRS detected", and the browser asks for no map code, tile or basemap.
 - [ ] A Sentinel-1 file uploaded before the map was built opens on the map with `Position from control points`.
-- [ ] `REQUIREMENTS.md` and `README.md` describe the behaviour.
-- [ ] While the map answer is not here yet, `Loading…` is in the place of the picture. The details are already visible.
-- [ ] If the map answer cannot be loaded, I see the plain picture and `The map position could not be loaded.`, with no badge.
-- [ ] If basemap tiles cannot be loaded (no internet, blocked), I see the image at its place on a plain background and `The basemap could not be loaded.`
-- [ ] If image tiles cannot be loaded, I see `Some parts of the image could not be loaded.` The map still works.
-- [ ] If the code of the map cannot be loaded, I see the plain picture and `The map could not be loaded.` The list and the modal keep working.
-- [ ] A tile message disappears when a later tile of the same layer loads.
+- [x] `REQUIREMENTS.md` and `README.md` describe the behaviour.
+- [x] While the map answer is not here yet, `Loading…` is in the place of the picture. The details are already visible.
+- [x] If the map answer cannot be loaded, I see the plain picture and `The map position could not be loaded.`, with no badge.
+- [x] If basemap tiles cannot be loaded (no internet, blocked), I see the image at its place on a plain background and `The basemap could not be loaded.`
+- [x] If image tiles cannot be loaded, I see `Some parts of the image could not be loaded.` The map still works.
+- [x] If the code of the map cannot be loaded, I see the plain picture and `The map could not be loaded.` The list and the modal keep working.
+- [x] A tile message disappears when a later tile of the same layer loads.
 
 On the map:
 
