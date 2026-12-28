@@ -180,11 +180,11 @@ func Transform(t testing.TB, x, y float64, args ...string) (float64, float64) //
 
 The code of `raster` is copied, not moved, so that the program works after this task. `Transform` returns `ErrNotConverted` for a missing, `nan` or `inf` value.
 
-- [ ] **Step 1: Tests for the arguments,** with `Trace` and a cancelled context, so that no tool runs. One test for each field of `TranslateOptions`, `WarpOptions`, `TransformOptions` and `Input`, and one for the zero value. Run: they do not compile.
-- [ ] **Step 2: Tests for the errors:** time limit of 1 ns → `ErrTimeout`; cancelled context → `context.Canceled`, and not `ErrFailed`; a text file → `ErrFailed`, with the text of GDAL; an empty PATH (`t.Setenv`) → none of the two, and `Check` names `gdalinfo`.
-- [ ] **Step 3: Tests for the rest:** `ParseInfo` with the JSON texts of `raster/info_test.go`, also NoData `NaN`, no size and text that is not JSON; `Transform` with two points, and with a point that has no result; `SetVRTSource` with `&` in the path, and with a VRT without a source; `CopyVRTPosition` with metadata that is not UTF-8.
-- [ ] **Step 4: Write the package.** Run `go test ./internal/gdal/...`. Expected: PASS.
-- [ ] **Step 5: All Go tests, vet, commit** `feat: add a package for GDAL`
+- [x] **Step 1: Tests for the arguments,** with `Trace` and a cancelled context, so that no tool runs. One test for each field of `TranslateOptions`, `WarpOptions`, `TransformOptions` and `Input`, and one for the zero value. Run: they do not compile.
+- [x] **Step 2: Tests for the errors:** time limit of 1 ns → `ErrTimeout`; cancelled context → `context.Canceled`, and not `ErrFailed`; a text file → `ErrFailed`, with the text of GDAL; an empty PATH (`t.Setenv`) → none of the two, and `Check` names `gdalinfo`.
+- [x] **Step 3: Tests for the rest:** `ParseInfo` with the JSON texts of `raster/info_test.go`, also NoData `NaN`, no size and text that is not JSON; `Transform` with two points, and with a point that has no result; `SetVRTSource` with `&` in the path, and with a VRT without a source; `CopyVRTPosition` with metadata that is not UTF-8.
+- [x] **Step 4: Write the package.** Run `go test ./internal/gdal/...`. Expected: PASS.
+- [x] **Step 5: All Go tests, vet, commit** `feat: add a package for GDAL`
 
 ### Task 3: `raster` uses the package
 
