@@ -88,7 +88,7 @@ Two new flags of the server program:
 | Flag | Default |
 | --- | --- |
 | `-basemap` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. An empty value means no basemap |
-| `-basemap-attribution` | `© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors` |
+| `-basemap-attribution` | `© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors` |
 
 The page gets them from `GET /api/config`: `{"basemap_url": "...", "basemap_attribution": "..."}`. If this request fails, the page shows the basemap message and the image without a basemap. The page asks for it only when an image is placed.
 

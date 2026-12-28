@@ -37,7 +37,7 @@ func main() {
 	basemap := flag.String("basemap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 		"tile address of the basemap; empty means no basemap")
 	basemapAttribution := flag.String("basemap-attribution",
-		`© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors`,
+		`© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors`,
 		"credit for the basemap, shown on the map")
 	flag.Parse()
 
