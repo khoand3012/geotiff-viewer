@@ -1,6 +1,6 @@
 # Layers and images sidebar: design
 
-Status: **approved by the owner**, 28 December 2026. Not built. The plan is [Layers and images sidebar](../plans/2026-12-28-layers-sidebar.md).
+Status: **approved by the owner**, 28 December 2026. **Built.** The plan is [Layers and images sidebar](../plans/2026-12-28-layers-sidebar.md).
 
 ## Intent
 

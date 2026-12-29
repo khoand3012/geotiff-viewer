@@ -2,6 +2,8 @@
 
 Status: **approved by the owner**, 28 December 2026. **Built.** All checks in "Finished when" have passed; the last one, a Sentinel-1 file of the owner on the map, on 28 December 2026. Part 2 of 2. It needs part 1, [Map tiles on request](2026-12-28-map-tiles-design.md).
 
+**Replaced in part:** the rule for images without a CRS or a position (no map for them) is replaced by [Layers and images sidebar](2026-12-28-layers-sidebar-design.md), "Images without a map position".
+
 ## Intent
 
 When a user opens an image, they see it on a world map at the exact place that its CRS gives. So they know at once where the image was taken. If the file has no CRS, the page says so and shows the plain picture, with no map.

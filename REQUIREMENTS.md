@@ -128,10 +128,10 @@ As a user, I want to see a list of my images with thumbnails, so that I can find
 As a user, I want to click a thumbnail and see the whole image in a modal, so that I can look at it without leaving the list.
 
 - [x] Clicking a thumbnail opens a modal over the list. No new tab opens.
-- [ ] The modal covers the whole screen. It closes with its "Close" button or the Escape key, and a click at its edge does not close it. The list is then as it was before.
+- [x] The modal covers the whole screen. It closes with its "Close" button or the Escape key, and a click at its edge does not close it. The list is then as it was before.
 - [x] The whole image is visible and fits the modal, with no part cut off.
 - [x] The modal shows the file name, size in pixels, bands, data type, CRS and pixel size.
-- [ ] If there is no CRS, the modal says "No CRS detected" and shows the image on the map, at the place of story 6.
+- [x] If there is no CRS, the modal says "No CRS detected" and shows the image on the map. A file with no CRS and no position is at the place of story 6. A file with a position but no CRS is placed by its own numbers.
 - [x] The image also has its own address (`/images/{id}`), which shows the same view as a full page and works after a reload. Ctrl+click on a thumbnail opens it in a new tab.
 - [x] An unknown address shows "Image not found".
 - [x] If someone else has removed the image, the modal shows "Image not found" in the place of the picture.
@@ -163,9 +163,9 @@ These criteria are for the plain picture. It is shown for an image that the map 
 As a user, I want to see an image at its true place on a world map, so that I know where it was taken.
 
 - [x] `multispectral_4band.tif`, `scene_b_nodata.tif` and `scene_c_utm.tif` open on the map near 121° east, 14.8° north (Luzon, Philippines).
-- [ ] `scene_a_no_crs.tif` and `multispectral_bad_no_crs.tif` show "No CRS detected" and open on the map at 0° east, 0° north, in the sea near Africa.
-- [ ] Images with no CRS and no position, no CRS but a position, a local coordinate system, and a CRS but no position have the same extent as in QGIS.
-- [ ] An image without a CRS that was uploaded before this rule is on the map too.
+- [x] `scene_a_no_crs.tif` and `multispectral_bad_no_crs.tif` show "No CRS detected" and open on the map at 0° east, 0° north, in the sea near Africa.
+- [x] Images with no CRS and no position, no CRS but a position, a local coordinate system, and a CRS but no position have the same extent as in QGIS.
+- [x] An image without a CRS that was uploaded before this rule is on the map too.
 - [x] A Sentinel-1 file uploaded before the map was built opens on the map with `Position from control points`.
 - [x] `REQUIREMENTS.md` and `README.md` describe the behaviour.
 - [x] While the map answer is not here yet, `Loading…` is in the place of the picture. The details are already visible.
@@ -188,8 +188,8 @@ On the map:
 ### Story 7: Put images on top of each other
 As a user, I want to see several images as layers on one map, so that I can compare them.
 
-- [ ] The layers on the map follow the order and the checkboxes of the list.
-- [ ] "Zoom to layer", "Properties" and "Fit" follow the rules below.
+- [x] The layers on the map follow the order and the checkboxes of the list.
+- [x] "Zoom to layer", "Properties" and "Fit" follow the rules below.
 
 In the tab Layers:
 
@@ -201,10 +201,10 @@ In the tab Layers:
 ### Story 8: Work with the images in the viewer
 As a user, I want to upload, download and delete images in the viewer, so that I do not have to leave it.
 
-- [ ] A file that is dropped on the upload button or the map is uploaded and becomes the top layer.
-- [ ] An upload continues after the viewer closes.
-- [ ] A downloaded file is byte for byte the uploaded file.
-- [ ] `REQUIREMENTS.md` and `README.md` describe the layers, the sidebar and the download.
+- [x] A file that is dropped on the upload button or the map is uploaded and becomes the top layer.
+- [x] An upload continues after the viewer closes.
+- [x] A downloaded file is byte for byte the uploaded file.
+- [x] `REQUIREMENTS.md` and `README.md` describe the layers, the sidebar and the download.
 
 In the tab Images:
 
@@ -399,8 +399,8 @@ Also test: a text file renamed to `.tif` (rejected), a file over the limit (reje
 
 ## 10. Definition of done
 
-- [ ] All acceptance criteria in section 4 pass.
-- [ ] Every file in section 9 gives the expected result.
+- [x] All acceptance criteria in section 4 pass.
+- [x] Every file in section 9 gives the expected result.
 - [x] Automated tests cover band choice, colour tables, brightness, NoData, missing CRS and rejected files.
 - [x] The README explains how to install (including GDAL), run and test the app.
 - [x] No uploaded data or secrets are in Git.

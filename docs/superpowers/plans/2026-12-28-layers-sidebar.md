@@ -354,9 +354,9 @@ Add an override for `src/image/sidebar/**`, and block `sidebar` for `map` and `p
 - [x] **Step 2: Write the failing tests for `useLayers`**
 
 - It starts with the first image, visible, `loading`, and asks for its position once.
-- `add` puts a new image at index 0. A second `add` of the same image changes nothing and sends nothing.
+- `add` puts a new image at index 0. A second `add` of the same image changes nothing and sends nothing, except for a `failed` layer: it asks again, at the same place.
 - `move('c', 'a')` on `[a, b, c]` gives `[c, a, b]`. `move('a', 'c')` gives `[b, c, a]`.
-- `remove` during `loading` aborts the request, and a late answer changes nothing.
+- `remove` during `loading` aborts the request, and a late answer changes nothing. Except for the clicked image, whose request goes on for the header only.
 - 404 gives `not found`, any other failure `failed`.
 - Removing the component aborts all requests, and nothing is written to the console.
 
@@ -479,7 +479,7 @@ What the area next to the sidebar shows, first match wins:
 | --- | --- |
 | The code of the map cannot be loaded | The plain picture of the clicked image, `The map could not be loaded.` |
 | At least one layer is placed, or the clicked image is no longer a layer | The map |
-| The map is shown, and the clicked image had an answer, was added again and is `loading` | The map stays, so that the view is kept |
+| The map is shown, and the clicked image had a position answer, was added again and is `loading` | The map stays, so that the view is kept |
 | The clicked image is `loading` | `Loading…` |
 | It is `not found` | `Image not found` |
 | It is `failed` | The plain picture, `The map position could not be loaded.` |
@@ -533,7 +533,7 @@ git commit -m "feat: show the viewer with layers on the whole screen"
 
 The features, the sidebar, the rule for images without a CRS (with a clear note that the place is not real), the known limits of the spec, the folder `image/sidebar` in "Web folders", and "Not included".
 
-- [ ] **Step 3: Check in a real browser**
+- [x] **Step 3: Check in a real browser**
 
 Use a temporary `DATA_DIR` and `ADDR=127.0.0.1:8099`. Upload the six files of `testdata`. Check and take a screenshot of each point:
 
@@ -549,11 +549,11 @@ Use a temporary `DATA_DIR` and `ADDR=127.0.0.1:8099`. Upload the six files of `t
 
 The "Save as" window belongs to the browser, so an agent may not be able to use it. If so, ask the owner to do point 6.
 
-- [ ] **Step 4: Check an old image**
+- [x] **Step 4: Check an old image**
 
 In the temporary folder, change the `map.json` of `scene_a_no_crs.tif` to `{"placed":false,"reason":"no_crs"}` and restart. The image opens on the map. Ask the owner before you use the real `data` folder.
 
-- [ ] **Step 5: Tick the boxes that are true, and commit**
+- [x] **Step 5: Tick the boxes that are true, and commit**
 
 ```bash
 git add REQUIREMENTS.md README.md

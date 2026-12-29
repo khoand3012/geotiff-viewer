@@ -90,6 +90,14 @@ An image with a position in its file opens on a street map, at its true place. Y
 
 Some images are not drawn: the map cannot convert their position, or their CRS is in degrees and they have no position. Such an image shows a badge with the reason. Alone, it is shown as the plain picture.
 
+**Privacy warning: opening an image on the map tells the basemap provider (by default openstreetmap.org) where the image is, and your network address.** The image itself is not sent. This also applies to images without a CRS: they now load the basemap too, and a file whose numbers are real web map metres shows its true place. For images with a sensitive location, use no basemap. Put this line in `.env`, with nothing after the `=`, and restart the server:
+
+```
+BASEMAP_URL=
+```
+
+The basemap needs an internet connection, on the computer with the browser. Without it, or without a basemap, the image is still shown at its place, on a plain background.
+
 ## Layers and sidebar
 
 The viewer covers the whole screen. Close it with "Close" or Escape. It has a sidebar on the left, which you can collapse. The page `/images/{id}` has it too.
@@ -107,14 +115,6 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 - "Upload a GeoTIFF", or drop a file anywhere on the viewer. The upload starts at once, one file at a time. It continues when you close the viewer.
 - "Download" saves the original file under its original name. In Chrome and Edge, on `localhost` or over HTTPS, the browser asks for the place. In other cases it is a normal download, and the browser's settings decide.
 - "Delete" hides the image and removes its layer.
-
-**Privacy warning: opening an image on the map tells the basemap provider (by default openstreetmap.org) where the image is, and your network address.** The image itself is not sent. For images with a sensitive location, use no basemap. Put this line in `.env`, with nothing after the `=`, and restart the server:
-
-```
-BASEMAP_URL=
-```
-
-The basemap needs an internet connection, on the computer with the browser. Without it, or without a basemap, the image is still shown at its place, on a plain background.
 
 ## Development
 
@@ -216,6 +216,7 @@ ADDR=0.0.0.0:8080
 - A file that has only RPC data is treated as a file without a CRS: "No CRS detected", at a place that is not real. Companion files such as `.tfw` are not read.
 - "Save as": when you replace an existing file, the browser empties it at once. If the download then fails, the old file is lost. A new name has no such risk.
 - Layers are not remembered after the viewer closes or the page reloads.
+- Before you go back to an older version of the app, delete the folders `map` in `data/images/*/`. They are made again. Otherwise the older version shows images without a CRS at a place that is not real, without a badge.
 - Many visible layers load more slowly: the server makes at most 8 tiles at a time.
 - On an iPhone or iPad, a long press may not open the menu of a layer.
 - You can delete an image while it is being saved.
