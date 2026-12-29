@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageRecord, NotPlacedReason, Placed, Placement } from '../shared/api.ts'
+import type { ZoomRequest } from './map/MapView.tsx'
+import type { MapLayer } from './map/mapSetup.ts'
 
 const positionText = 'The map position could not be loaded.'
 const mapText = 'The map could not be loaded.'
@@ -62,12 +64,17 @@ function deferred() {
 // What happened to the module of the map and to its component.
 let mapLoads: number
 let mapMounts: number
-let mapPlacements: Placed[]
+let mapProps: MapProps[]
 
-function FakeMap({ placement }: { placement: Placed }) {
-  mapPlacements.push(placement)
+interface MapProps {
+  layers: MapLayer[]
+  zoom: ZoomRequest | null
+}
+
+function FakeMap(props: MapProps) {
+  mapProps.push(props)
   useEffect(() => void mapMounts++, [])
-  return <div data-testid="map">{placement.tiles}</div>
+  return <div data-testid="map">{props.layers.map((layer) => layer.placement.tiles)}</div>
 }
 
 let fetchMock: Mock<typeof fetch>
@@ -75,7 +82,7 @@ let fetchMock: Mock<typeof fetch>
 beforeEach(() => {
   mapLoads = 0
   mapMounts = 0
-  mapPlacements = []
+  mapProps = []
   // A new ImageView for each test: lazy() keeps the module that it has loaded.
   vi.resetModules()
   vi.doMock('./map/MapView.tsx', () => {
@@ -146,7 +153,18 @@ describe('ImageView', () => {
     expect(mapLoads).toBe(1)
   })
 
-  it('gives the map the same placement again, so that it is not rebuilt', async () => {
+  it('gives the map one visible layer and the request to zoom to it', async () => {
+    const answer = placed()
+    await show(answer)
+    await screen.findByTestId('map')
+
+    const { layers, zoom } = mapProps.at(-1)!
+    expect(layers).toEqual([{ id: 'abc', placement: answer, visible: true }])
+    expect(zoom).toEqual({ id: 'abc' })
+  })
+
+  // A new object would change the layers, or zoom again.
+  it('gives the map the same layers and request again', async () => {
     const ImageView = await loadView()
     fetchMock.mockResolvedValueOnce(Response.json(placed()))
     const view = render(<ImageView image={record('abc')} />)
@@ -154,8 +172,10 @@ describe('ImageView', () => {
 
     view.rerender(<ImageView image={record('abc')} />)
 
-    expect(mapPlacements.length).toBeGreaterThan(1)
-    expect(new Set(mapPlacements).size).toBe(1)
+    expect(mapProps.length).toBeGreaterThan(1)
+    expect(new Set(mapProps.map((props) => props.layers)).size).toBe(1)
+    expect(new Set(mapProps.map((props) => props.zoom)).size).toBe(1)
+    expect(new Set(mapProps.map((props) => props.layers[0].placement)).size).toBe(1)
     expect(mapMounts).toBe(1)
     expect(requests()).toHaveLength(1)
   })
@@ -183,10 +203,23 @@ describe('ImageView', () => {
     expect(mapLoads).toBe(0)
   })
 
-  it('asks for no map code and no settings for an image without a CRS', async () => {
-    await show(notPlaced('no_crs'), { bands_assumed: true })
+  it.each(badges.slice(0, 3))(
+    'shows the map and a badge for a placed image with %s',
+    async (reason, text) => {
+      await show(placed({ reason: reason as Placed['reason'], crs: null }))
 
-    expect(await screen.findByText('No CRS detected')).toBeInTheDocument()
+      expect(await screen.findByTestId('map')).toBeInTheDocument()
+      expect(screen.getByText(text)).toHaveClass('note')
+      expect(picture()).not.toBeInTheDocument()
+      expect(crs()).toHaveTextContent('No CRS')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    },
+  )
+
+  it('asks for no map code and no settings for an image that is not placed', async () => {
+    await show(notPlaced('no_position'), { bands_assumed: true })
+
+    expect(await screen.findByText('No position in the file')).toBeInTheDocument()
     expect(screen.getByText('Band order assumed')).toBeInTheDocument()
     expect(crs()).toHaveTextContent('No CRS')
     await act(async () => {})

@@ -1,4 +1,5 @@
-// The OpenLayers map of one image: its layers and tile grid. No React.
+// The OpenLayers map: the image layers and their tile grids. No React.
+import type { Coordinate } from 'ol/coordinate.js'
 import Attribution from 'ol/control/Attribution.js'
 import { defaults } from 'ol/interaction/defaults.js'
 import TileLayer from 'ol/layer/Tile.js'
@@ -13,7 +14,8 @@ import type { Config, Placed } from '../../shared/api.ts'
 const HALF_WORLD = 20037508.342789244 // metres, in Web Mercator
 const TILE_SIZE = 512 // of the image tiles
 const BASEMAP_MAX_ZOOM = 19
-const FIT_PADDING = 40 // pixels around the image
+const EMPTY_MAX_ZOOM = 19 // the closest zoom of a map without an image
+const FIT_PADDING = 40 // pixels around a fitted image
 // A firewall can drop requests without an answer. After this time, a basemap
 // tile fails. Image tiles have no limit: the server can need longer.
 const BASEMAP_TIMEOUT = 10_000 // ms
@@ -68,25 +70,32 @@ function loadPicture(address: string, signal: AbortSignal): Promise<HTMLImageEle
   })
 }
 
-export interface ImageMap {
+export interface MapLayer {
+  id: string
+  placement: Placed
+  visible: boolean
+}
+
+export interface LayerMap {
   map: Map
-  imageSource: XYZ
+  setLayers(layers: MapLayer[]): void // the first one is on top
+  sourceOf(id: string): XYZ | undefined
   // null for an empty address
   addBasemap(config: Pick<Config, 'basemap_url' | 'basemap_attribution'>): ImageTileSource | null
-  fit(): void // the whole image, with 40 pixels around it
+  fitLayer(id: string): void // also a hidden layer; 40 pixels around it
+  fitTop(): void // the first visible layer; none: does nothing
   zoomBy(steps: number): void
 }
 
-export function createImageMap(target: HTMLElement, placement: Placed): ImageMap {
-  const imageSource = new XYZ({
-    url: placement.tiles,
-    tileGrid: imageTileGrid(placement),
-    wrapX: false,
-  })
+// The view of a map whose closest zoom is maxZoom. Its limits are fixed, so
+// other limits need a new view.
+function createView(maxZoom: number, center?: Coordinate, resolution?: number): View {
   // Resolutions, not zoom numbers: OpenLayers counts zooms for 256-pixel tiles.
-  const resolutions = resolutionsTo(placement.max_zoom)
-  const view = new View({
-    minResolution: resolutions[placement.max_zoom],
+  const resolutions = resolutionsTo(maxZoom)
+  return new View({
+    center,
+    resolution,
+    minResolution: resolutions[maxZoom],
     // Twice the world in 512 pixels, so that a phone can also show the whole
     // world. showFullExtent stops the zoom at the world.
     maxResolution: 2 * resolutions[0],
@@ -94,18 +103,63 @@ export function createImageMap(target: HTMLElement, placement: Placed): ImageMap
     showFullExtent: true,
     enableRotation: false,
   })
+}
+
+export function createLayerMap(target: HTMLElement): LayerMap {
+  let maxZoom = EMPTY_MAX_ZOOM
   const map = new Map({
     target,
-    view,
+    view: createView(maxZoom),
     maxTilesLoading: MAX_TILES_LOADING,
-    layers: [new TileLayer({ source: imageSource })],
     controls: [new Attribution({ collapsible: false })],
     interactions: defaults({ altShiftDragRotate: false, pinchRotate: false }),
   })
+  // The layers that are kept, so that a change of them loads no tile again.
+  const drawn = new globalThis.Map<string, TileLayer<XYZ>>()
+  let current: MapLayer[] = []
+
+  function fitLayer(id: string) {
+    const layer = current.find((layer) => layer.id === id)
+    if (!layer) return
+    const padding = [FIT_PADDING, FIT_PADDING, FIT_PADDING, FIT_PADDING]
+    map.getView().fit(layer.placement.extent, { padding })
+  }
 
   return {
     map,
-    imageSource,
+    setLayers(layers) {
+      current = layers
+      for (const [id, tileLayer] of drawn) {
+        if (layers.some((layer) => layer.id === id)) continue
+        map.removeLayer(tileLayer)
+        drawn.delete(id)
+      }
+      layers.forEach(({ id, placement, visible }, index) => {
+        let tileLayer = drawn.get(id)
+        if (!tileLayer) {
+          const source = new XYZ({
+            url: placement.tiles,
+            tileGrid: imageTileGrid(placement),
+            wrapX: false,
+          })
+          tileLayer = new TileLayer({ source })
+          drawn.set(id, tileLayer)
+          map.addLayer(tileLayer)
+        }
+        // Above the basemap, which has none: that counts as 0.
+        tileLayer.setZIndex(layers.length - index)
+        tileLayer.setVisible(visible)
+      })
+
+      const largest = layers.length
+        ? Math.max(...layers.map((layer) => layer.placement.max_zoom))
+        : EMPTY_MAX_ZOOM
+      if (largest === maxZoom) return
+      maxZoom = largest
+      const view = map.getView()
+      map.setView(createView(maxZoom, view.getCenter(), view.getResolution()))
+    },
+    sourceOf: (id) => drawn.get(id)?.getSource() ?? undefined,
     addBasemap({ basemap_url, basemap_attribution }) {
       if (!basemap_url) return null
       // The address can have a range of subdomains, such as {a-c}.
@@ -119,11 +173,13 @@ export function createImageMap(target: HTMLElement, placement: Placed): ImageMap
       map.getLayers().insertAt(0, new TileLayer({ source }))
       return source
     },
-    fit() {
-      const padding = [FIT_PADDING, FIT_PADDING, FIT_PADDING, FIT_PADDING]
-      view.fit(placement.extent, { padding })
+    fitLayer,
+    fitTop() {
+      const top = current.find((layer) => layer.visible)
+      if (top) fitLayer(top.id)
     },
     zoomBy(steps) {
+      const view = map.getView()
       const zoom = view.getZoom()
       if (zoom !== undefined) view.setZoom(zoom + steps)
     },

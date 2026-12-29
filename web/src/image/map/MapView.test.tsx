@@ -6,8 +6,8 @@ import type XYZ from 'ol/source/XYZ.js'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Placed } from '../../shared/api.ts'
-import MapView from './MapView.tsx'
-import type { ImageMap } from './mapSetup.ts'
+import MapView, { type ZoomRequest } from './MapView.tsx'
+import type { LayerMap, MapLayer } from './mapSetup.ts'
 
 const basemapText = 'The basemap could not be loaded.'
 const imageText = 'Some parts of the image could not be loaded.'
@@ -23,6 +23,18 @@ const placement: Placed = {
   tiles: '/api/images/abc/tiles/{z}/{x}/{y}?v=1',
 }
 
+function layer(id: string, visible = true): MapLayer {
+  return {
+    id,
+    placement: { ...placement, tiles: `/api/images/${id}/tiles/{z}/{x}/{y}?v=1` },
+    visible,
+  }
+}
+
+// One image, and the request to zoom to it.
+const one = [layer('abc')]
+const toOne: ZoomRequest = { id: 'abc' }
+
 const config = {
   basemap_url: 'https://tiles.example/{z}/{x}/{y}.png',
   basemap_attribution: 'Example',
@@ -30,10 +42,11 @@ const config = {
 
 // The real maps, so that the tests can reach them and their sources.
 interface Made {
-  imageMap: ImageMap
+  imageMap: LayerMap
   basemap: ImageTileSource | null
-  fit: Mock<ImageMap['fit']>
-  zoomBy: Mock<ImageMap['zoomBy']>
+  fitLayer: Mock<LayerMap['fitLayer']>
+  fitTop: Mock<LayerMap['fitTop']>
+  zoomBy: Mock<LayerMap['zoomBy']>
   dispose: Mock<() => void>
 }
 const made = vi.hoisted(() => ({
@@ -48,12 +61,13 @@ vi.mock('./mapSetup.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('./mapSetup.ts')>()
   return {
     ...real,
-    createImageMap(target: HTMLElement, placed: Placed) {
-      const imageMap = real.createImageMap(target, placed)
+    createLayerMap(target: HTMLElement) {
+      const imageMap = real.createLayerMap(target)
       const item: Made = {
         imageMap,
         basemap: null,
-        fit: vi.spyOn(imageMap, 'fit'),
+        fitLayer: vi.spyOn(imageMap, 'fitLayer'),
+        fitTop: vi.spyOn(imageMap, 'fitTop'),
         zoomBy: vi.spyOn(imageMap, 'zoomBy'),
         dispose: vi.spyOn(imageMap.map as unknown as { dispose(): void }, 'dispose'),
       }
@@ -67,7 +81,7 @@ vi.mock('./mapSetup.ts', async (importOriginal) => {
 })
 
 // jsdom has no layout. So give the frame a size and let OpenLayers read it.
-function resize({ map }: ImageMap, width: number, height: number) {
+function resize({ map }: LayerMap, width: number, height: number) {
   const target = map.getTargetElement()!
   target.style.cssText = 'padding: 0; border: 0 solid'
   Object.defineProperties(target, {
@@ -134,11 +148,14 @@ afterEach(() => {
 })
 
 // Waits until the answer for the settings is used.
-async function show() {
-  const view = render(<MapView placement={placement} />)
+async function show(layers = one, zoom: ZoomRequest | null = toOne) {
+  const view = render(<MapView layers={layers} zoom={zoom} />)
   await act(async () => {})
   return view
 }
+
+const source = (id = 'abc') => last().imageMap.sourceOf(id)!
+const fitButton = () => screen.getByRole('button', { name: 'Fit' })
 
 describe('MapView', () => {
   it('has buttons to zoom and to fit', async () => {
@@ -148,29 +165,30 @@ describe('MapView', () => {
     expect(last().zoomBy).toHaveBeenLastCalledWith(1)
     await user.click(screen.getByRole('button', { name: 'Zoom out' }))
     expect(last().zoomBy).toHaveBeenLastCalledWith(-1)
-    expect(last().fit).not.toHaveBeenCalled()
+    expect(last().fitTop).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Fit' }))
-    expect(last().fit).toHaveBeenCalledTimes(1)
+    expect(last().fitTop).toHaveBeenCalledTimes(1)
   })
 
   it('fits the image when the frame first has a size, and only then', async () => {
     await show()
-    const { imageMap, fit } = last()
+    const { imageMap, fitLayer } = last()
     resize(imageMap, 0, 0)
     resize(imageMap, 1000, 0)
-    expect(fit).not.toHaveBeenCalled()
+    expect(fitLayer).not.toHaveBeenCalled()
     resize(imageMap, 1000, 500)
-    expect(fit).toHaveBeenCalledTimes(1)
+    expect(fitLayer).toHaveBeenCalledExactlyOnceWith('abc')
+    expect(imageMap.map.getView().getCenter()).toBeDefined()
     resize(imageMap, 600, 400)
-    expect(fit).toHaveBeenCalledTimes(1)
+    expect(fitLayer).toHaveBeenCalledTimes(1)
   })
 
   it('fits at once when the frame already has a size', async () => {
     made.size = [1000, 500]
     await show()
-    expect(last().fit).toHaveBeenCalledTimes(1)
+    expect(last().fitLayer).toHaveBeenCalledExactlyOnceWith('abc')
     resize(last().imageMap, 600, 400)
-    expect(last().fit).toHaveBeenCalledTimes(1)
+    expect(last().fitLayer).toHaveBeenCalledTimes(1)
   })
 
   it('takes the basemap from the settings of the server', async () => {
@@ -184,10 +202,10 @@ describe('MapView', () => {
 
   it('says when the basemap fails, until a later tile of it loads', async () => {
     await show()
-    const { basemap, imageMap } = last()
+    const { basemap } = last()
     await endTile(basemap!, 'error')
     expect(screen.getByRole('alert')).toHaveTextContent(basemapText)
-    await endTile(imageMap.imageSource, 'load')
+    await endTile(source(), 'load')
     expect(screen.getByRole('alert')).toHaveTextContent(basemapText)
     await endTile(basemap!, 'load')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -195,12 +213,12 @@ describe('MapView', () => {
 
   it('says when image tiles fail, until a later one loads', async () => {
     await show()
-    const { basemap, imageMap } = last()
-    await endTile(imageMap.imageSource, 'error')
+    const { basemap } = last()
+    await endTile(source(), 'error')
     expect(screen.getByRole('alert')).toHaveTextContent(imageText)
     await endTile(basemap!, 'load')
     expect(screen.getByRole('alert')).toHaveTextContent(imageText)
-    await endTile(imageMap.imageSource, 'load')
+    await endTile(source(), 'load')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -232,9 +250,10 @@ describe('MapView', () => {
   })
 
   it('keeps one map when React runs the effect twice', async () => {
+    made.size = [1000, 500]
     const view = render(
       <StrictMode>
-        <MapView placement={placement} />
+        <MapView layers={one} zoom={toOne} />
       </StrictMode>,
     )
     await act(async () => {})
@@ -243,6 +262,111 @@ describe('MapView', () => {
     expect(maps()[0].basemap).toBeNull()
     expect(last().basemap).not.toBeNull()
     expect(view.container.querySelectorAll('.ol-viewport')).toHaveLength(1)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(source()).toBeDefined()
+    expect(last().fitLayer).toHaveBeenCalledExactlyOnceWith('abc')
+    await endTile(source(), 'error')
+    expect(screen.getByRole('alert')).toHaveTextContent(imageText)
+  })
+
+  it('zooms again for a new request, also for the same layer', async () => {
+    made.size = [1000, 500]
+    const view = await show()
+    view.rerender(<MapView layers={one} zoom={toOne} />)
+    expect(last().fitLayer).toHaveBeenCalledTimes(1)
+    view.rerender(<MapView layers={one} zoom={{ id: 'abc' }} />)
+    expect(last().fitLayer).toHaveBeenCalledTimes(2)
+    expect(last().fitLayer).toHaveBeenLastCalledWith('abc')
+  })
+
+  it('does not move the view when only the layers change', async () => {
+    made.size = [1000, 500]
+    const view = await show()
+    const { imageMap, fitLayer, fitTop } = last()
+    act(() => imageMap.map.getView().setCenter([13500000, 1700000]))
+    const resolution = imageMap.map.getView().getResolution()
+
+    for (const layers of [[layer('new'), ...one], [layer('abc', false)], []]) {
+      view.rerender(<MapView layers={layers} zoom={toOne} />)
+    }
+
+    expect(fitLayer).toHaveBeenCalledTimes(1)
+    expect(fitTop).not.toHaveBeenCalled()
+    expect(imageMap.map.getView().getCenter()).toEqual([13500000, 1700000])
+    expect(imageMap.map.getView().getResolution()).toBe(resolution)
+  })
+
+  it('zooms to a layer that arrives together with the request', async () => {
+    made.size = [1000, 500]
+    const view = await show()
+    const added = layer('new')
+    added.placement.extent = [13480000, 1663470.9, 13485000, 1668511.3]
+
+    view.rerender(<MapView layers={[added, ...one]} zoom={{ id: 'new' }} />)
+
+    expect(last().fitLayer).toHaveBeenLastCalledWith('new')
+    const [x] = last().imageMap.map.getView().getCenter()!
+    expect(x).toBeCloseTo(13482500, 3)
+  })
+
+  it('takes only the latest request when the frame gets its size', async () => {
+    const view = await show()
+    view.rerender(<MapView layers={[layer('new'), ...one]} zoom={{ id: 'new' }} />)
+    expect(last().fitLayer).not.toHaveBeenCalled()
+    resize(last().imageMap, 1000, 500)
+    expect(last().fitLayer).toHaveBeenCalledExactlyOnceWith('new')
+  })
+
+  it('does not zoom without a request', async () => {
+    made.size = [1000, 500]
+    await show(one, null)
+    expect(last().fitLayer).not.toHaveBeenCalled()
+  })
+
+  it('cannot fit when no layer is visible', async () => {
+    const view = await show()
+    expect(fitButton()).toBeEnabled()
+    view.rerender(<MapView layers={[layer('abc', false)]} zoom={toOne} />)
+    expect(fitButton()).toBeDisabled()
+    view.rerender(<MapView layers={[]} zoom={toOne} />)
+    expect(fitButton()).toBeDisabled()
+    view.rerender(<MapView layers={[layer('abc', false), layer('new')]} zoom={toOne} />)
+    expect(fitButton()).toBeEnabled()
+  })
+
+  it('says it while any visible layer has a failed tile', async () => {
+    const two = [layer('abc'), layer('def')]
+    const view = await show(two)
+    await endTile(source('def'), 'error')
+    expect(screen.getByRole('alert')).toHaveTextContent(imageText)
+    await endTile(source('abc'), 'error')
+    await endTile(source('def'), 'load')
+    expect(screen.getByRole('alert')).toHaveTextContent(imageText)
+    await endTile(source('abc'), 'load')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    // A layer that is added later is heard too.
+    view.rerender(<MapView layers={[...two, layer('new')]} zoom={toOne} />)
+    await endTile(source('new'), 'error')
+    expect(screen.getByRole('alert')).toHaveTextContent(imageText)
+  })
+
+  it('takes the message away when the failed layer is hidden or removed', async () => {
+    const view = await show()
+    await endTile(source(), 'error')
+    view.rerender(<MapView layers={[layer('abc', false)]} zoom={toOne} />)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // The tile is still failed when the layer is shown again.
+    view.rerender(<MapView layers={one} zoom={toOne} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(imageText)
+
+    const removed = source()
+    view.rerender(<MapView layers={[]} zoom={toOne} />)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // A late answer of the removed layer, and the same image as a new layer.
+    await endTile(removed, 'error')
+    view.rerender(<MapView layers={one} zoom={toOne} />)
+    expect(source()).not.toBe(removed)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

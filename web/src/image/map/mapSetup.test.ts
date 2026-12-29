@@ -5,12 +5,12 @@ import PinchRotate from 'ol/interaction/PinchRotate.js'
 import type TileLayer from 'ol/layer/Tile.js'
 import type { Projection } from 'ol/proj.js'
 import ImageTileSource from 'ol/source/ImageTile.js'
-import type XYZ from 'ol/source/XYZ.js'
+import XYZ from 'ol/source/XYZ.js'
 import TileQueue from 'ol/TileQueue.js'
 import TileState from 'ol/TileState.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Placed } from '../../shared/api.ts'
-import { createImageMap, imageTileGrid, type ImageMap } from './mapSetup.ts'
+import { createLayerMap, imageTileGrid, type LayerMap, type MapLayer } from './mapSetup.ts'
 
 // The example of the spec.
 const placement: Placed = {
@@ -37,7 +37,7 @@ class FakeResizeObserver {
   disconnect() {}
 }
 
-let made: ImageMap[] = []
+let made: LayerMap[] = []
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', FakeResizeObserver))
 
@@ -49,7 +49,7 @@ afterEach(() => {
 })
 
 // jsdom has no layout. So give the frame a size and let OpenLayers read it.
-function resize({ map }: ImageMap, width: number, height: number) {
+function resize({ map }: LayerMap, width: number, height: number) {
   const target = map.getTargetElement()!
   target.style.cssText = 'padding: 0; border: 0 solid'
   Object.defineProperties(target, {
@@ -59,12 +59,24 @@ function resize({ map }: ImageMap, width: number, height: number) {
   map.updateSize()
 }
 
-function create(more: Partial<Placed> = {}) {
+function createEmpty() {
   // In the page, so that jsdom gives it a computed style.
   const target = document.body.appendChild(document.createElement('div'))
-  const imageMap = createImageMap(target, { ...placement, ...more })
-  made.push(imageMap)
-  return imageMap
+  const layerMap = createLayerMap(target)
+  made.push(layerMap)
+  return layerMap
+}
+
+function layer(id: string, more: Partial<Placed> = {}, visible = true): MapLayer {
+  const tiles = `/api/images/${id}/tiles/{z}/{x}/{y}?v=1`
+  return { id, placement: { ...placement, tiles, ...more }, visible }
+}
+
+// A map with one image.
+function create(more: Partial<Placed> = {}) {
+  const layerMap = createEmpty()
+  layerMap.setLayers([layer('abc', more)])
+  return { ...layerMap, imageSource: layerMap.sourceOf('abc')! }
 }
 
 // The picture that gets an address while `start` runs.
@@ -89,7 +101,7 @@ describe('imageTileGrid', () => {
   })
 })
 
-describe('createImageMap', () => {
+describe('createLayerMap', () => {
   it('asks for tiles of the server, and only inside the extent', () => {
     const { map, imageSource } = create()
     const projection: Projection = map.getView().getProjection()
@@ -131,9 +143,9 @@ describe('createImageMap', () => {
 
   it('fits the whole image, with room around it', () => {
     const imageMap = create()
-    const { map, fit } = imageMap
+    const { map, fitTop } = imageMap
     resize(imageMap, 1000, 500)
-    fit()
+    fitTop()
     const [west, south, east, north] = map.getView().calculateExtent()
     const resolution = map.getView().getResolution()!
     // 40 pixels on each side, on the side that limits the zoom.
@@ -147,20 +159,20 @@ describe('createImageMap', () => {
 
   it('does not fit a very small image closer than max_zoom', () => {
     const imageMap = create({ extent: [13470000, 1666000, 13470002, 1666002] })
-    const { map, fit } = imageMap
+    const { map, fitTop } = imageMap
     resize(imageMap, 1000, 500)
-    fit()
+    fitTop()
     expect(map.getView().getResolution()).toBe(smallest)
   })
 
   it('zooms by steps, between the whole world and max_zoom', () => {
     const imageMap = create()
-    const { map, fit, zoomBy } = imageMap
+    const { map, fitTop, zoomBy } = imageMap
     const view = map.getView()
     zoomBy(1) // Nothing to zoom before the first fit.
     expect(view.getResolution()).toBeUndefined()
     resize(imageMap, 1000, 500)
-    fit()
+    fitTop()
     const start = view.getResolution()!
     zoomBy(1)
     expect(view.getResolution()).toBeCloseTo(start / 2, 9)
@@ -177,9 +189,9 @@ describe('createImageMap', () => {
 
   it('can show the whole world on a phone', () => {
     const imageMap = create()
-    const { map, fit, zoomBy } = imageMap
+    const { map, fitTop, zoomBy } = imageMap
     resize(imageMap, 375, 600)
-    fit()
+    fitTop()
     zoomBy(-30)
     expect(map.getView().getResolution()).toBeCloseTo((2 * 20037508.342789244) / 375, 6)
   })
@@ -240,6 +252,174 @@ describe('createImageMap', () => {
   })
 })
 
+describe('the layers', () => {
+  const tileLayers = ({ map }: LayerMap) => map.getLayers().getArray() as TileLayer[]
+  // The map layer that draws a source.
+  const layerOf = (layerMap: LayerMap, id: string) =>
+    tileLayers(layerMap).find((l) => l.getSource() === layerMap.sourceOf(id))!
+  const resolutionOf = (zoom: number) => 78271.51696402048 / 2 ** zoom
+  // About 10 km east of the example.
+  const east: Partial<Placed> = { extent: [13480000, 1663470.9, 13485000, 1668511.3] }
+
+  // What the frame shows holds the whole extent.
+  function expectInView({ map }: LayerMap, [west, south, right, north]: Placed['extent']) {
+    const [viewWest, viewSouth, viewEast, viewNorth] = map.getView().calculateExtent()
+    expect(viewWest).toBeLessThan(west)
+    expect(viewSouth).toBeLessThan(south)
+    expect(viewEast).toBeGreaterThan(right)
+    expect(viewNorth).toBeGreaterThan(north)
+  }
+
+  it('puts the first layer on top, and all above the basemap that comes later', () => {
+    const layerMap = createEmpty()
+    layerMap.setLayers([layer('a'), layer('b')])
+    const basemap = layerMap.addBasemap(config)!
+    const below = tileLayers(layerMap).find((l) => (l.getSource() as unknown) === basemap)!
+    const zIndex = (l: TileLayer) => l.getZIndex() ?? 0
+
+    expect(tileLayers(layerMap)).toHaveLength(3)
+    expect(zIndex(layerOf(layerMap, 'a'))).toBeGreaterThan(zIndex(layerOf(layerMap, 'b')))
+    expect(zIndex(layerOf(layerMap, 'b'))).toBeGreaterThan(zIndex(below))
+    expect(tileLayers(layerMap)[0]).toBe(below)
+  })
+
+  it('keeps the source of a layer for a new order and visibility, so no tile loads again', () => {
+    const layerMap = createEmpty()
+    layerMap.setLayers([layer('a'), layer('b')])
+    const [a, b] = [layerMap.sourceOf('a')!, layerMap.sourceOf('b')!]
+    const [drawnA, drawnB] = [layerOf(layerMap, 'a'), layerOf(layerMap, 'b')]
+    expect(a).not.toBe(b)
+
+    layerMap.setLayers([layer('b'), layer('a', {}, false)])
+
+    expect(layerMap.sourceOf('a')).toBe(a)
+    expect(layerMap.sourceOf('b')).toBe(b)
+    expect(layerOf(layerMap, 'a')).toBe(drawnA)
+    expect(layerOf(layerMap, 'b')).toBe(drawnB)
+    expect(drawnB.getZIndex()).toBeGreaterThan(drawnA.getZIndex()!)
+    expect([drawnA.getVisible(), drawnB.getVisible()]).toEqual([false, true])
+
+    layerMap.setLayers([layer('a'), layer('b')])
+    expect([drawnA.getVisible(), drawnB.getVisible()]).toEqual([true, true])
+    expect(layerMap.sourceOf('a')).toBe(a)
+  })
+
+  it('removes a layer and adds a new one', () => {
+    const layerMap = createEmpty()
+    layerMap.setLayers([layer('a'), layer('b')])
+    const b = layerMap.sourceOf('b')
+
+    layerMap.setLayers([layer('c'), layer('b')])
+
+    expect(layerMap.sourceOf('a')).toBeUndefined()
+    expect(layerMap.sourceOf('b')).toBe(b)
+    expect(layerMap.sourceOf('c')).toBeInstanceOf(XYZ)
+    expect(tileLayers(layerMap).map((l) => l.getSource())).toEqual([b, layerMap.sourceOf('c')])
+  })
+
+  it('stops at the largest max_zoom of all layers, also of hidden ones', () => {
+    const layerMap = createEmpty()
+    const smallestResolution = () => layerMap.map.getView().getMinResolution()
+    expect(smallestResolution()).toBe(resolutionOf(19))
+    layerMap.setLayers([layer('a'), layer('b', { max_zoom: 22 }, false)])
+    expect(smallestResolution()).toBe(resolutionOf(22))
+    layerMap.setLayers([layer('a')])
+    expect(smallestResolution()).toBe(resolutionOf(15))
+    layerMap.setLayers([])
+    expect(smallestResolution()).toBe(resolutionOf(19))
+  })
+
+  it('keeps the centre and the zoom of the user when the limit changes', () => {
+    const layerMap = createEmpty()
+    resize(layerMap, 1000, 500)
+    layerMap.setLayers([layer('a')])
+    layerMap.fitTop()
+    layerMap.zoomBy(-2)
+    const view = () => layerMap.map.getView()
+    view().setCenter([13500000, 1700000])
+    const resolution = view().getResolution()!
+
+    layerMap.setLayers([layer('a'), layer('b', { max_zoom: 22 })])
+    expect(view().getCenter()).toEqual([13500000, 1700000])
+    expect(view().getResolution()).toBeCloseTo(resolution, 9)
+    view().setRotation(1)
+    expect(view().getRotation()).toBe(0)
+
+    layerMap.zoomBy(30)
+    expect(view().getResolution()).toBe(resolutionOf(22))
+    // Closer than the new limit: the zoom goes back to it.
+    layerMap.setLayers([layer('a')])
+    expect(view().getCenter()).toEqual([13500000, 1700000])
+    expect(view().getResolution()).toBe(resolutionOf(15))
+  })
+
+  it('fits the whole extent of one layer, also of a hidden one', () => {
+    const layerMap = createEmpty()
+    resize(layerMap, 1000, 500)
+    layerMap.setLayers([layer('a'), layer('b', east, false)])
+    layerMap.fitLayer('b')
+    expectInView(layerMap, east.extent!)
+    const [west] = layerMap.map.getView().calculateExtent()
+    expect(west).toBeGreaterThan(placement.extent[2])
+  })
+
+  it('fits the first visible layer', () => {
+    const layerMap = createEmpty()
+    resize(layerMap, 1000, 500)
+    layerMap.setLayers([layer('a', {}, false), layer('b', east), layer('c')])
+    layerMap.fitTop()
+    expectInView(layerMap, east.extent!)
+    const [west] = layerMap.map.getView().calculateExtent()
+    expect(west).toBeGreaterThan(placement.extent[2])
+  })
+
+  it('does not move the view without a visible layer, or for an unknown one', () => {
+    const layerMap = createEmpty()
+    resize(layerMap, 1000, 500)
+    layerMap.setLayers([layer('a')])
+    layerMap.fitTop()
+    const view = () => layerMap.map.getView()
+    view().setCenter([13500000, 1700000])
+    const resolution = view().getResolution()
+
+    layerMap.setLayers([layer('a', {}, false)])
+    layerMap.fitTop()
+    layerMap.fitLayer('gone')
+    layerMap.setLayers([])
+    layerMap.fitTop()
+
+    expect(view().getCenter()).toEqual([13500000, 1700000])
+    expect(view().getResolution()).toBe(resolution)
+  })
+
+  // Coordinates in degrees without a CRS are read as metres.
+  it('shows an image that is less than a metre wide, with tiles of zoom 32', () => {
+    const extent: Placed['extent'] = [121, 14.6, 121.004, 14.604]
+    const layerMap = createEmpty()
+    resize(layerMap, 1000, 500)
+    layerMap.setLayers([layer('a', { extent, min_zoom: 24, max_zoom: 32 })])
+    layerMap.fitLayer('a')
+    const view = layerMap.map.getView()
+
+    expect(view.getMinResolution()).toBe(resolutionOf(32))
+    expectInView(layerMap, extent)
+    // Not less than half of the 420 pixels of height that are free.
+    expect((extent[3] - extent[1]) / view.getResolution()!).toBeGreaterThan(210)
+
+    const source = layerMap.sourceOf('a')!
+    const projection = view.getProjection()
+    const coord = source.getTileGrid()!.getTileCoordForCoordAndZ([121.002, 14.602], 32)
+    const [z, x, y] = coord
+    expect(
+      source.getTileUrlFunction()(
+        source.getTileCoordForTileUrlFunction(coord, projection)!,
+        1,
+        projection,
+      ),
+    ).toBe(`/api/images/a/tiles/${z}/${x}/${y}?v=1`)
+  })
+})
+
 describe('a basemap tile that never answers', () => {
   // jsdom loads no pictures and cannot draw. OpenLayers draws a blank picture
   // of one pixel for a failed tile.
@@ -260,7 +440,7 @@ describe('a basemap tile that never answers', () => {
   const settle = () => vi.advanceTimersByTimeAsync(0)
 
   // One tile of the source, loading in a real tile queue with one place.
-  function load(imageMap: ImageMap, source: XYZ | ImageTileSource) {
+  function load(imageMap: LayerMap & { imageSource?: XYZ }, source: XYZ | ImageTileSource) {
     const projection = imageMap.map.getView().getProjection()
     const tile = source.getTile(13, 6849, 3755, 1, projection)!
     const events: string[] = []

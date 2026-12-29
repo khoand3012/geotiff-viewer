@@ -1,11 +1,11 @@
-// The map of one placed image. This file and its imports are loaded only when
+// The map of the placed images. This file and its imports are loaded only when
 // an image is placed.
 import 'ol/ol.css'
 import type ImageTileSource from 'ol/source/ImageTile.js'
 import type XYZ from 'ol/source/XYZ.js'
-import { useEffect, useRef, useState } from 'react'
-import { getConfig, type Placed } from '../../shared/api.ts'
-import { createImageMap, type ImageMap } from './mapSetup.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { getConfig } from '../../shared/api.ts'
+import { createLayerMap, type LayerMap, type MapLayer } from './mapSetup.ts'
 
 // Tells when a tile of the source fails or loads. Returns how to stop that.
 function watchTiles(source: XYZ | ImageTileSource, setFailed: (failed: boolean) => void): () => void {
@@ -19,34 +19,61 @@ function watchTiles(source: XYZ | ImageTileSource, setFailed: (failed: boolean) 
   }
 }
 
-export default function MapView({ placement }: { placement: Placed }) {
+// A new object zooms to that layer once.
+export interface ZoomRequest {
+  id: string
+}
+
+interface Props {
+  layers: MapLayer[]
+  zoom: ZoomRequest | null
+}
+
+// The requested zoom needs the size of the frame. Until then, it waits.
+function zoomWhenSized(layerMap: LayerMap, waiting: { current: string | null }) {
+  const size = layerMap.map.getSize()
+  if (waiting.current === null || !size?.[0] || !size[1]) return
+  layerMap.fitLayer(waiting.current)
+  waiting.current = null
+}
+
+export default function MapView({ layers, zoom }: Props) {
   const targetRef = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<ImageMap>(null)
+  const mapRef = useRef<LayerMap>(null)
+  const waitingRef = useRef<string>(null)
+  // How to stop watching the tiles of each layer.
+  const watchedRef = useRef(new Map<string, () => void>())
   const [basemapFailed, setBasemapFailed] = useState(false)
-  const [imageFailed, setImageFailed] = useState(false)
+  // The layers that have a failed tile, also the hidden ones.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set<string>())
 
+  const setLayerFailed = useCallback((id: string, isFailed: boolean) => {
+    setFailed((before) => {
+      if (before.has(id) === isFailed) return before
+      const after = new Set(before)
+      if (isFailed) after.add(id)
+      else after.delete(id)
+      return after
+    })
+  }, [])
+
+  // The effects below use this map, so this one must stay the first.
   useEffect(() => {
-    const imageMap = createImageMap(targetRef.current!, placement)
-    const { map } = imageMap
-    mapRef.current = imageMap
-    const stops = [watchTiles(imageMap.imageSource, setImageFailed)]
+    const layerMap = createLayerMap(targetRef.current!)
+    const { map } = layerMap
+    mapRef.current = layerMap
+    const watched = watchedRef.current
+    let stopBasemap: (() => void) | undefined
 
-    // The first fit needs the size of the frame. Later, the user's view stays.
-    function fitFirst() {
-      const size = map.getSize()
-      if (!size?.[0] || !size[1]) return
-      map.un('change:size', fitFirst)
-      imageMap.fit()
-    }
-    map.on('change:size', fitFirst)
-    fitFirst()
+    const onSize = () => zoomWhenSized(layerMap, waitingRef)
+    map.on('change:size', onSize)
 
     const controller = new AbortController()
     getConfig(controller.signal)
       .then((config) => {
         if (controller.signal.aborted) return
-        const basemap = imageMap.addBasemap(config)
-        if (basemap) stops.push(watchTiles(basemap, setBasemapFailed))
+        const basemap = layerMap.addBasemap(config)
+        if (basemap) stopBasemap = watchTiles(basemap, setBasemapFailed)
       })
       .catch(() => {
         if (!controller.signal.aborted) setBasemapFailed(true)
@@ -54,11 +81,42 @@ export default function MapView({ placement }: { placement: Placed }) {
 
     return () => {
       controller.abort()
-      stops.forEach((stop) => stop())
+      stopBasemap?.()
+      watched.forEach((stop) => stop())
+      watched.clear()
       map.setTarget(undefined)
       map.dispose()
     }
-  }, [placement])
+  }, [])
+
+  useEffect(() => {
+    const layerMap = mapRef.current!
+    const watched = watchedRef.current
+    layerMap.setLayers(layers)
+    for (const [id, stop] of watched) {
+      if (layers.some((layer) => layer.id === id)) continue
+      stop()
+      watched.delete(id)
+      setLayerFailed(id, false)
+    }
+    for (const { id } of layers) {
+      if (watched.has(id)) continue
+      watched.set(
+        id,
+        watchTiles(layerMap.sourceOf(id)!, (isFailed) => setLayerFailed(id, isFailed)),
+      )
+    }
+  }, [layers, setLayerFailed])
+
+  // After the layers: a request can name a layer that is new in the same render.
+  useEffect(() => {
+    if (!zoom) return
+    waitingRef.current = zoom.id
+    zoomWhenSized(mapRef.current!, waitingRef)
+  }, [zoom])
+
+  const imageFailed = layers.some((layer) => layer.visible && failed.has(layer.id))
+  const nothingToFit = !layers.some((layer) => layer.visible)
 
   return (
     <div className="picture">
@@ -85,7 +143,7 @@ export default function MapView({ placement }: { placement: Placed }) {
         <button type="button" aria-label="Zoom out" onClick={() => mapRef.current?.zoomBy(-1)}>
           −
         </button>
-        <button type="button" onClick={() => mapRef.current?.fit()}>
+        <button type="button" disabled={nothingToFit} onClick={() => mapRef.current?.fitTop()}>
           Fit
         </button>
       </div>

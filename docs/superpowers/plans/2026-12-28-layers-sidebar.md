@@ -275,7 +275,7 @@ export interface ZoomRequest { id: string }
 interface Props { layers: MapLayer[]; zoom: ZoomRequest | null }
 ```
 
-- [ ] **Step 1: Write the failing tests for `mapSetup.ts`**
+- [x] **Step 1: Write the failing tests for `mapSetup.ts`**
 
 - `setLayers([a, b])`: `a` is above `b`, and both are above the basemap, also when the basemap is added later.
 - A new order, or a changed `visible`: the source of each layer is the **same object** as before, so no tile loads again. A removed layer is gone from the map. A new one is added.
@@ -283,7 +283,7 @@ interface Props { layers: MapLayer[]; zoom: ZoomRequest | null }
 - `fitLayer` for a hidden layer shows its whole extent. `fitTop` ignores hidden layers. With no visible layer, the view does not move.
 - The tests about tile addresses, controls, rotation and the basemap stay.
 
-- [ ] **Step 2: Write the failing tests for `MapView`**
+- [x] **Step 2: Write the failing tests for `MapView`**
 
 - The first view fits the layer of `zoom`, once the frame has a size.
 - A new `zoom` object for the same id zooms again. A change of `layers` alone never moves the view.
@@ -292,18 +292,18 @@ interface Props { layers: MapLayer[]; zoom: ZoomRequest | null }
 - `Some parts of the image could not be loaded.` shows while any visible layer has a failed tile. It goes when that layer loads a tile, is hidden or is removed.
 - The tests of the basemap, StrictMode and clean-up stay.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - Keep the OpenLayers layers by id. Use `setZIndex` and `setVisible` for order and visibility.
 - The limits of a view are fixed when it is made. When they change, use `map.setView` with a new view that has the old centre and resolution.
 - For now, `ImageView` gives one layer and one `zoom` to `MapView`, so that the app works after this task. It shows the badge when a placed answer has a `reason`. Change the tests of `ImageView` for this: an image without a CRS now shows the map **and** `No CRS detected`.
 
-- [ ] **Step 4: Run everything**
+- [x] **Step 4: Run everything**
 
 Run in `web/`: `npm test`, `npm run lint`, `npm run build`
 Expected: all pass
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web

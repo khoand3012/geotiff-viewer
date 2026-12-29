@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ApiError, getPlacement, type ImageRecord, type NotPlacedReason, type Placement } from '../shared/api.ts'
 import { bandCount } from '../shared/bandCount.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
@@ -89,6 +89,12 @@ function OneImage({ image, children }: Props) {
 
   const answer = typeof placement === 'string' ? null : placement
   const placed = answer?.placed ? answer : null
+  // The same objects in each render: a new request would zoom again.
+  const layers = useMemo(
+    () => (placed ? [{ id: image.id, placement: placed, visible: true }] : []),
+    [image.id, placed],
+  )
+  const zoom = useMemo(() => ({ id: image.id }), [image.id])
 
   let picture
   if (placement === null) {
@@ -103,7 +109,7 @@ function OneImage({ image, children }: Props) {
         fallback={<PlainPicture image={image} message="The map could not be loaded." />}
       >
         <Suspense fallback={waiting}>
-          <MapView placement={placement} />
+          <MapView layers={layers} zoom={zoom} />
         </Suspense>
       </LoadBoundary>
     )
@@ -117,7 +123,7 @@ function OneImage({ image, children }: Props) {
       <header className="flex items-start gap-4 border-b border-b-line bg-surface px-5 py-3 max-sm:px-4">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-10 gap-y-3">
           <h1 className="text-[1.125rem] wrap-anywhere">{image.original_name}</h1>
-          {answer && !answer.placed && <p className={note}>{BADGES[answer.reason]}</p>}
+          {answer?.reason && <p className={note}>{BADGES[answer.reason]}</p>}
           {image.bands_assumed && <p className={note}>Band order assumed</p>}
           {placed?.source === 'control_points' && (
             <p className={note}>Position from control points</p>
