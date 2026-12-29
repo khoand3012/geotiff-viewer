@@ -70,21 +70,21 @@ export function useDownloads(onFailed?: (image: ImageRecord) => void): Downloads
 - Produces, in `imageText.ts`: `downloadFailedText(name: string): string`.
 - `Images` gets `downloads` and `download` from it. `forget` stays inside `useImages`.
 
-- [ ] **Step 1: Write the failing tests** in `useDownloads.test.tsx`, with `saveImage` mocked as in `ImagesTab.test.tsx`:
+- [x] **Step 1: Write the failing tests** in `useDownloads.test.tsx`, with `saveImage` mocked as in `ImagesTab.test.tsx`:
   - `says "saving" until the end, then nothing after "saved", "started" and "cancelled"`: `downloads.get('a')` is `'saving'`, then `undefined`. `onFailed` is not called.
   - `says "failed" and tells it once`: `downloads.get('a')` is `'failed'`, and `onFailed` was called exactly once with the image.
   - `starts one download for two calls in the same moment`: two calls in one `act`; `saveImage` was called once.
   - `keeps two images apart`: `a` fails while `b` is still `'saving'`.
   - `removes "failed" at the next try`: the state is `'saving'` again.
   - `says nothing about an image that was forgotten during the save`: `forget('a')`, then the save ends with `'failed'`. No entry, and `onFailed` is not called.
-- [ ] **Step 2: Run them.** `npm --prefix web test -- src/shared/useDownloads.test.tsx`. Expected: FAIL, the module does not exist.
-- [ ] **Step 3: Implement `useDownloads`.** Keep the ids that are being saved in a ref as well as in the state, because two calls can come before React renders. `forget` takes the id out of the ref, and the end of a save changes nothing when its id is not there any more.
-- [ ] **Step 4: Run them again.** Expected: PASS.
-- [ ] **Step 5: Use it.** `useImages` calls `useDownloads()` and returns `downloads` and `download`. `remove` calls `forget(id)` when the image is gone. `Row` in `ImagesTab.tsx` gets `saving`, `failed` and `onDownload` as props and has no `useState`.
-- [ ] **Step 6: Adapt the setups.** Add `downloads: new Map()` and `download: vi.fn()` to the fake `Images` of the three test files. In `ImagesTab.test.tsx` and in the download test of `Sidebar.test.tsx`, render through a small component that takes `downloads` and `download` from the real `useDownloads()`, so that the present download tests still check the whole way.
-- [ ] **Step 7: Write the test of the first bug** in `ListPage.test.tsx`, with `saveImage` mocked: `still says "Saving…" after the viewer is closed and opened again`. Open `river.tif`, press `Download river.tif` in the tab Images, close the viewer, and open it again. The button is disabled, has `aria-busy="true"`, and `saveImage` was called once.
-- [ ] **Step 8: Run all checks.** Expected: PASS.
-- [ ] **Step 9: Commit:** `fix: keep a running download when the viewer closes`
+- [x] **Step 2: Run them.** `npm --prefix web test -- src/shared/useDownloads.test.tsx`. Expected: FAIL, the module does not exist.
+- [x] **Step 3: Implement `useDownloads`.** Keep the ids that are being saved in a ref as well as in the state, because two calls can come before React renders. `forget` takes the id out of the ref, and the end of a save changes nothing when its id is not there any more.
+- [x] **Step 4: Run them again.** Expected: PASS.
+- [x] **Step 5: Use it.** `useImages` calls `useDownloads()` and returns `downloads` and `download`. `remove` calls `forget(id)` when the image is gone. `Row` in `ImagesTab.tsx` gets `saving`, `failed` and `onDownload` as props and has no `useState`.
+- [x] **Step 6: Adapt the setups.** Add `downloads: new Map()` and `download: vi.fn()` to the fake `Images` of the three test files. In `ImagesTab.test.tsx` and in the download test of `Sidebar.test.tsx`, render through a small component that takes `downloads` and `download` from the real `useDownloads()`, so that the present download tests still check the whole way.
+- [x] **Step 7: Write the test of the first bug** in `ListPage.test.tsx`, with `saveImage` mocked: `still says "Saving…" after the viewer is closed and opened again`. Open `river.tif`, press `Download river.tif` in the tab Images, close the viewer, and open it again. The button is disabled, has `aria-busy="true"`, and `saveImage` was called once.
+- [x] **Step 8: Run all checks.** Expected: PASS.
+- [x] **Step 9: Commit:** `fix: keep a running download when the viewer closes`
 
 ### Task 2: The failures and the notice
 

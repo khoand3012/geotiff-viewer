@@ -1,9 +1,13 @@
 import { Download, LayersPlus, LoaderCircle, Trash } from 'lucide-react'
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useRef, type ChangeEvent } from 'react'
 import type { ImageRecord } from '../../shared/api.ts'
 import IconButton from '../../shared/IconButton.tsx'
-import { LOAD_FAILED_TEXT, NO_IMAGES_TEXT, REMOVE_FAILED_TEXT } from '../../shared/imageText.ts'
-import { saveImage } from '../../shared/saveImage.ts'
+import {
+  downloadFailedText,
+  LOAD_FAILED_TEXT,
+  NO_IMAGES_TEXT,
+  REMOVE_FAILED_TEXT,
+} from '../../shared/imageText.ts'
 import UploadProgress from '../../shared/UploadProgress.tsx'
 import { fileHint } from '../../shared/uploadRules.ts'
 import type { Images } from '../../shared/useImages.ts'
@@ -21,6 +25,7 @@ const scrollTo = (element: HTMLElement | null) => element?.scrollIntoView({ bloc
 export default function ImagesTab({ images: list, onAdd, onFiles, onRemoved }: Props) {
   const { images, loaded, loadFailed, maxFileBytes, upload, uploadMessage, removeFailed, remove } =
     list
+  const { downloads, download } = list
   const input = useRef<HTMLInputElement>(null)
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -73,6 +78,9 @@ export default function ImagesTab({ images: list, onAdd, onFiles, onRemoved }: P
           <Row
             key={image.id}
             image={image}
+            saving={downloads.get(image.id) === 'saving'}
+            failed={downloads.get(image.id) === 'failed'}
+            onDownload={() => download(image)}
             onAdd={() => onAdd(image)}
             onDelete={async () => {
               if (await remove(image)) onRemoved(image)
@@ -86,6 +94,9 @@ export default function ImagesTab({ images: list, onAdd, onFiles, onRemoved }: P
 
 interface RowProps {
   image: ImageRecord
+  saving: boolean
+  failed: boolean
+  onDownload(): void
   onAdd(): void
   onDelete(): void
 }
@@ -93,21 +104,8 @@ interface RowProps {
 const rowButton =
   'min-w-10 border-transparent bg-transparent text-muted pointer-coarse:min-w-11'
 
-// Each row holds its own download: two can run at the same time.
-function Row({ image, onAdd, onDelete }: RowProps) {
+function Row({ image, saving, failed, onDownload, onAdd, onDelete }: RowProps) {
   const { id, original_name: name } = image
-  const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
-
-  async function download() {
-    setSaving(true)
-    setFailed(false)
-    // Nothing is awaited before this: the browser allows the "Save as" window
-    // only for some seconds after the click.
-    const result = await saveImage(image)
-    setSaving(false)
-    setFailed(result === 'failed')
-  }
 
   return (
     <li className="border-b border-b-line py-2">
@@ -136,7 +134,7 @@ function Row({ image, onAdd, onDelete }: RowProps) {
               aria-busy={saving}
               tooltip={saving ? 'Saving…' : 'Download'}
               disabled={saving}
-              onClick={download}
+              onClick={onDownload}
             >
               {saving ? (
                 <LoaderCircle size={18} className="motion-safe:animate-spin" />
@@ -157,7 +155,7 @@ function Row({ image, onAdd, onDelete }: RowProps) {
       </div>
       {failed && (
         <p className="message my-1 text-[0.875rem]" role="alert">
-          {name} could not be downloaded. Please try again.
+          {downloadFailedText(name)}
         </p>
       )}
     </li>

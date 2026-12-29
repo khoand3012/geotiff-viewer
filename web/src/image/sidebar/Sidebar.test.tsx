@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveImage } from '../../shared/saveImage.ts'
+import { useDownloads } from '../../shared/useDownloads.ts'
 import type { Images } from '../../shared/useImages.ts'
 import type { Layers } from './layers.ts'
 import Sidebar, { type Tab } from './Sidebar.tsx'
@@ -33,6 +34,8 @@ const images: Images = {
   setUploadMessage: vi.fn(),
   removeFailed: false,
   remove: vi.fn(async () => true),
+  downloads: new Map(),
+  download: vi.fn(),
 }
 
 const onTab = vi.fn()
@@ -130,7 +133,12 @@ describe('the tabs', () => {
     const image = { id: 'abc', original_name: 'abc.tif' } as Images['images'][number]
     onTab.mockClear()
     const user = userEvent.setup()
-    render(<Holder start="images" list={{ ...images, images: [image] }} />)
+    // With the real downloads, so that the test checks the whole way.
+    function Downloading() {
+      const { downloads, download } = useDownloads()
+      return <Holder start="images" list={{ ...images, images: [image], downloads, download }} />
+    }
+    render(<Downloading />)
     const download = () => screen.getByRole('button', { name: 'Download abc.tif' })
     await user.click(download())
     const button = download()

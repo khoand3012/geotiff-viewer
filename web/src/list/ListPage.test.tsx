@@ -3,7 +3,10 @@ import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within }
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { ApiError, getImage, type ImageRecord } from '../shared/api.ts'
+import { saveImage } from '../shared/saveImage.ts'
 import ListPage from './ListPage.tsx'
+
+vi.mock('../shared/saveImage.ts', () => ({ saveImage: vi.fn() }))
 
 const emptyText = 'No images yet. Upload a GeoTIFF to start.'
 const notSentText = 'The upload did not finish. Check that the server is running and try again.'
@@ -84,6 +87,7 @@ class FakeRequest extends EventTarget {
 }
 
 beforeEach(() => {
+  vi.mocked(saveImage).mockReset()
   // The answer for the settings, and else for the map position, unless a test
   // gives another one.
   fetchMock = vi.fn<typeof fetch>(async (url) =>
@@ -621,6 +625,22 @@ describe('the viewer and the list', () => {
     expect(viewer().getByRole('alert')).toHaveTextContent('Wait until the running upload is finished.')
     await end()
     expect(requests().filter((request) => request.startsWith('POST'))).toHaveLength(1)
+  })
+
+  it('still says "Saving…" after the viewer is closed and opened again', async () => {
+    const user = await open()
+    vi.mocked(saveImage).mockReturnValue(new Promise(() => {}))
+    const download = () => viewer().getByRole('button', { name: 'Download river.tif' })
+    await user.click(viewer().getByRole('tab', { name: 'Images' }))
+    await user.click(download())
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await user.click(screen.getByRole('link', { name: 'river.tif' }))
+    await user.click(viewer().getByRole('tab', { name: 'Images' }))
+
+    expect(download()).toBeDisabled()
+    expect(download()).toHaveAttribute('aria-busy', 'true')
+    expect(saveImage).toHaveBeenCalledTimes(1)
   })
 
   it('goes on with an upload after the viewer is closed', async () => {

@@ -121,6 +121,8 @@ function fakeImages(more: Partial<Images> = {}): Images {
     setUploadMessage: vi.fn(),
     removeFailed: false,
     remove: vi.fn(async () => true),
+    downloads: new Map(),
+    download: vi.fn(),
     ...more,
   }
 }

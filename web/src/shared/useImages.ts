@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, deleteImage, getConfig, listImages, uploadImage, type ImageRecord } from './api.ts'
 import { problemWith } from './uploadRules.ts'
+import { useDownloads, type Downloads } from './useDownloads.ts'
 
 const busy = 'Wait until the running upload is finished.'
 
@@ -24,10 +25,12 @@ export interface Images {
   setUploadMessage(message: string | null): void
   removeFailed: boolean
   remove(image: ImageRecord): Promise<boolean> // asks first; true when it is gone
+  downloads: Downloads['downloads']
+  download: Downloads['download']
 }
 
-// The list of images and the one upload. It belongs to a page, so that an upload
-// goes on when the part that started it disappears.
+// The list of images, the one upload and the downloads. It belongs to a page, so
+// that they go on when the part that started them disappears.
 export function useImages(): Images {
   const [images, setImages] = useState<ImageRecord[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -38,6 +41,7 @@ export function useImages(): Images {
   const [removeFailed, setRemoveFailed] = useState(false)
   // Two calls can come before React renders again. The state is then old.
   const uploading = useRef(false)
+  const { downloads, download, forget } = useDownloads()
 
   useEffect(() => {
     listImages().then(
@@ -103,6 +107,7 @@ export function useImages(): Images {
       }
     }
     setImages((current) => current.filter((i) => i.id !== id))
+    forget(id)
     return true
   }
 
@@ -117,5 +122,7 @@ export function useImages(): Images {
     setUploadMessage,
     removeFailed,
     remove,
+    downloads,
+    download,
   }
 }

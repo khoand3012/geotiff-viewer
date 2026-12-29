@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ImageRecord } from '../../shared/api.ts'
 import { saveImage } from '../../shared/saveImage.ts'
+import { useDownloads } from '../../shared/useDownloads.ts'
 import type { Images } from '../../shared/useImages.ts'
 import ImagesTab from './ImagesTab.tsx'
 
@@ -44,6 +45,8 @@ function fakeImages(more: Partial<Images> = {}): Images {
     setUploadMessage: vi.fn(),
     removeFailed: false,
     remove: vi.fn(async () => true),
+    downloads: new Map(),
+    download: vi.fn(),
     ...more,
   }
 }
@@ -52,12 +55,23 @@ const onAdd = vi.fn()
 const onFiles = vi.fn()
 const onRemoved = vi.fn()
 
+// With the real downloads, so that their tests check the whole way.
+function Tab({ images }: { images: Images }) {
+  const { downloads, download } = useDownloads()
+  return (
+    <ImagesTab
+      images={{ ...images, downloads, download }}
+      onAdd={onAdd}
+      onFiles={onFiles}
+      onRemoved={onRemoved}
+    />
+  )
+}
+
 function show(more: Partial<Images> = {}) {
   const images = fakeImages(more)
   const user = userEvent.setup({ applyAccept: false })
-  const tab = (images: Images) => (
-    <ImagesTab images={images} onAdd={onAdd} onFiles={onFiles} onRemoved={onRemoved} />
-  )
+  const tab = (images: Images) => <Tab images={images} />
   const view = render(tab(images))
   const change = (part: Partial<Images>) => view.rerender(tab({ ...images, ...part }))
   return { user, images, view, change }
