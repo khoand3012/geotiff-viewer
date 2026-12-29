@@ -27,7 +27,7 @@
 1. **Escape while a menu, the properties or a keyboard drag is open:** only that one closes or stops. The viewer stays open. (Tasks 5, 7 and 8)
 2. **The viewer closes, or another image is opened, while an upload runs:** the upload continues, the image is in the list, and nothing is added to the other viewer. (Task 7)
 3. **A layer is removed or deleted while its position is still loading:** the late answer does not bring it back. (Task 5)
-4. **A "Save as" that fails over a file that the user already had:** that file is unchanged. (Task 3)
+4. **A "Save as" that fails over a file that the user already had:** if the file is not available, no window opens and the old file is unchanged. A failure after the window loses the old file: a known limit that the owner accepted on 29 December. (Task 3)
 5. **The user drops something that is not a file, such as selected text, or drops a file outside the button:** text does nothing, and the browser never leaves the page to open the file. (Task 6)
 
 ## File Structure
@@ -221,8 +221,8 @@ export function saveImage(image: ImageRecord): Promise<'saved' | 'started' | 'ca
 
 `window.showSaveFilePicker` is stubbed with a fake handle that has `createWritable`, `getFile` and `remove`.
 
-- With the picker: it is called before any `fetch`, with `suggestedName` = the original name. The body of `/api/images/{id}/file` goes to the writable as a stream. The result is `saved`.
-- The picker throws an `AbortError`: `cancelled`, and no request.
+- With the picker: first a `HEAD` request. If it fails, or has no answer after 4 seconds: `failed`, and no window. Then the picker is called, with `suggestedName` = the original name. The body of `/api/images/{id}/file` goes to the writable as a stream. The result is `saved`.
+- The picker throws an `AbortError`: `cancelled`, and no `GET` request.
 - The request fails, or breaks in the middle: `failed`, and the writable is aborted, not closed. The file is removed only when `getFile()` says that its size is 0. **A file with content is never removed.**
 - Without the picker: a click on a temporary link with `href="/api/images/{id}/file"` and the attribute `download`. The result is `started`.
 

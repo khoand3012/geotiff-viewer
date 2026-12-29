@@ -120,7 +120,7 @@ In [REQUIREMENTS.md](../../../REQUIREMENTS.md), to be updated with the build:
 ## Known limits
 
 - **"Save as":** a page can only force the question in Chrome and Edge, on this computer or over HTTPS. In Firefox and Safari, and for office computers that use plain HTTP, the browser's own setting decides.
-- **Replacing a file with "Save as":** the browser empties the old file when the user confirms, before the download starts. If the download then breaks partway, the old file is lost. A new name has no such risk.
+- **Replacing a file with "Save as":** the browser empties the old file when the user confirms, before the download starts. If the download then fails, at its start or partway, the old file is lost. A new name has no such risk.
 - Layers are not remembered after the viewer closes or the page reloads.
 - Many visible layers load more slowly: the server makes at most 8 tiles at a time.
 - On an iPhone or iPad, a long press may not open the menu.
