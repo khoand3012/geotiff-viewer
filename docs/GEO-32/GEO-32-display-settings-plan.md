@@ -282,12 +282,12 @@ BrBG    #8c510a #bf812d #dfc27d #f6e8c3 #f5f5f5 #c7eae5 #80cdc1 #35978f #01665e
 
 **Interfaces, produces:** `DisplayCodes`, `Display.Colors []CodeColor`, `type CodeColor struct{ Code int; Color [3]uint8 }`. In the API: `color=1:440154`, once for each code.
 
-- [ ] **Step 1: Failing tests of `domain`:** entries for 1, 2 and 6: 1, 2, 4 and 6 give their colour, their colour, grey, their colour; neighbours share no entry twice; 257 codes, a code given twice and a wrong colour are refused.
-- [ ] **Step 2: Run, implement, run.**
-- [ ] **Step 3: Failing test with GDAL:** a tiled file with the codes 1 and 9 and averaged overviews, wider than 2048 pixels. Tiles at level 0, a higher level and from `base.vrt` have only the two colours.
-- [ ] **Step 4: Implement** with `NoOverviews`, `near` and `Lossless`.
-- [ ] **Step 5: Failing web tests:** the list with `input type="color"`, the start colours (the 8 colours of ColorBrewer "Dark2", then the same ones lighter), the disabled type with its reason, the legend with "Other".
-- [ ] **Step 6: Implement. Run all checks. Commit:** `feat: give each code its own colour`
+- [x] **Step 1: Failing tests of `domain`:** entries for 1, 2 and 6: 1, 2, 4 and 6 give their colour, their colour, grey, their colour; neighbours share no entry twice; 257 codes, a code given twice and a wrong colour are refused.
+- [x] **Step 2: Run, implement, run.**
+- [x] **Step 3: Failing test with GDAL:** a tiled file with the codes 1 and 9 and averaged overviews, wider than 2048 pixels. Tiles at level 0, a higher level and from `base.vrt` have only the two colours.
+- [x] **Step 4: Implement** with `NoOverviews`, `near` and `Lossless`.
+- [x] **Step 5: Failing web tests:** the list with `input type="color"`, the start colours (the 8 colours of ColorBrewer "Dark2", then the same ones lighter), the disabled type with its reason, the legend with "Other".
+- [x] **Step 6: Implement. Run all checks. Commit:** `feat: give each code its own colour`
 
 ### Task 6 (GEO-38): Show elevation as hillshade
 

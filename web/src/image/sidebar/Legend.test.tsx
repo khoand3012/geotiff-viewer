@@ -83,6 +83,33 @@ describe('Legend', () => {
     expect(items.map((item) => item.textContent)).toEqual(['≤ 300', '300 – 500', '> 500'])
   })
 
+  it('rounds a limit down, so that the label is not above it', () => {
+    const entries = [
+      { value: 8000 / 3, color: '#440154' },
+      { value: 16000 / 3, color: '#21918c' },
+      { value: null, color: '#fde725' },
+    ]
+    render(<Legend layer={layer(ramp([0, 8000]), { kind: 'classes', entries })} />)
+
+    const items = within(legend()).getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual(['≤ 2666', '2666 – 5333', '> 5333'])
+  })
+
+  it('shows each code and "Other", in a list that scrolls', () => {
+    const entries = [
+      { value: -1, color: '#1b9e77' },
+      { value: 7, color: '#d95f02' },
+      { value: null, color: '#cccccc' },
+    ]
+    const codes: Settings = { type: 'codes', band: 1, colors: [], changed: {} }
+    render(<Legend layer={layer(codes, { kind: 'codes', entries }, ['cover'])} />)
+
+    expect(legend()).toHaveTextContent('cover')
+    const items = within(legend()).getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual(['-1', '7', 'Other'])
+    expect(within(legend()).getByRole('list')).toHaveClass('max-h-48', 'overflow-y-auto')
+  })
+
   it('shows grey', () => {
     const entries = [
       { value: 2, color: '#000000' },

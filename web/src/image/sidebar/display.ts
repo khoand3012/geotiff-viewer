@@ -9,6 +9,34 @@ export type Settings =
   | { type: 'rgb'; bands: [number, number, number]; range: RangeMode; ranges: [number, number][] }
   | { type: 'grey'; band: number; range: RangeMode; ranges: [number, number][] }
   | { type: 'ramp'; band: number; range: RangeMode; ranges: [number, number][]; colours: Colours }
+  | { type: 'codes'; band: number; colors: [number, string][]; changed: CodeColours }
+
+// The colour "#rrggbb" of each code that the user changed, of one band.
+export type CodeColours = Record<number, string>
+
+// ColorBrewer "Dark2".
+const DARK2 = '#1b9e77 #d95f02 #7570b3 #e7298a #66a61e #e6ab02 #a6761d #666666'.split(' ')
+
+// The colour that a code has until the user changes it, by its place in the list
+// of codes: Dark2, then the same 8 colours 1/2, 1/4, 3/4, 1/8 … of the way to
+// the lightest. 256 codes get 256 different colours, none white.
+export function startColour(index: number): string {
+  const base = DARK2[index % DARK2.length]
+  let share = 0
+  for (let group = Math.floor(index / DARK2.length), part = 0.5; group > 0; group >>= 1) {
+    if (group & 1) share += part
+    part /= 2
+  }
+  // At most 80% of the way to white.
+  const light = share * 0.8
+  const channel = (at: number) => {
+    const value = parseInt(base.slice(at, at + 2), 16)
+    return Math.round(value + (255 - value) * light)
+      .toString(16)
+      .padStart(2, '0')
+  }
+  return `#${channel(1)}${channel(3)}${channel(5)}`
+}
 
 // How a colour ramp is drawn.
 export interface Colours {
@@ -37,12 +65,18 @@ export interface Draft {
   range: RangeMode
   ranges: ([number, number] | null)[] // for each band; null: not known yet
   colours?: Colours // only for ramp
+  changed?: CodeColours // only for codes
+  reset?: boolean // of automatic: also forget the chosen colours
 }
 
 export const automatic: Draft = { type: 'automatic', bands: [], range: 'percent', ranges: [] }
 
 export function draftOf(settings: Settings): Draft {
   if (settings.type === 'automatic') return automatic
+  if (settings.type === 'codes') {
+    const { type, band, changed } = settings
+    return { type, bands: [band], range: 'percent', ranges: [], changed }
+  }
   const bands = settings.type === 'rgb' ? settings.bands : [settings.band]
   const colours = settings.type === 'ramp' ? settings.colours : undefined
   return { type: settings.type, bands, range: settings.range, ranges: settings.ranges, colours }
@@ -50,12 +84,12 @@ export function draftOf(settings: Settings): Draft {
 
 // To about a thousandth of the span, but never more than to whole numbers, which
 // stay exact.
-function rounder(span: number): (value: number) => number {
+function rounder(span: number, whole = Math.round): (value: number) => number {
   if (!(span > 0)) return (value) => value
   // Divided by a whole power of ten: a product with 0.1 gives 0.30000000000000004.
   const scale = 10 ** -Math.min(0, Math.floor(Math.log10(span)) - 3)
   return (value) => {
-    const result = Math.round(value * scale) / scale
+    const result = whole(value * scale) / scale
     return Number.isFinite(result) ? result : value
   }
 }
@@ -67,16 +101,18 @@ function rounded(low: number, high: number): [number, number] {
   return [round(low), round(high)]
 }
 
-// A limit between two classes, as the legend of this range shows it.
+// Without the tail of the floating point, as in 0.30000000000000004.
+export const clean = (value: number) => Number(value.toPrecision(15))
+
+// A limit between two classes, as the legend of this range shows it. Rounded
+// down: the value above the label must be in the next class.
 export function roundedLimit(limit: number, [low, high]: [number, number]): number {
-  return rounder(high - low)(limit)
+  return rounder(high - low, (value) => Math.floor(clean(value)))(limit)
 }
 
 // The smallest range with this middle that has the given one.
 export function aroundMiddle([low, high]: [number, number], middle: number): [number, number] {
   const distance = Math.max(Math.abs(middle - low), Math.abs(high - middle))
-  // Without the tail of the floating point, as in 0.30000000000000004.
-  const clean = (value: number) => Number(value.toPrecision(15))
   return [clean(middle - distance), clean(middle + distance)]
 }
 
@@ -101,6 +137,13 @@ export function rangeFor(draft: Draft, channel: number, numbers: BandNumbers): [
 export function queryOf(settings: Settings): string {
   if (settings.type === 'automatic') return ''
   const query = new URLSearchParams({ type: settings.type })
+  if (settings.type === 'codes') {
+    query.append('band', String(settings.band))
+    for (const [code, colour] of settings.colors) {
+      query.append('color', `${code}:${colour.slice(1)}`)
+    }
+    return query.toString()
+  }
   const bands = settings.type === 'rgb' ? settings.bands : [settings.band]
   for (const band of bands) query.append('band', String(band))
   for (const [min, max] of settings.ranges) {

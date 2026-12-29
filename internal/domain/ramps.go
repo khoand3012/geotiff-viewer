@@ -2,7 +2,6 @@ package domain
 
 import (
 	"encoding/hex"
-	"fmt"
 	"math"
 	"slices"
 	"sort"
@@ -89,7 +88,8 @@ func EqualLimits(low, high float64, n int) []float64 {
 
 // QuantileLimits returns the limits of n classes with as many of the sorted
 // values each. Equal limits are joined, and a limit with no value above it is
-// left out, so there can be fewer classes.
+// left out, so there can be fewer classes. When that leaves none but the values
+// differ, the only limit is the largest value below the highest.
 func QuantileLimits(sorted []float64, n int) []float64 {
 	var limits []float64
 	for i := 1; i < n && len(sorted) > 0; i++ {
@@ -99,10 +99,20 @@ func QuantileLimits(sorted []float64, n int) []float64 {
 			limits = append(limits, v)
 		}
 	}
+	// A band that is mostly its highest value, such as a mask, would have one
+	// colour.
+	if len(limits) == 0 && len(sorted) > 0 {
+		if first, _ := slices.BinarySearch(sorted, sorted[len(sorted)-1]); first > 0 {
+			limits = []float64{sorted[first-1]}
+		}
+	}
 	return limits
 }
 
 type colour [3]uint8
+
+// hexColour writes c as "#rrggbb".
+func hexColour(c colour) string { return "#" + hex.EncodeToString(c[:]) }
 
 // stops returns the colours of the ramp of d, in its direction.
 func (d Display) stops() []colour {
@@ -185,7 +195,7 @@ func (d Display) rampLookup() (out [3][]LookupEntry) {
 
 func (d Display) rampLegend() *Legend {
 	entry := func(value float64, c colour) LegendEntry {
-		return LegendEntry{Value: value, Color: fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2])}
+		return LegendEntry{Value: value, Color: hexColour(c)}
 	}
 	if len(d.Limits) == 0 {
 		legend := &Legend{Kind: "ramp"}

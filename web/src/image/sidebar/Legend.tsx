@@ -17,10 +17,13 @@ export default function Legend({ layer }: { layer: Layer }) {
   const { settings, display, image } = layer
   const legend = display?.legend
   if (!legend || settings.type === 'automatic' || settings.type === 'rgb') return null
-  const range = settings.ranges[0]
   const name = image.band_names[settings.band - 1]
   const { entries } = legend
-  const limit = (i: number) => roundedLimit(entries[i].value!, range)
+  // Only classes have limits.
+  const limit = (i: number) =>
+    settings.type === 'codes'
+      ? entries[i].value!
+      : roundedLimit(entries[i].value!, settings.ranges[0])
 
   return (
     <div
@@ -29,7 +32,16 @@ export default function Legend({ layer }: { layer: Layer }) {
       className="basis-full pl-10 text-[0.75rem] tabular-nums wrap-anywhere"
     >
       {name && <span className="block text-muted">{name}</span>}
-      {legend.kind === 'classes' ? (
+      {legend.kind === 'codes' ? (
+        <ul className="m-0 max-h-48 list-none overflow-y-auto p-0">
+          {entries.map(({ value, color }, i) => (
+            <li key={i} className="flex items-center gap-2">
+              <Swatch color={color} />
+              {value ?? 'Other'}
+            </li>
+          ))}
+        </ul>
+      ) : legend.kind === 'classes' ? (
         <ul className="m-0 list-none p-0">
           {entries.map(({ value, color }, i) => (
             <li key={i} className="flex items-center gap-2">

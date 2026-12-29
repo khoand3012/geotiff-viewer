@@ -3,21 +3,24 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import IconButton from '../../shared/IconButton.tsx'
 import {
   automatic,
+  clean,
   draftOf,
   firstColours,
   isDiverging,
   startBands,
+  startColour,
   type Colours,
   type Draft,
   type RangeMode,
 } from './display.ts'
-import type { Layer } from './layers.ts'
+import { NO_CODES, type Layer } from './layers.ts'
 import { gradient, RAMPS, type RampName } from './ramps.ts'
 
 interface Props {
   layer: Layer
   hidden: boolean // its tab is not shown
   onChange(draft: Draft): void // to put it on the map
+  onNumbers(band: number): void // to get them in the background
   onClose(): void
 }
 
@@ -51,8 +54,44 @@ function Choice({ label, onValue, ...select }: ChoiceProps) {
   )
 }
 
+interface ColourInputProps {
+  code: number
+  value: string
+  onChoose(value: string): void
+}
+
+// A colour of the browser. React's onChange comes with each move in the picker,
+// the change event of the browser only when the colour is chosen. So the input
+// is not controlled.
+function ColourInput({ code, value, onChoose }: ColourInputProps) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    ref.current!.value = value
+  }, [value])
+  useEffect(() => {
+    const input = ref.current!
+    const choose = () => onChoose(input.value)
+    input.addEventListener('change', choose)
+    return () => input.removeEventListener('change', choose)
+  })
+  return (
+    <label className="flex min-h-8 items-center gap-2 tabular-nums pointer-coarse:min-h-11">
+      <input
+        ref={ref}
+        type="color"
+        className="h-7 w-10 flex-none cursor-pointer rounded border border-line bg-raised"
+        defaultValue={value}
+      />
+      <span>
+        <span className="sr-only">Code </span>
+        {code}
+      </span>
+    </label>
+  )
+}
+
 // The settings of the display of one layer, in place of the list of layers.
-export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props) {
+export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClose }: Props) {
   const { original_name: name, band_count, band_names } = layer.image
   // The last settings with a typed number. After a failure, its field keeps it.
   const [kept, setKept] = useState<Draft | null>(null)
@@ -67,6 +106,28 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
   // that the same choice can be made again.
   const failed = layer.failure !== null ? kept : null
   const draft = layer.pending ?? failed ?? draftOf(layer.settings)
+
+  // Codes shows one band. Coming from Automatic or Colour, it is the first: an
+  // alpha band is not the first in a normal file.
+  const single = draft.type === 'grey' || draft.type === 'ramp' || draft.type === 'codes'
+  const codeBand = single ? draft.bands[0] : 1
+  const codes = layer.numbers[codeBand]?.codes
+  // Asked for when the panel opens and for another band, to know whether "Codes"
+  // can be chosen.
+  const askNumbers = useRef(onNumbers)
+  useEffect(() => {
+    askNumbers.current = onNumbers
+  })
+  useEffect(() => askNumbers.current(codeBand), [codeBand])
+
+  const chosenFor = (band: number) => layer.codeColours?.[band] ?? {}
+  const codesDraft = (band: number): Draft => ({
+    type: 'codes',
+    bands: [band],
+    range: 'percent',
+    ranges: [],
+    changed: chosenFor(band),
+  })
 
   function apply(next: Draft, fromNumber = false) {
     setKept(fromNumber ? next : null)
@@ -86,10 +147,13 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
 
   function chooseType(type: Draft['type']) {
     if (type === 'automatic') return apply(automatic)
+    if (type === 'codes') return apply(codesDraft(codeBand))
     const next = type === 'ramp' ? firstColours : undefined
-    // Grey and a colour ramp show one band, which stays with its range.
-    if (type !== 'rgb' && (draft.type === 'grey' || draft.type === 'ramp')) {
-      return apply({ ...draft, type, ranges: keptRanges(), colours: next })
+    // Grey and a colour ramp show one band, which stays with its range. Codes
+    // have a band and no range.
+    if (type !== 'rgb' && single) {
+      const ranges = draft.type === 'codes' ? [null] : keptRanges()
+      return apply({ type, bands: draft.bands, range: draft.range, ranges, colours: next })
     }
     const start = startBands(layer.image)
     const bands = type === 'rgb' ? start : [start[0]]
@@ -124,6 +188,7 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
   }
 
   function chooseBand(channel: number, band: number) {
+    if (draft.type === 'codes') return apply(codesDraft(band))
     apply({
       ...draft,
       bands: draft.bands.map((old, i) => (i === channel ? band : old)),
@@ -202,6 +267,22 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
     </div>
   )
 
+  const codeList = codes && (
+    <ul className="m-0 max-h-64 list-none overflow-y-auto p-1">
+      {codes.map((code, i) => (
+        <li key={`${codeBand}:${code}`}>
+          <ColourInput
+            code={code}
+            value={draft.changed?.[code] ?? startColour(i)}
+            onChoose={(colour) =>
+              apply({ ...draft, changed: { ...draft.changed, [code]: colour } })
+            }
+          />
+        </li>
+      ))}
+    </ul>
+  )
+
   const rangeSelect = (
     <Choice label="Range" value={draft.range} onValue={(v) => chooseRange(v as RangeMode)}>
       <option value="percent">2–98%</option>
@@ -268,7 +349,12 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
             type="text"
             className={`${control} tabular-nums disabled:text-muted`}
             aria-label="Middle value"
-            value={typed.middle ?? String(colours.middle)}
+            // A fixed range has the middle that its numbers give.
+            value={
+              draft.range === 'fixed' && draft.ranges[0]
+                ? String(clean(draft.ranges[0][0] / 2 + draft.ranges[0][1] / 2))
+                : (typed.middle ?? String(colours.middle))
+            }
             // The numbers of a fixed range are used as they are.
             disabled={draft.range === 'fixed'}
             onChange={(event) => setTyped((old) => ({ ...old, middle: event.target.value }))}
@@ -329,6 +415,11 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
           </option>
           <option value="grey">Grey</option>
           <option value="ramp">Colour ramp</option>
+          {/* The reason is in the option, so that no control moves when the
+              numbers arrive. */}
+          <option value="codes" disabled={!codes}>
+            {codes === null ? `Codes (${NO_CODES})` : 'Codes'}
+          </option>
         </Choice>
         {(draft.type === 'grey' || draft.type === 'ramp') && (
           <>
@@ -338,6 +429,12 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
           </>
         )}
         {draft.type === 'ramp' && rampControls}
+        {draft.type === 'codes' && (
+          <>
+            {bandSelect(0, 'Band')}
+            {codeList}
+          </>
+        )}
         {draft.type === 'rgb' && (
           <>
             {rangeSelect}
@@ -350,7 +447,7 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
             ))}
           </>
         )}
-        <button type="button" onClick={() => apply(automatic)}>
+        <button type="button" onClick={() => apply({ ...automatic, reset: true })}>
           Reset
         </button>
       </div>

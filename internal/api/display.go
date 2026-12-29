@@ -1,8 +1,11 @@
 package api
 
 import (
+	"cmp"
+	"encoding/hex"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -117,7 +120,7 @@ func parseDisplay(query url.Values) (domain.Display, bool) {
 	var d domain.Display
 	for name := range query {
 		switch name {
-		case "type", "band", "min", "max":
+		case "type", "band", "min", "max", "color":
 		case "ramp", "reverse", "limits":
 			// Once, and with a value.
 			if len(query[name]) != 1 || query.Get(name) == "" {
@@ -164,5 +167,29 @@ func parseDisplay(query url.Values) (domain.Display, bool) {
 			d.Limits = append(d.Limits, limit)
 		}
 	}
+	for _, text := range query["color"] {
+		c, ok := parseColour(text)
+		if !ok {
+			return d, false
+		}
+		d.Colors = append(d.Colors, c)
+	}
+	// The order of the parameters does not matter. A code that is given twice
+	// stays twice, and Check refuses it.
+	slices.SortFunc(d.Colors, func(a, b domain.CodeColor) int { return cmp.Compare(a.Code, b.Code) })
 	return d, true
+}
+
+// parseColour reads "code:rrggbb".
+func parseColour(text string) (domain.CodeColor, bool) {
+	var c domain.CodeColor
+	code, digits, _ := strings.Cut(text, ":")
+	number, err := strconv.Atoi(code)
+	rgb, errColour := hex.DecodeString(digits)
+	if err != nil || errColour != nil || len(rgb) != len(c.Color) {
+		return c, false
+	}
+	c.Code = number
+	copy(c.Color[:], rgb)
+	return c, true
 }

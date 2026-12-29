@@ -18,7 +18,7 @@ func (r Renderer) Tile(ctx context.Context, dir string, p domain.Placement, z, x
 }
 
 // tile makes a tile from the level files and base.vrt of folder. exact keeps
-// each colour as it is in those files: classes must not be mixed.
+// each colour as it is in those files: classes and codes must not be mixed.
 func (r Renderer) tile(ctx context.Context, folder string, p domain.Placement, z, x, y int, dst string,
 	exact bool) error {
 	file, resampling := tileSource(p, z)

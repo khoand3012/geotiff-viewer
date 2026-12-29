@@ -6,6 +6,9 @@ import (
 	"slices"
 )
 
+// MostCodes is the largest number of different values that still are codes.
+const MostCodes = 256
+
 // wholeLimit is 2^53. A larger float64 cannot hold every whole number.
 const wholeLimit = 1 << 53
 

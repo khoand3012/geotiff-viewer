@@ -5,7 +5,9 @@ import {
   firstColours,
   queryOf,
   rangeOf,
+  roundedLimit,
   startBands,
+  startColour,
 } from './display.ts'
 
 const numbers: BandNumbers = {
@@ -120,5 +122,58 @@ describe('startBands', () => {
     ['the one band', image(1), [1, 1, 1]],
   ])('gives %s', (_, record, bands) => {
     expect(startBands(record)).toEqual(bands)
+  })
+})
+
+describe('roundedLimit', () => {
+  it.each([
+    // Int16 0 to 8000 in 3 classes: 2667 is in the class above.
+    ['down, not to the nearest', 8000 / 3, [0, 8000], 2666],
+    ['down also below zero', -8000 / 3, [-8000, 0], -2667],
+    ['a whole number as it is', 300, [0, 1000], 300],
+    ['without a tail of the floating point', 0.29 * 100, [0, 100], 29],
+    ['to a thousandth of the span', 5 / 3, [0, 5], 1.666],
+  ] as const)('rounds %s', (_, limit, range, label) => {
+    expect(roundedLimit(limit, [...range])).toBe(label)
+  })
+})
+
+describe('startColour', () => {
+  const colours = Array.from({ length: 256 }, (_, i) => startColour(i))
+
+  it('starts with the colours of Dark2, then the same ones lighter', () => {
+    expect(colours.slice(0, 8)).toEqual([
+      '#1b9e77', '#d95f02', '#7570b3', '#e7298a', '#66a61e', '#e6ab02', '#a6761d', '#666666',
+    ])
+    const channels = (colour: string) => [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16))
+    colours.slice(8, 16).forEach((lighter, i) => {
+      channels(lighter).forEach((value, c) => {
+        expect(value).toBeGreaterThan(channels(colours[i])[c])
+      })
+    })
+  })
+
+  it('has 256 different colours, without white and the grey of "Other"', () => {
+    expect(new Set(colours).size).toBe(256)
+    for (const colour of colours) expect(colour).toMatch(/^#[0-9a-f]{6}$/)
+    expect(colours).not.toContain('#ffffff')
+    // internal/domain/lookup.go
+    expect(colours).not.toContain('#cccccc')
+  })
+})
+
+describe('queryOf with codes', () => {
+  it('has each code with its colour, without "#", and no range', () => {
+    const query = queryOf({
+      type: 'codes',
+      band: 2,
+      colors: [
+        [-1, '#1b9e77'],
+        [7, '#d95f02'],
+      ],
+      changed: {},
+    })
+
+    expect(query).toBe('type=codes&band=2&color=-1%3A1b9e77&color=7%3Ad95f02')
   })
 })

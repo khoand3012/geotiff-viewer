@@ -24,9 +24,6 @@ const alphaBand = "Alpha"
 // perDataset is the mask flag of a mask that the file has for all its bands.
 const perDataset = "PER_DATASET"
 
-// mostCodes is the largest number of different values that still are codes.
-const mostCodes = 256
-
 // bandRecord has the fields of domain.BandNumbers. It is the content of
 // bands/{band}.json.
 type bandRecord struct {
@@ -128,7 +125,7 @@ func (r Renderer) measure(ctx context.Context, src, dir string, band int) (domai
 	}
 	return domain.BandNumbers{
 		Min: all.Min, Max: all.Max, Mean: all.Mean, StdDev: all.StdDev,
-		Low: low, High: high, Codes: domain.Codes(values, mask, mostCodes),
+		Low: low, High: high, Codes: domain.Codes(values, mask, domain.MostCodes),
 	}, nil
 }
 

@@ -62,6 +62,7 @@ function fakeLayers(layers: Layer[]) {
     setVisible: vi.fn(),
     move: vi.fn(),
     requestDisplay: vi.fn(),
+    requestNumbers: vi.fn(),
   }
 }
 

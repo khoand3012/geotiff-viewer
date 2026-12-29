@@ -41,7 +41,7 @@ interface Menu {
 }
 
 export default function LayersTab({
-  layers: { layers, remove, setVisible, move, requestDisplay },
+  layers: { layers, remove, setVisible, move, requestDisplay, requestNumbers },
   onZoom,
   hidden = false,
 }: Props) {
@@ -157,6 +157,7 @@ export default function LayersTab({
           layer={panelLayer}
           hidden={hidden}
           onChange={(draft) => requestDisplay(panel.id, draft)}
+          onNumbers={(band) => requestNumbers(panel.id, band)}
           onClose={closePanel}
         />
       )}

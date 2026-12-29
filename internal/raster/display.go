@@ -52,7 +52,12 @@ func (r Renderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.
 		return err
 	}
 	// Scale from 0-1 only makes the element that the lookup table replaces.
-	options := gdal.TranslateOptions{Scale: ranges([3]*[2]float64{{0, 1}, {0, 1}, {0, 1}})}
+	options := gdal.TranslateOptions{
+		Scale: ranges([3]*[2]float64{{0, 1}, {0, 1}, {0, 1}}),
+		// The small copies of a file can be averages: codes that are in no pixel.
+		// The VRT files keep this for the tiles.
+		NoOverviews: d.Type == domain.DisplayCodes,
+	}
 	for c := range 3 {
 		band := d.Bands[min(c, len(d.Bands)-1)]
 		options.Bands = append(options.Bands, gdal.Band{Number: band})
@@ -124,7 +129,8 @@ func renameRetry(ctx context.Context, from, to string, rename func(from, to stri
 func (r Renderer) DisplayTile(ctx context.Context, dir string, p domain.Placement, d domain.Display,
 	z, x, y int, dst string) (err error) {
 	defer func() { err = domainError(err) }()
-	return r.tile(ctx, displayFolder(dir, d), p, z, x, y, dst, len(d.Limits) > 0)
+	return r.tile(ctx, displayFolder(dir, d), p, z, x, y, dst,
+		len(d.Limits) > 0 || d.Type == domain.DisplayCodes)
 }
 
 // displayFolder is the folder of d in the folder of the image.

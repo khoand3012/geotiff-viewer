@@ -3,6 +3,9 @@ package domain
 // middle is the brightness of a band with only one value.
 const middle = 128
 
+// otherColour is the grey of a code that is not in the list.
+var otherColour = colour{0xcc, 0xcc, 0xcc}
+
 // LookupEntry says which output a value gets. Between two entries the output is
 // mixed linearly, and outside them it stays at the end.
 type LookupEntry struct {
@@ -14,6 +17,9 @@ type LookupEntry struct {
 func (d Display) Lookup() [3][]LookupEntry {
 	if d.Type == DisplayRamp {
 		return d.rampLookup()
+	}
+	if d.Type == DisplayCodes {
+		return d.codesLookup()
 	}
 	var out [3][]LookupEntry
 	for c := range out {
@@ -31,11 +37,32 @@ func brightness(r [2]float64) []LookupEntry {
 	return []LookupEntry{{Value: r[0], Out: 0}, {Value: r[1], Out: 255}}
 }
 
+// codesLookup gives each code its colour from code-0.49 to code+0.49, and all
+// other values the grey of "Other".
+func (d Display) codesLookup() (out [3][]LookupEntry) {
+	add := func(value float64, c colour) {
+		for i := range out {
+			out[i] = append(out[i], LookupEntry{Value: value, Out: c[i]})
+		}
+	}
+	for i, c := range d.Colors {
+		code := float64(c.Code)
+		// The entry before a code is the one after its neighbour.
+		if i == 0 || c.Code-1 != d.Colors[i-1].Code {
+			add(code-0.5, otherColour)
+		}
+		add(code-0.49, c.Color)
+		add(code+0.49, c.Color)
+		add(code+0.5, otherColour)
+	}
+	return out
+}
+
 // LegendEntry is one value of a legend and its colour, "#rrggbb".
 type LegendEntry struct {
 	Value   float64
 	Color   string
-	Highest bool // the highest class, which has no upper limit and so no Value
+	Highest bool // no Value: the highest class, without an upper limit, or "Other"
 }
 
 // Legend says which colour a value has on the map.
@@ -49,6 +76,14 @@ type Legend struct {
 func (d Display) Legend() *Legend {
 	if d.Type == DisplayRamp {
 		return d.rampLegend()
+	}
+	if d.Type == DisplayCodes {
+		legend := &Legend{Kind: "codes"}
+		for _, c := range d.Colors {
+			legend.Entries = append(legend.Entries, LegendEntry{Value: float64(c.Code), Color: hexColour(c.Color)})
+		}
+		legend.Entries = append(legend.Entries, LegendEntry{Color: hexColour(otherColour), Highest: true})
+		return legend
 	}
 	if d.Type != DisplayGrey {
 		return nil

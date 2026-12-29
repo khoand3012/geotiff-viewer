@@ -105,6 +105,7 @@ function Panel({ record }: { record: ImageRecord }) {
       layer={layer}
       hidden={false}
       onChange={(draft) => layers.requestDisplay(record.id, draft)}
+      onNumbers={(band) => layers.requestNumbers(record.id, band)}
       onClose={() => {
         onClose()
         setOpen(false)
@@ -165,7 +166,7 @@ async function grey() {
 const failure = 'This display could not be made. Please try again.'
 
 describe('the panel', () => {
-  it('starts with automatic, without a request', () => {
+  it('starts with automatic, without a request for a display', () => {
     show()
 
     expect(screen.getByRole('group', { name: 'Display of river.tif' })).toHaveTextContent(
@@ -174,7 +175,8 @@ describe('the panel', () => {
     expect(select('Type')).toHaveValue('automatic')
     expect(select('Type')).toHaveFocus()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-    expect(requests).toEqual([])
+    // Only the numbers of the first band, for the choice "Codes".
+    expect(requests.map((r) => r.url)).toEqual(['/api/images/abc/bands/1'])
   })
 
   it('offers no colour for one band', () => {
@@ -193,7 +195,11 @@ describe('the panel', () => {
     expect(select('Band')).toHaveValue('3')
     expect(select('Range')).toHaveValue('percent')
     expect(screen.getByRole('status')).toHaveTextContent('Loading…')
-    expect(requests.map((r) => r.url)).toEqual(['/api/images/abc/bands/3'])
+    // Band 1 was asked for when the panel opened.
+    expect(requests.map((r) => r.url)).toEqual([
+      '/api/images/abc/bands/1',
+      '/api/images/abc/bands/3',
+    ])
 
     await giveNumbers()
 
@@ -790,5 +796,239 @@ describe('the panel with a colour ramp', () => {
 
     expect(screen.getByText('This band has only one value.')).toBeInTheDocument()
     expect(await lastDisplay()).toBe('type=ramp&band=1&min=7&max=7&ramp=RdBu')
+  })
+
+  it('shows the middle of a fixed range, which it cannot change', async () => {
+    await ramp({ low: -40, high: 90 })
+    choose('Ramp', 'RdBu')
+    await giveNumbers()
+
+    type('Min', '-20')
+    leave('Min')
+
+    expect(field('Middle value')).toHaveValue('35')
+    await giveNumbers()
+    await last().answer(answer)
+    expect(field('Middle value')).toHaveValue('35')
+  })
+})
+
+const codesOption = () => screen.getByRole('option', { name: /^Codes/ })
+const colour = (code: number) => screen.getByLabelText<HTMLInputElement>(`Code ${code}`)
+// As the picker of the browser: "input" for each move, then "change".
+const move = (code: number, value: string) =>
+  fireEvent.input(colour(code), { target: { value } })
+const pick = (code: number, value: string) =>
+  fireEvent.change(colour(code), { target: { value } })
+// The colours of the last request for a display.
+async function sent() {
+  await act(async () => {})
+  return new URLSearchParams(displayed().at(-1)).getAll('color')
+}
+
+// Answers the request for the display, which starts after the numbers.
+async function draw() {
+  await act(async () => {})
+  await last().answer(answer)
+}
+
+// A panel that shows band 1 with the codes 1 and 5.
+async function codes() {
+  const shown = show()
+  await giveNumbers({ codes: [1, 5] })
+  choose('Type', 'codes')
+  await draw()
+  requests = []
+  answered = 0
+  onChange.mockClear()
+  return shown
+}
+
+describe('the panel with codes', () => {
+  it('asks for the numbers in the background, and then offers codes', async () => {
+    show()
+
+    expect(codesOption()).toBeDisabled()
+    expect(codesOption()).toHaveTextContent(/^Codes$/)
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(select('Type')).toBeEnabled()
+
+    await giveNumbers({ codes: [1, 5] })
+
+    expect(codesOption()).toBeEnabled()
+    expect(displayed()).toEqual([])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('says why codes cannot be chosen', async () => {
+    show()
+
+    await giveNumbers({ codes: null })
+
+    expect(codesOption()).toBeDisabled()
+    expect(codesOption()).toHaveTextContent('More than 256 different values')
+  })
+
+  it('shows no message when the numbers cannot be loaded', async () => {
+    show()
+
+    await last().answer({ error: 'Internal.' }, 500)
+
+    expect(codesOption()).toBeDisabled()
+    expect(codesOption()).toHaveTextContent(/^Codes$/)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('asks for the numbers of the chosen band when it opens', async () => {
+    await grey()
+    choose('Band', '2')
+    await giveNumbers()
+    await draw()
+    back()
+    requests = []
+
+    openAgain()
+
+    // They are there already.
+    expect(requests).toEqual([])
+  })
+
+  it('does not lose a change while the numbers are asked for', async () => {
+    show()
+
+    choose('Type', 'grey')
+    await giveNumbers()
+    await draw()
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'grey', band: 3 }),
+      answer,
+    )
+  })
+
+  it('shows each code with its start colour', async () => {
+    show()
+    await giveNumbers({ codes: [-2, 1, 5] })
+
+    choose('Type', 'codes')
+
+    expect(select('Band')).toHaveValue('1')
+    expect(colour(-2)).toHaveAttribute('type', 'color')
+    expect([colour(-2).value, colour(1).value, colour(5).value]).toEqual([
+      '#1b9e77',
+      '#d95f02',
+      '#7570b3',
+    ])
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Range' })).not.toBeInTheDocument()
+    await giveNumbers()
+    expect(displayed()).toEqual([
+      'type=codes&band=1&color=-2%3A1b9e77&color=1%3Ad95f02&color=5%3A7570b3',
+    ])
+  })
+
+  it('sends a colour when it is chosen, not while the picker moves', async () => {
+    await codes()
+
+    move(5, '#000001')
+    move(5, '#000002')
+
+    expect(requests).toEqual([])
+
+    pick(5, '#123456')
+
+    expect(colour(5).value).toBe('#123456')
+    await giveNumbers()
+    expect(await sent()).toEqual(['1:1b9e77', '5:123456'])
+  })
+
+  it('keeps the chosen colours of a band until Reset', async () => {
+    await codes()
+    pick(5, '#123456')
+    await draw()
+
+    // Another type and back, also when the panel was closed.
+    choose('Type', 'grey')
+    await draw()
+    expect(screen.queryByLabelText('Code 5')).not.toBeInTheDocument()
+    expect(field('Min')).toHaveValue('2')
+    back()
+    openAgain()
+    choose('Type', 'codes')
+
+    expect(colour(5).value).toBe('#123456')
+    expect(await sent()).toEqual(['1:1b9e77', '5:123456'])
+    await draw()
+
+    choose('Type', 'automatic')
+    choose('Type', 'codes')
+    expect(colour(5).value).toBe('#123456')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    choose('Type', 'codes')
+    expect(colour(5).value).toBe('#d95f02')
+  })
+
+  it('keeps a colour that was chosen just before another type', async () => {
+    await codes()
+    pick(5, '#123456')
+
+    choose('Type', 'grey')
+    await draw()
+    choose('Type', 'codes')
+
+    expect(colour(5).value).toBe('#123456')
+  })
+
+  it('has its own colours for each band', async () => {
+    await codes()
+    pick(5, '#123456')
+    await draw()
+
+    choose('Band', '2')
+    await giveNumbers({ codes: [1, 5] })
+
+    expect(colour(5).value).toBe('#d95f02')
+    expect(await sent()).toEqual(['1:1b9e77', '5:d95f02'])
+    expect(displayed().at(-1)).toMatch(/^type=codes&band=2&/)
+  })
+
+  it('keeps the display, and says why, for a band without codes', async () => {
+    await codes()
+
+    choose('Band', '2')
+    await giveNumbers({ codes: null })
+
+    expect(screen.getByRole('alert')).toHaveTextContent('More than 256 different values')
+    expect(select('Type')).toHaveValue('codes')
+    expect(select('Band')).toHaveValue('1')
+    expect(colour(5).value).toBe('#d95f02')
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(displayed()).toEqual([])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('shows the colour of the map again after a failure', async () => {
+    await codes()
+    pick(5, '#123456')
+    await act(async () => {})
+
+    await last().answer({ error: 'Internal.' }, 500)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(failure)
+    expect(colour(5).value).toBe('#d95f02')
+    // So the same colour can be chosen again.
+    pick(5, '#123456')
+    expect(await sent()).toEqual(['1:1b9e77', '5:123456'])
+  })
+
+  it('has a list of 256 codes that scrolls', async () => {
+    show()
+    await giveNumbers({ codes: Array.from({ length: 256 }, (_, i) => i) })
+
+    choose('Type', 'codes')
+
+    expect(screen.getAllByLabelText(/^Code \d+$/)).toHaveLength(256)
+    expect(screen.getByRole('list')).toHaveClass('max-h-64', 'overflow-y-auto')
   })
 })

@@ -56,6 +56,9 @@ func TestQuantileLimits(t *testing.T) {
 		{"one value", []float64{7, 7, 7}, 5, nil},
 		{"no value", nil, 5, nil},
 		{"fewer values than classes", []float64{1, 2}, 5, []float64{1}},
+		// A mask: no limit is left, and the values below the highest get a class.
+		{"mostly the highest value", []float64{0, 1, 1, 1, 1, 1, 1, 1, 1, 1}, 3, []float64{0}},
+		{"mostly the highest, more below", []float64{-3, 2, 5, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9}, 3, []float64{5}},
 	} {
 		if got := domain.QuantileLimits(tt.sorted, tt.n); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("%s: QuantileLimits() = %v, want %v", tt.name, got, tt.want)
