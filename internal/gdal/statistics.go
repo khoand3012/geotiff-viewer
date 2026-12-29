@@ -39,8 +39,9 @@ func (c Client) Statistics(ctx context.Context, in Input, band int) (s Statistic
 	}
 	own := Input{Path: vrt, Upload: in.Upload}
 	// For most types GDAL uses only one of the mask and NoData, so a band with
-	// NoData is reclassified at once. GDAL also counts infinite values. A band
-	// without NoData is reclassified, and read a second time, only when it has them.
+	// NoData is reclassified at once. GDAL also counts infinite values, and can find
+	// no value in an almost empty band. A band without NoData is reclassified, and
+	// read a second time, only in these two cases.
 	declared, err := vrtHasNoData(vrt)
 	if err != nil {
 		return Statistics{}, false, err
@@ -51,10 +52,10 @@ func (c Client) Statistics(ctx context.Context, in Input, band int) (s Statistic
 		}
 	}
 	s, ok, finite, err := c.statistics(ctx, own)
-	if err != nil || !ok || finite {
+	if err != nil {
 		return s, ok, err
 	}
-	if !declared {
+	if !declared && (!ok || !finite) {
 		if err := reclassifyVRT(vrt); err != nil {
 			return Statistics{}, false, err
 		}

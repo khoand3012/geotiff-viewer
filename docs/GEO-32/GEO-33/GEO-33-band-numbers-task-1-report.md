@@ -206,4 +206,22 @@ Real server (port 8099, new data folder, stopped by its process id), all 200 wit
 - **Alpha band and NoData:** GDAL's `mask,N` is then only the NoData, so the transparent pixels are counted. The automatic picture does the same. Left as decided. This is as the coordinator described it; I did not test it.
 - **`Int64` and `UInt64`** values above 2^53 lose precision in `Float64`. Accepted.
 - A band with NoData takes about 2x as long: 2.8 s instead of 1.5 s for 10,980 x 10,980 `Float32` (measured in the probe).
-- **Almost empty band hidden only by a mask** (no NoData): still wrong. Tested: 3000 x 3000 with one visible pixel and an internal mask. The file gives 7, the plain VRT finds no value, so the answer is 422 `This band has no values.` (500 if the small version has the pixel). Possible fix, not built: reclassify and read again also when no value is found, not only when a number is not finite. The `reclassify` VRT gave 7 for this file. Cost: an empty band without NoData is read twice. It changes the condition in step 4 of the plan, so it waits for a decision.
+- Almost empty band hidden only by a mask: was still wrong after this round; fixed in the fourth round.
+
+# Fourth round: an almost empty band without NoData
+
+The coordinator accepted the fix on 29 December 2026 and changed step 4 of the plan.
+
+Tests first. `statistics_test.go`: fully masked (no value, 3 commands), one visible value of 4096; "only NaN" now expects 3 commands, because a band without NoData and without a value is read twice. `bands_test.go`: one visible pixel in 3000 x 3000 behind an internal mask, and a fully masked band. Before the code:
+
+```
+only NaN, fully masked:          2 commands, want 3
+almost fully masked:             ok false, want ok true
+TestBandNumbersAlmostFullyMasked: the band has no values
+```
+
+The fully masked raster case passed before and after: it keeps `ErrNoValues` (422).
+
+Code: in `gdal.Statistics` the second run happens for a band without NoData when a number is not finite **or** GDAL finds no value.
+
+Checks with `CGO_ENABLED=0`: `go test ./...` all packages ok, `go vet ./...` no output, `gofmt -l cmd internal` no output. `commands.golden` did not change. The server was not started again.

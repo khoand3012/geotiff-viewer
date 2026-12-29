@@ -210,6 +210,11 @@ func TestBandNumbersFailures(t *testing.T) {
 		check(t, Renderer{Timeout: time.Nanosecond}, src, dir, domain.ErrTimeout)
 	})
 
+	t.Run("fully masked", func(t *testing.T) {
+		src, dir := bandImage(t, 2, [][]uint16{{1, 2}, {0, 0}}, maskOption...)
+		check(t, testRenderer, src, dir, domain.ErrNoValues)
+	})
+
 	// GDAL gives no statistics for damaged data, as for a band without values.
 	t.Run("damaged pixels", func(t *testing.T) {
 		src := translate(t, "multispectral_4band.tif", "-co", "COMPRESS=DEFLATE")
@@ -234,5 +239,14 @@ func TestBandNumbersAlmostEmpty(t *testing.T) {
 	values := make([]uint8, side*side)
 	values[side+1] = 7
 	src, dir := bandImage(t, side, [][]uint8{values}, "-a_nodata", "0")
+	checkNumbers(t, bandNumbers(t, src, dir), 7, 7, 7, 7, nil)
+}
+
+// The same with an internal mask in place of NoData.
+func TestBandNumbersAlmostFullyMasked(t *testing.T) {
+	const side = 3000
+	values, mask := make([]uint8, side*side), make([]uint8, side*side)
+	values[side+1], mask[side+1] = 7, 255
+	src, dir := bandImage(t, side, [][]uint8{values, mask}, maskOption...)
 	checkNumbers(t, bandNumbers(t, src, dir), 7, 7, 7, 7, nil)
 }

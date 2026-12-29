@@ -102,8 +102,12 @@ func TestStatistics(t *testing.T) {
 			gdal.Statistics{Min: 7, Max: 7, Mean: 7}, true, 2},
 
 		{"only NoData", one(-9999, -9999), []string{"-a_nodata", "-9999"}, 1, gdal.Statistics{}, false, 2},
-		{"only NaN", one(nan, nan), nil, 1, gdal.Statistics{}, false, 2},
+		{"only NaN", one(nan, nan), nil, 1, gdal.Statistics{}, false, 3},
 		{"only infinite", one(inf, -inf), nil, 1, gdal.Statistics{}, false, 3},
+		{"fully masked", [][]float32{{1, 2}, {0, 0}}, mask, 1, gdal.Statistics{}, false, 3},
+		// Through a plain VRT GDAL finds no value here.
+		{"almost fully masked", [][]float32{oneValue(4096), oneValue(4096)}, mask, 1,
+			gdal.Statistics{Min: 7, Max: 7, Mean: 7}, true, 3},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
