@@ -35,6 +35,8 @@ export default function Sidebar(props: Props) {
 
   function keyDown(event: KeyboardEvent) {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    // With these keys, the arrows are the browser's: Alt+Left goes back.
+    if (event.altKey || event.ctrlKey || event.metaKey) return
     event.preventDefault()
     // With two tabs, both keys go to the other one.
     const next = tab === 'layers' ? 'images' : 'layers'

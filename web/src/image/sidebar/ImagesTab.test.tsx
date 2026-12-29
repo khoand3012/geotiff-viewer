@@ -74,7 +74,11 @@ function slowSave() {
   return (result: Parameters<typeof end>[0]) => act(async () => end(result))
 }
 
+// jsdom has no scrollIntoView.
+const scrollIntoView = vi.fn()
+
 beforeEach(() => {
+  Element.prototype.scrollIntoView = scrollIntoView
   vi.mocked(saveImage).mockReset()
 })
 
@@ -269,5 +273,24 @@ describe('Delete', () => {
   it('shows that an image could not be removed', () => {
     show({ removeFailed: true })
     expect(screen.getByRole('alert')).toHaveTextContent(removeFailedText)
+  })
+
+  // The message is at the top: the user can be far down in the list.
+  it('scrolls to that message each time it appears', () => {
+    const { change } = show()
+    expect(scrollIntoView).not.toHaveBeenCalled()
+
+    change({ removeFailed: true })
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByRole('alert'))
+
+    // Another change, such as the progress of an upload, does not scroll again.
+    change({ removeFailed: true, uploadMessage: 'x' })
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+
+    // The next delete removes the message first, and can fail again.
+    change({ removeFailed: false })
+    change({ removeFailed: true })
+    expect(scrollIntoView).toHaveBeenCalledTimes(2)
   })
 })

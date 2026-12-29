@@ -58,3 +58,23 @@ Not checked:
 ## Faults in the files of Task 5
 
 None found that this task depends on. The point above comes from the two tasks together.
+
+## Fixes after review
+
+Made on top of task 7 (a204399). Tests first:
+
+1. **No test failed when the panel Images was removed.** New test in `Sidebar.test.tsx`: a slow download, a change to Layers and back, then the same button still says `Saving…` and the failure message appears. With `{tab === 'images' && <ImagesTab/>}` for a moment, it failed. The line is restored.
+2. **Arrow keys with Alt, Ctrl or Meta** now do nothing in the tab list. The three new tests failed before the change.
+3. **The message of a failed delete** is scrolled into view with `block: 'nearest'` each time it appears. `useImages` sets `removeFailed` to `false` at the start of each delete, so a second failure adds the message again. The new test failed before the change. It gives `scrollIntoView` to jsdom, which has none.
+
+Before the code: `4 failed | 29 passed (33)` in the two test files (the three keys and the scroll). The test of point 1 passes with the present code, so it was seen to fail only with the broken line.
+
+Checks in `web/`:
+
+```
+npm test       Test Files 16 passed (16), Tests 345 passed (345)
+npm run lint   oxlint, exit 0
+npm run build  exit 0
+```
+
+Not checked: no browser, so the real scroll is not checked. Two cases get no scroll: a delete that fails while the tab is hidden, and a second of two deletes that run at once and both fail (the message stays, it does not appear again).

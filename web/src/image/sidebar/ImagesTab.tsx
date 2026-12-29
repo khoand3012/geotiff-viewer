@@ -13,6 +13,9 @@ export interface Props {
   onRemoved(image: ImageRecord): void
 }
 
+// Called only when the element appears, not in each render.
+const scrollTo = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' })
+
 export default function ImagesTab({ images: list, onOpen, onFiles, onRemoved }: Props) {
   const { images, loaded, loadFailed, maxFileBytes, upload, uploadMessage, removeFailed, remove } =
     list
@@ -55,7 +58,8 @@ export default function ImagesTab({ images: list, onOpen, onFiles, onRemoved }: 
         </p>
       )}
       {removeFailed && (
-        <p className="message" role="alert">
+        // The user can be far down in the list.
+        <p ref={scrollTo} className="message" role="alert">
           {REMOVE_FAILED_TEXT}
         </p>
       )}

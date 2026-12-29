@@ -1,11 +1,14 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { saveImage } from '../../shared/saveImage.ts'
 import type { Images } from '../../shared/useImages.ts'
 import type { Layers } from './layers.ts'
 import Sidebar, { type Tab } from './Sidebar.tsx'
+
+vi.mock('../../shared/saveImage.ts', () => ({ saveImage: vi.fn() }))
 
 afterEach(cleanup)
 
@@ -35,7 +38,7 @@ const images: Images = {
 const onTab = vi.fn()
 
 // With the chosen tab held outside, as the viewer does.
-function Holder({ start }: { start: Tab }) {
+function Holder({ start, list = images }: { start: Tab; list?: Images }) {
   const [tab, setTab] = useState(start)
   return (
     <Sidebar
@@ -44,7 +47,7 @@ function Holder({ start }: { start: Tab }) {
         onTab(next)
         setTab(next)
       }}
-      images={images}
+      images={list}
       layers={layers}
       onZoom={vi.fn()}
       onOpen={vi.fn()}
@@ -119,6 +122,39 @@ describe('the tabs', () => {
 
     expect(text).toBeInTheDocument()
     expect(text).not.toBeVisible()
+  })
+
+  it('keeps a running download over a change of tab', async () => {
+    let end!: (result: 'failed') => void
+    vi.mocked(saveImage).mockReturnValueOnce(new Promise((resolve) => (end = resolve)))
+    const image = { id: 'abc', original_name: 'abc.tif' } as Images['images'][number]
+    onTab.mockClear()
+    const user = userEvent.setup()
+    render(<Holder start="images" list={{ ...images, images: [image] }} />)
+    const download = () => screen.getByRole('button', { name: 'Download abc.tif' })
+    await user.click(download())
+    const button = download()
+
+    await user.click(tab('Layers'))
+    await user.click(tab('Images'))
+
+    expect(download()).toBe(button)
+    expect(button).toHaveTextContent('Saving…')
+    await act(async () => end('failed'))
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'abc.tif could not be downloaded. Please try again.',
+    )
+  })
+
+  // Alt with the left arrow is "back" in the browser.
+  it.each(['altKey', 'ctrlKey', 'metaKey'])('leaves an arrow key with %s alone', (modifier) => {
+    show()
+
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      // false would say that the browser's own action was stopped.
+      expect(fireEvent.keyDown(tab('Layers'), { key, [modifier]: true })).toBe(true)
+    }
+    expect(onTab).not.toHaveBeenCalled()
   })
 })
 
