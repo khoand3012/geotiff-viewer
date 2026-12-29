@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent, type SubmitEvent } from 'react'
 import UploadProgress from '../shared/UploadProgress.tsx'
-import { fileSize, limitText, problemWith } from '../shared/uploadRules.ts'
+import { fileHint, fileSize, problemWith } from '../shared/uploadRules.ts'
 import type { Images } from '../shared/useImages.ts'
 
 type Props = Pick<
@@ -53,8 +53,7 @@ export default function UploadForm({
               {file ? `${file.name} (${fileSize(file.size)})` : 'Choose a file or drop it here'}
             </span>
             <label className="block text-[0.875rem] text-muted" htmlFor="file">
-              GeoTIFF file (.tif or .tiff
-              {maxFileBytes !== null && `, up to ${limitText(maxFileBytes)}`})
+              {fileHint(maxFileBytes)}
             </label>
           </div>
           {/* The invisible file input covers the box. So a click or a dropped file

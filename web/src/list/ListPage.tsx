@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
 import type { ImageRecord } from '../shared/api.ts'
 import { bandCount } from '../shared/bandCount.ts'
+import { LOAD_FAILED_TEXT, NO_IMAGES_TEXT, REMOVE_FAILED_TEXT } from '../shared/imageText.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
 import { useImages } from '../shared/useImages.ts'
 import UploadForm from './UploadForm.tsx'
@@ -51,12 +52,12 @@ export default function ListPage() {
       />
       {loadFailed && (
         <p className="message" role="alert">
-          The images could not be loaded. Is the server running?
+          {LOAD_FAILED_TEXT}
         </p>
       )}
       {removeFailed && (
         <p className="message" role="alert">
-          The image could not be removed. Please try again.
+          {REMOVE_FAILED_TEXT}
         </p>
       )}
       {/* Without its own boundary, a failure here would remove the list and a
@@ -75,7 +76,7 @@ export default function ListPage() {
           </Suspense>
         </LoadBoundary>
       )}
-      {loaded && images.length === 0 && <p className="m-0 rounded-xl border border-line px-4 py-16 text-center text-muted">No images yet. Upload a GeoTIFF to start.</p>}
+      {loaded && images.length === 0 && <p className="m-0 rounded-xl border border-line px-4 py-16 text-center text-muted">{NO_IMAGES_TEXT}</p>}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-5">
         {images.map((image) => (
           <li

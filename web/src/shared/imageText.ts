@@ -18,6 +18,11 @@ export function bandText({ band_count, band_names }: ImageRecord): string {
   return `${count} (${band_names.map((name) => name || 'unnamed').join(', ')})`
 }
 
+// The texts of a list of images: the list page and the tab Images.
+export const NO_IMAGES_TEXT = 'No images yet. Upload a GeoTIFF to start.'
+export const LOAD_FAILED_TEXT = 'The images could not be loaded. Is the server running?'
+export const REMOVE_FAILED_TEXT = 'The image could not be removed. Please try again.'
+
 export const CONTROL_POINTS_NOTE = 'Position from control points'
 export const APPROXIMATE_NOTE = 'Approximate position'
 

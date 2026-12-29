@@ -1,6 +1,10 @@
 // The server's limit is a whole number of MB.
 export const limitText = (bytes: number) => `${bytes / 1_000_000} MB`
 
+// What the two upload buttons say about the file.
+export const fileHint = (maxBytes: number | null) =>
+  `GeoTIFF file (.tif or .tiff${maxBytes === null ? '' : `, up to ${limitText(maxBytes)}`})`
+
 // These checks save the user a long upload. The server's own checks protect
 // the app. The size check matters most: the server closes the connection for a
 // file that is too large, and the browser may then show only a network error.

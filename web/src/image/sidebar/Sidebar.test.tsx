@@ -1,0 +1,145 @@
+import '@testing-library/jest-dom/vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Images } from '../../shared/useImages.ts'
+import type { Layers } from './layers.ts'
+import Sidebar, { type Tab } from './Sidebar.tsx'
+
+afterEach(cleanup)
+
+const noLayersText = 'No layers. Add an image from the tab Images.'
+
+const layers: Layers = {
+  layers: [],
+  add: vi.fn(),
+  remove: vi.fn(),
+  setVisible: vi.fn(),
+  move: vi.fn(),
+}
+
+const images: Images = {
+  images: [],
+  loaded: true,
+  loadFailed: false,
+  maxFileBytes: null,
+  upload: null,
+  uploadMessage: null,
+  startUpload: vi.fn(async () => null),
+  setUploadMessage: vi.fn(),
+  removeFailed: false,
+  remove: vi.fn(async () => true),
+}
+
+const onTab = vi.fn()
+
+// With the chosen tab held outside, as the viewer does.
+function Holder({ start }: { start: Tab }) {
+  const [tab, setTab] = useState(start)
+  return (
+    <Sidebar
+      tab={tab}
+      onTab={(next) => {
+        onTab(next)
+        setTab(next)
+      }}
+      images={images}
+      layers={layers}
+      onZoom={vi.fn()}
+      onOpen={vi.fn()}
+      onFiles={vi.fn()}
+      onRemoved={vi.fn()}
+    />
+  )
+}
+
+function show(start: Tab = 'layers') {
+  onTab.mockClear()
+  const user = userEvent.setup()
+  render(<Holder start={start} />)
+  return user
+}
+
+const tab = (name: 'Layers' | 'Images') => screen.getByRole('tab', { name })
+const panel = () => screen.getByRole('tabpanel')
+
+describe('the tabs', () => {
+  it.each([
+    ['layers', 'Layers', 'Images'],
+    ['images', 'Images', 'Layers'],
+  ] as const)('shows the given tab %s', (start, shown, other) => {
+    show(start)
+
+    expect(screen.getByRole('tablist')).toContainElement(tab(shown))
+    expect(tab(shown)).toHaveAttribute('aria-selected', 'true')
+    expect(tab(other)).toHaveAttribute('aria-selected', 'false')
+    // Only the chosen tab is in the order of the Tab key.
+    expect(tab(shown)).toHaveAttribute('tabindex', '0')
+    expect(tab(other)).toHaveAttribute('tabindex', '-1')
+    expect(panel()).toHaveAccessibleName(shown)
+    expect(tab(shown)).toHaveAttribute('aria-controls', panel().id)
+  })
+
+  it('changes with a click', async () => {
+    const user = show()
+    expect(panel()).toHaveTextContent(noLayersText)
+
+    await user.click(tab('Images'))
+
+    expect(onTab).toHaveBeenLastCalledWith('images')
+    expect(panel()).toHaveTextContent('Upload a GeoTIFF')
+    await user.click(tab('Layers'))
+    expect(onTab).toHaveBeenLastCalledWith('layers')
+  })
+
+  it('changes with the arrow keys, and the focus follows', async () => {
+    const user = show()
+    tab('Layers').focus()
+
+    for (const [key, name] of [
+      ['{ArrowRight}', 'Images'],
+      ['{ArrowRight}', 'Layers'],
+      ['{ArrowLeft}', 'Images'],
+      ['{ArrowLeft}', 'Layers'],
+    ] as const) {
+      await user.keyboard(key)
+      expect(onTab).toHaveBeenLastCalledWith(name.toLowerCase())
+      expect(tab(name)).toHaveFocus()
+      expect(tab(name)).toHaveAttribute('aria-selected', 'true')
+    }
+  })
+
+  // A drag in the tab Layers and a running download must not be lost.
+  it('keeps both tabs when another one is shown', async () => {
+    const user = show()
+    const text = screen.getByText(noLayersText)
+
+    await user.click(tab('Images'))
+
+    expect(text).toBeInTheDocument()
+    expect(text).not.toBeVisible()
+  })
+})
+
+describe('collapsing', () => {
+  it('hides and shows the sidebar, and the chosen tab stays', async () => {
+    const user = show('images')
+    const upload = screen.getByRole('button', { name: 'Upload a GeoTIFF' })
+
+    await user.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument()
+    expect(upload).toBeInTheDocument()
+    expect(upload).not.toBeVisible()
+    const opener = screen.getByRole('button', { name: 'Show the sidebar' })
+    expect(opener).toHaveFocus()
+
+    await user.click(opener)
+
+    expect(tab('Images')).toHaveAttribute('aria-selected', 'true')
+    expect(upload).toBeVisible()
+    expect(onTab).not.toHaveBeenCalled()
+  })
+})

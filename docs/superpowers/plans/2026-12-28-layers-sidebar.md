@@ -407,8 +407,15 @@ interface Props {
   onFiles(files: File[]): void       // from the upload button
   onRemoved(image: ImageRecord): void
 }
-// Sidebar.tsx. It holds the chosen tab and if it is collapsed.
-interface Props extends Omit<ImagesTabProps, 'images'> { images: Images; layers: Layers; onZoom(id: string): void }
+// Sidebar.tsx. It holds only if it is collapsed. The chosen tab is a prop:
+// ImageView holds it, because a dropped file must show the tab Images.
+interface Props extends Omit<ImagesTabProps, 'images'> {
+  tab: 'layers' | 'images'
+  onTab(tab: 'layers' | 'images'): void
+  images: Images
+  layers: Layers
+  onZoom(id: string): void
+}
 // useFileDrop.ts: handlers for the whole viewer
 export function useFileDrop(onFiles: (files: File[]) => void): {
   dragging: boolean
@@ -416,7 +423,7 @@ export function useFileDrop(onFiles: (files: File[]) => void): {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `ImagesTab`:
 - The button `Upload a GeoTIFF` opens the file chooser. Choosing a file calls `onFiles` at once. The same file can be chosen again after a failure. The button is disabled during an upload. The limit is shown.
@@ -426,28 +433,28 @@ export function useFileDrop(onFiles: (files: File[]) => void): {
 - `Delete`: calls `onRemoved` only when `remove` gave `true`. `removeFailed` shows the present text.
 - The texts for an empty list and a list that could not be loaded are those of the list page.
 
-`Sidebar`: it starts on `Layers`. The tabs are a `tablist` with arrow keys. `Hide the sidebar` and `Show the sidebar` collapse and open it. The chosen tab stays.
+`Sidebar`: it shows the given tab. The tabs are a `tablist`; a click and the arrow keys call `onTab`. `Hide the sidebar` and `Show the sidebar` collapse and open it. The chosen tab stays.
 
 `useFileDrop`:
 - A dropped file calls `onFiles` with all files, and the event is `defaultPrevented` on `dragover` and `drop`.
 - Selected text (no `Files` in `types`): nothing happens and `dragging` stays false.
 - `dragging` stays true when the pointer moves over a child element, and ends after `drop` and after leaving the viewer.
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run in `web/`: `npm test`
 Expected: FAIL, the new files are missing
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 The sidebar is 20rem wide next to the map. Below 40rem of window width, it lies over the map. Long names wrap or are cut, with the full name as a tooltip.
 
-- [ ] **Step 4: Run everything**
+- [x] **Step 4: Run everything**
 
 Run in `web/`: `npm test`, `npm run lint`, `npm run build`
 Expected: all pass
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web
@@ -462,7 +469,7 @@ git commit -m "feat: add the tab for images and the sidebar"
 
 **Interfaces:**
 - Consumes: everything of Tasks 3 to 6
-- Produces: `ImageView({ image, images, children })`, `ImageDialog({ image, images, onClose })` with `images: Images`. `ImagePage` calls `useImages()` itself.
+- Produces: `ImageView({ image, images, children })`, `ImageDialog({ image, images, onClose })` with `images: Images`. `ImagePage` calls `useImages()` itself. `ImageView` holds the chosen tab of the sidebar; it starts on `layers`.
 
 - [ ] **Step 1: Write the failing tests**
 
