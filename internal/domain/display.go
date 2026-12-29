@@ -52,7 +52,7 @@ type CodeColor struct {
 type Display struct {
 	Type   DisplayType
 	Bands  []int        // from 1: three for rgb, else one
-	Ranges [][2]float64 // for each band; low may equal high; none for codes
+	Ranges [][2]float64 // for each band; low may equal high; none for codes and hillshade
 
 	// Only for ramp.
 	Ramp    string    // a name of ramps

@@ -31,11 +31,11 @@ export default function Legend({ layer }: { layer: Layer }) {
     <div
       role="group"
       aria-label={`Legend of ${image.original_name}`}
-      className="basis-full pl-10 text-[0.75rem] tabular-nums wrap-anywhere"
+      className="relative basis-full pl-10 text-[0.75rem] tabular-nums wrap-anywhere"
     >
       {name && <span className="block text-muted">{name}</span>}
       {legend.kind === 'codes' ? (
-        <ul className="m-0 max-h-48 list-none overflow-y-auto p-0">
+        <ul className="relative m-0 max-h-48 list-none overflow-y-auto p-0">
           {entries.map(({ value, color }, i) => (
             <li key={i} className="flex items-center gap-2">
               <Swatch color={color} />

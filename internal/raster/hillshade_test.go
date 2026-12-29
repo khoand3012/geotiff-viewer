@@ -292,6 +292,34 @@ func TestHillshadeTemporaryFiles(t *testing.T) {
 	}
 }
 
+// The small picture of a hillshade has the elevation the same way up as the
+// image.
+func TestHillshadePictureOrientation(t *testing.T) {
+	t.Parallel()
+	const side = 400
+	src, _ := bandImage(t, side, [][]uint16{topBottom(side, side, 100, 900)}, utm(side, side)...)
+	d := hillshadeDisplay(northWest)
+	_, dir := showOn(t, src, d)
+	picture := filepath.Join(dir, "displays", d.Key(), "picture.tif")
+	for _, at := range []struct{ row, want int }{{side / 4, 100}, {3 * side / 4, 900}} {
+		if got := pixel(t, picture, side/2, at.row)[0]; got != at.want {
+			t.Errorf("row %d of picture.tif = %d, want %d", at.row, got, at.want)
+		}
+	}
+}
+
+// topBottom is halves, but for the top and the bottom.
+func topBottom(width, height int, top, bottom uint16) []uint16 {
+	values := make([]uint16, width*height)
+	for i := range values {
+		values[i] = bottom
+		if i/width < height/2 {
+			values[i] = top
+		}
+	}
+	return values
+}
+
 // A level above 0 and a small picture have fewer pixels than the image. Masked
 // elevation must not mix into them there either.
 func TestHillshadeTransparentReduced(t *testing.T) {

@@ -164,6 +164,9 @@ func TestBandNumbersTwice(t *testing.T) {
 	src, dir := bandImage(t, 3, [][]float32{{1.5, 2, 3}})
 	commands := 0
 	r := Renderer{Timeout: time.Minute, trace: func(gdal.Command) { commands++ }}
+	if _, ok, err := r.SavedBandNumbers(dir, 1); ok || err != nil {
+		t.Fatalf("SavedBandNumbers() before = %v, %v, want none", ok, err)
+	}
 	first, err := r.BandNumbers(context.Background(), src, dir, 1)
 	if err != nil || commands == 0 {
 		t.Fatalf("BandNumbers() error %v after %d commands", err, commands)
@@ -172,6 +175,10 @@ func TestBandNumbersTwice(t *testing.T) {
 	again, err := r.BandNumbers(context.Background(), src, dir, 1)
 	if err != nil || !reflect.DeepEqual(again, first) || commands != 0 {
 		t.Errorf("second BandNumbers() = %+v, %v after %d commands, want %+v and none", again, err, commands, first)
+	}
+	saved, ok, err := r.SavedBandNumbers(dir, 1)
+	if !ok || err != nil || !reflect.DeepEqual(saved, first) || commands != 0 {
+		t.Errorf("SavedBandNumbers() = %+v, %v, %v after %d commands, want %+v", saved, ok, err, commands, first)
 	}
 }
 

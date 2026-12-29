@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,8 +28,8 @@ func TestBandNumbers(t *testing.T) {
 		if len(s.lock("one")) != 0 {
 			t.Error("the lock of the image is taken")
 		}
-		if len(s.lock("bands/one")) != 1 || len(s.jobs) != 1 {
-			t.Errorf("lock %d, places %d, want 1 and 1", len(s.lock("bands/one")), len(s.jobs))
+		if len(s.lock("bands/one/3")) != 1 || len(s.jobs) != 1 {
+			t.Errorf("lock %d, places %d, want 1 and 1", len(s.lock("bands/one/3")), len(s.jobs))
 		}
 		return want, nil
 	}
@@ -36,8 +37,8 @@ func TestBandNumbers(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("BandNumbers() = %+v, %v, want %+v", got, err, want)
 	}
-	if len(s.lock("bands/one")) != 0 || len(s.jobs) != 0 {
-		t.Errorf("lock %d, places %d after the call, want none", len(s.lock("bands/one")), len(s.jobs))
+	if len(s.lock("bands/one/3")) != 0 || len(s.jobs) != 0 {
+		t.Errorf("lock %d, places %d after the call, want none", len(s.lock("bands/one/3")), len(s.jobs))
 	}
 }
 
@@ -63,7 +64,7 @@ func TestBandNumbersWaits(t *testing.T) {
 
 	t.Run("for the lock of the numbers", func(t *testing.T) {
 		s := newService(t, &fakeRenderer{bandNumbers: fails})
-		s.lock("bands/one") <- struct{}{}
+		s.lock("bands/one/1") <- struct{}{}
 		waitsUntilCancelled(t, call(s))
 		if len(s.jobs) != 0 {
 			t.Errorf("%d places are taken, want none", len(s.jobs))
@@ -76,7 +77,7 @@ func TestBandNumbersWaits(t *testing.T) {
 			s.jobs <- struct{}{}
 		}
 		waitsUntilCancelled(t, call(s))
-		if len(s.lock("bands/one")) != 0 {
+		if len(s.lock("bands/one/1")) != 0 {
 			t.Error("the lock of the numbers is still taken")
 		}
 	})
@@ -86,8 +87,8 @@ func TestBandNumbersWaits(t *testing.T) {
 		if err := call(s)(context.Background()); !errors.Is(err, errFake) {
 			t.Errorf("error = %v, want the error of the renderer", err)
 		}
-		if len(s.lock("bands/one")) != 0 || len(s.jobs) != 0 {
-			t.Errorf("lock %d, places %d, want none", len(s.lock("bands/one")), len(s.jobs))
+		if len(s.lock("bands/one/1")) != 0 || len(s.jobs) != 0 {
+			t.Errorf("lock %d, places %d, want none", len(s.lock("bands/one/1")), len(s.jobs))
 		}
 	})
 }
@@ -133,6 +134,95 @@ func TestBandNumbersDoesNotBlockTheMap(t *testing.T) {
 			t.Errorf("BandNumbers() error: %v", err)
 		}
 	}
+}
+
+// Two bands are calculated together, and each band only once.
+func TestBandNumbersOfTwoBands(t *testing.T) {
+	var mu sync.Mutex
+	saved := map[int]domain.BandNumbers{}
+	calculated := map[int]int{}
+	started, release := make(chan int, 4), make(chan struct{})
+	s := newService(t, &fakeRenderer{
+		savedNumbers: func(_ string, band int) (domain.BandNumbers, bool, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			numbers, ok := saved[band]
+			return numbers, ok, nil
+		},
+		bandNumbers: func(_ context.Context, _, _ string, band int) (domain.BandNumbers, error) {
+			started <- band
+			<-release
+			mu.Lock()
+			defer mu.Unlock()
+			calculated[band]++
+			saved[band] = domain.BandNumbers{Max: float64(band)}
+			return saved[band], nil
+		}})
+	s.jobs = make(chan struct{}, 3) // enough places on every computer
+
+	var done sync.WaitGroup
+	call := func(band int) {
+		done.Go(func() {
+			got, err := s.BandNumbers(context.Background(), image3Bands, band)
+			if err != nil || got.Max != float64(band) {
+				t.Errorf("band %d: BandNumbers() = %+v, %v", band, got, err)
+			}
+		})
+	}
+	call(1)
+	call(2)
+	for range 2 {
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			close(release)
+			t.Fatal("the second band waits for the first")
+		}
+	}
+	call(1)
+	select {
+	case band := <-started:
+		t.Errorf("band %d is calculated a second time beside the first", band)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	done.Wait()
+	if !reflect.DeepEqual(calculated, map[int]int{1: 1, 2: 1}) {
+		t.Errorf("calculations of each band = %v, want one", calculated)
+	}
+}
+
+// Saved numbers wait for no lock and no place.
+func TestBandNumbersSaved(t *testing.T) {
+	want := domain.BandNumbers{Min: 1, Max: 9}
+	r := &fakeRenderer{} // without a function: a calculation would stop the test
+	s := newService(t, r)
+	dir := filepath.Join(s.cfg.DataDir, "images", "one")
+	r.savedNumbers = func(gotDir string, band int) (domain.BandNumbers, bool, error) {
+		if gotDir != dir || band != 2 {
+			t.Errorf("renderer got %q, %d", gotDir, band)
+		}
+		return want, true, nil
+	}
+	for range cap(s.jobs) {
+		s.jobs <- struct{}{}
+	}
+	s.lock("bands/one/2") <- struct{}{}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got, err := s.BandNumbers(ctx, image3Bands, 2)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("BandNumbers() = %+v, %v, want %+v", got, err, want)
+	}
+
+	t.Run("a failure to read them", func(t *testing.T) {
+		s := newService(t, &fakeRenderer{savedNumbers: func(string, int) (domain.BandNumbers, bool, error) {
+			return domain.BandNumbers{}, false, errFake
+		}})
+		if _, err := s.BandNumbers(context.Background(), image3Bands, 2); !errors.Is(err, errFake) {
+			t.Errorf("error = %v, want the error of the renderer", err)
+		}
+	})
 }
 
 func TestClasses(t *testing.T) {

@@ -20,7 +20,7 @@ const pictureFile = "picture.tif"
 // PrepareDisplay makes the folder displays/{key} of d in dir. When the folder
 // is there, it does nothing. dir must hold the files of Render, the image must
 // be placed, and d must pass Check. The display has the position of the map.
-func (r Renderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.Placement, d domain.Display) (err error) {
+func (r Renderer) PrepareDisplay(ctx context.Context, src, dir string, d domain.Display) (err error) {
 	defer func() { err = domainError(err) }()
 	folder := displayFolder(dir, d)
 	if _, err := os.Stat(folder); !errors.Is(err, os.ErrNotExist) {

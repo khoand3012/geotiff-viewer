@@ -303,7 +303,7 @@ func TestCommands(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.call("PrepareDisplay", func() error {
-			return r.renderer.PrepareDisplay(context.Background(), r.src, r.dir, p, d)
+			return r.renderer.PrepareDisplay(context.Background(), r.src, r.dir, d)
 		})
 		for _, at := range []struct {
 			label string

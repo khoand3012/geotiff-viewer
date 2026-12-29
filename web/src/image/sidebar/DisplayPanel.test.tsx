@@ -1045,6 +1045,8 @@ describe('the panel with codes', () => {
 
     expect(screen.getAllByLabelText(/^Code \d+$/)).toHaveLength(256)
     expect(screen.getByRole('list')).toHaveClass('max-h-64', 'overflow-y-auto')
+    // So that the hidden texts of the codes do not make the page scroll.
+    expect(screen.getByRole('list')).toHaveClass('relative')
   })
 })
 
@@ -1223,6 +1225,36 @@ describe('the panel with a hillshade', () => {
 
     await act(async () => {})
     expect(displayed()).toEqual([hill(315, 45, 4), hill(315, 45, 4)])
+  })
+
+  it('keeps only the typed exaggeration over the light of the map after a failure', async () => {
+    await hillshade()
+    // Not on the map yet when the exaggeration is sent.
+    release('Direction', '90')
+    release('Height', '30')
+    type('Exaggeration', '4')
+    enter('Exaggeration')
+    await act(async () => {})
+    await last().answer({ error: 'Internal.' }, 500)
+
+    expect(slider('Direction')).toHaveValue('315')
+    expect(slider('Height')).toHaveValue('45')
+    expect(field('Exaggeration')).toHaveValue('4')
+    enter('Exaggeration')
+    await act(async () => {})
+    expect(displayed().at(-1)).toBe(hill(315, 45, 4))
+  })
+
+  it('shows the new value of a slider that moved and was not released', async () => {
+    await hillshade()
+    release('Direction', '90')
+    await act(async () => {})
+    slide('Direction', '12')
+
+    await last().answer({ error: 'Internal.' }, 500)
+
+    expect(slider('Direction')).toHaveValue('315')
+    expect(screen.getByTestId('Direction value')).toHaveTextContent('315')
   })
 
   it('keeps the light for another type, until Reset', async () => {

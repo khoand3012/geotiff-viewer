@@ -65,6 +65,8 @@ type fakeRenderer struct {
 	// bandNumbers answers BandNumbers.
 	bandNumbers func(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error)
 	bandValues  func(ctx context.Context, src, dir string, band int) ([]float64, error)
+	// savedNumbers answers SavedBandNumbers. Without it, no numbers are saved.
+	savedNumbers func(dir string, band int) (domain.BandNumbers, bool, error)
 
 	// prepareDisplay is called in place of the default, which only makes the
 	// folder of the display. displayTile answers DisplayTile.
@@ -113,11 +115,18 @@ func (f *fakeRenderer) BandNumbers(ctx context.Context, src, dir string, band in
 	return f.bandNumbers(ctx, src, dir, band)
 }
 
+func (f *fakeRenderer) SavedBandNumbers(dir string, band int) (domain.BandNumbers, bool, error) {
+	if f.savedNumbers == nil {
+		return domain.BandNumbers{}, false, nil
+	}
+	return f.savedNumbers(dir, band)
+}
+
 func (f *fakeRenderer) BandValues(ctx context.Context, src, dir string, band int) ([]float64, error) {
 	return f.bandValues(ctx, src, dir, band)
 }
 
-func (f *fakeRenderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.Placement, d domain.Display) error {
+func (f *fakeRenderer) PrepareDisplay(ctx context.Context, src, dir string, d domain.Display) error {
 	f.mu.Lock()
 	f.prepared++
 	f.mu.Unlock()

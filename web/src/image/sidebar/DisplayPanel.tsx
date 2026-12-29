@@ -106,6 +106,12 @@ function Slider({ label, value, max, onChoose }: SliderProps) {
   const ref = useRef<HTMLInputElement>(null)
   // The number under the pointer, until it is released.
   const [moved, setMoved] = useState<number | null>(null)
+  // A new value also ends a move that was not released.
+  const [last, setLast] = useState(value)
+  if (value !== last) {
+    setLast(value)
+    setMoved(null)
+  }
   useEffect(() => {
     ref.current!.value = String(value)
   }, [value])
@@ -161,7 +167,14 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
   // After another failed change, the controls show the display of the map, so
   // that the same choice can be made again.
   const failed = layer.failure !== null ? kept : null
-  const draft = layer.pending ?? failed ?? draftOf(layer.settings)
+  const mapped = draftOf(layer.settings)
+  // Of the light, only the typed number stays: a slider can have moved while the
+  // map still had the old light.
+  const shown =
+    failed?.light && mapped.light
+      ? { ...failed, light: { ...mapped.light, z: failed.light.z } }
+      : failed
+  const draft = layer.pending ?? shown ?? mapped
 
   // Codes and hillshade show one band. Coming from Automatic or Colour, it is
   // the first: an alpha band is not the first in a normal file.
@@ -353,7 +366,7 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
   )
 
   const codeList = codes && (
-    <ul className="m-0 max-h-64 list-none overflow-y-auto p-1">
+    <ul className="relative m-0 max-h-64 list-none overflow-y-auto p-1">
       {codes.map((code, i) => (
         <li key={`${oneBand}:${code}`}>
           <ColourInput

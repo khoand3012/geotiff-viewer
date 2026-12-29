@@ -50,7 +50,7 @@ func showOn(t *testing.T, src string, d domain.Display) (domain.Placement, strin
 	if !p.Placed {
 		t.Fatalf("PrepareMap() = %+v, want placed", p)
 	}
-	err := testRenderer.PrepareDisplay(context.Background(), filepath.Join(dir, "original.tif"), dir, p, d)
+	err := testRenderer.PrepareDisplay(context.Background(), filepath.Join(dir, "original.tif"), dir, d)
 	if err != nil {
 		t.Fatalf("PrepareDisplay() error: %v", err)
 	}
@@ -263,9 +263,9 @@ func TestDisplayColourTable(t *testing.T) {
 
 func TestPrepareDisplayTwice(t *testing.T) {
 	d := greyDisplay(1, 0, 255)
-	p, dir := showOn(t, testdata("scene_c_utm.tif"), d)
+	_, dir := showOn(t, testdata("scene_c_utm.tif"), d)
 	r := Renderer{Timeout: time.Minute, trace: func(c gdal.Command) { t.Errorf("command %v", c) }}
-	if err := r.PrepareDisplay(context.Background(), filepath.Join(dir, "original.tif"), dir, p, d); err != nil {
+	if err := r.PrepareDisplay(context.Background(), filepath.Join(dir, "original.tif"), dir, d); err != nil {
 		t.Errorf("second PrepareDisplay() error: %v", err)
 	}
 }
@@ -277,7 +277,7 @@ func TestPrepareDisplayFailure(t *testing.T) {
 		dir := t.TempDir()
 		original := filepath.Join(dir, "original.tif")
 		copyFile(t, src, original)
-		err := r.PrepareDisplay(context.Background(), original, dir, domain.Placement{}, d)
+		err := r.PrepareDisplay(context.Background(), original, dir, d)
 		if err == nil || (want != nil && !errors.Is(err, want)) {
 			t.Errorf("PrepareDisplay() error = %v, want %v", err, want)
 		}

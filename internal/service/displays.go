@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,19 +37,27 @@ func (s *Service) BandNumbers(ctx context.Context, img domain.Image, band int) (
 	if band < 1 || band > img.BandCount {
 		return domain.BandNumbers{}, ErrNoBand
 	}
-	// The lock makes a second request wait for the saved numbers. It is not the
-	// lock of the image, so that the map does not wait. The place limits how many
-	// commands run.
-	lock := s.lock("bands/" + img.ID)
+	dir := s.imageDir(img.ID)
+	// Saved numbers need no calculation, so they wait for nothing.
+	if saved, ok, err := s.renderer.SavedBandNumbers(dir, band); ok || err != nil {
+		return saved, err
+	}
+	// The lock makes a second request for the band wait for the saved numbers.
+	// Other bands do not wait. It is not the lock of the image, so that the map
+	// does not wait. The place limits how many commands run.
+	lock := s.lock("bands/" + img.ID + "/" + strconv.Itoa(band))
 	if err := take(ctx, lock); err != nil {
 		return domain.BandNumbers{}, err
 	}
 	defer func() { <-lock }()
+	// Another request can have saved them while this one waited.
+	if saved, ok, err := s.renderer.SavedBandNumbers(dir, band); ok || err != nil {
+		return saved, err
+	}
 	if err := take(ctx, s.jobs); err != nil {
 		return domain.BandNumbers{}, err
 	}
 	defer func() { <-s.jobs }()
-	dir := s.imageDir(img.ID)
 	return s.renderer.BandNumbers(ctx, filepath.Join(dir, originalFile), dir, band)
 }
 
@@ -90,7 +99,7 @@ func (s *Service) Display(ctx context.Context, img domain.Image, d domain.Displa
 	if !p.Placed {
 		return ErrNotOnMap
 	}
-	return s.prepareDisplay(ctx, img, p, d)
+	return s.prepareDisplay(ctx, img, d)
 }
 
 // DisplayTile is Tile for a display of an image. It makes a display whose files
@@ -105,7 +114,7 @@ func (s *Service) DisplayTile(ctx context.Context, img domain.Image, d domain.Di
 	}
 	for again := false; ; again = true {
 		// It gives its place back before the tile takes one.
-		if err := s.prepareDisplay(ctx, img, p, d); err != nil {
+		if err := s.prepareDisplay(ctx, img, d); err != nil {
 			return nil, err
 		}
 		data, err := s.makeTile(ctx, func(dst string) error {
@@ -133,7 +142,7 @@ func (s *Service) displayDir(img domain.Image, d domain.Display) string {
 
 // prepareDisplay makes the folder of a display, or notes that it was used. The
 // time of the folder is when it was used last.
-func (s *Service) prepareDisplay(ctx context.Context, img domain.Image, p domain.Placement, d domain.Display) error {
+func (s *Service) prepareDisplay(ctx context.Context, img domain.Image, d domain.Display) error {
 	folder := s.displayDir(img, d)
 	// Making, touching and removing the displays of an image take this lock. It
 	// is not the lock of the image, so that the map does not wait.
@@ -166,7 +175,7 @@ func (s *Service) prepareDisplay(ctx context.Context, img domain.Image, p domain
 	}
 	defer func() { <-s.jobs }()
 	dir := s.imageDir(img.ID)
-	if err := s.renderer.PrepareDisplay(ctx, filepath.Join(dir, originalFile), dir, p, d); err != nil {
+	if err := s.renderer.PrepareDisplay(ctx, filepath.Join(dir, originalFile), dir, d); err != nil {
 		return err
 	}
 	markUsed(folder)

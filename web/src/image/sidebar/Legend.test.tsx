@@ -108,6 +108,10 @@ describe('Legend', () => {
     const items = within(legend()).getAllByRole('listitem')
     expect(items.map((item) => item.textContent)).toEqual(['-1', '7', 'Other'])
     expect(within(legend()).getByRole('list')).toHaveClass('max-h-48', 'overflow-y-auto')
+    // The hidden texts are absolute: without a positioned parent they make the
+    // whole page scroll. jsdom has no layout, so only the classes are checked.
+    expect(within(legend()).getByRole('list')).toHaveClass('relative')
+    expect(legend()).toHaveClass('relative')
   })
 
   it('shows grey', () => {

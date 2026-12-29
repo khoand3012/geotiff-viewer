@@ -36,34 +36,49 @@ type bandRecord struct {
 	Codes  []int   `json:"codes"`
 }
 
+// SavedBandNumbers returns the numbers that BandNumbers saved in dir, and false
+// when there are none. It runs no command.
+func (r Renderer) SavedBandNumbers(dir string, band int) (_ domain.BandNumbers, ok bool, err error) {
+	defer func() { err = domainError(err) }()
+	data, err := os.ReadFile(bandFile(dir, band))
+	if errors.Is(err, os.ErrNotExist) {
+		return domain.BandNumbers{}, false, nil
+	}
+	if err != nil {
+		return domain.BandNumbers{}, false, err
+	}
+	// A file that does not parse is made again, or it would fail for ever.
+	var saved bandRecord
+	if json.Unmarshal(data, &saved) != nil {
+		return domain.BandNumbers{}, false, nil
+	}
+	return domain.BandNumbers(saved), true, nil
+}
+
+// bandFile is the file of the numbers of a band in the folder of the image.
+func bandFile(dir string, band int) string {
+	return filepath.Join(dir, bandsFolder, strconv.Itoa(band)+".json")
+}
+
 // BandNumbers returns the numbers of one band of the TIFF file at src. It saves
 // them in dir, and reads them from there the next time. band must be a band of
 // the file.
 func (r Renderer) BandNumbers(ctx context.Context, src, dir string, band int) (_ domain.BandNumbers, err error) {
 	defer func() { err = domainError(err) }()
-	folder := filepath.Join(dir, bandsFolder)
-	file := filepath.Join(folder, strconv.Itoa(band)+".json")
-	data, err := os.ReadFile(file)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return domain.BandNumbers{}, err
-	}
-	if err == nil {
-		// A file that does not parse is made again, or it would fail for ever.
-		var saved bandRecord
-		if json.Unmarshal(data, &saved) == nil {
-			return domain.BandNumbers(saved), nil
-		}
+	if saved, ok, err := r.SavedBandNumbers(dir, band); ok || err != nil {
+		return saved, err
 	}
 
 	numbers, err := r.measure(ctx, src, dir, band)
 	if err != nil {
 		return domain.BandNumbers{}, err
 	}
-	data, err = json.Marshal(bandRecord(numbers))
+	data, err := json.Marshal(bandRecord(numbers))
 	if err != nil {
 		return domain.BandNumbers{}, err
 	}
-	if err := os.MkdirAll(folder, 0o755); err != nil {
+	file := bandFile(dir, band)
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return domain.BandNumbers{}, err
 	}
 	if err := writeFile(file, data); err != nil {
