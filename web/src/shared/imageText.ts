@@ -24,6 +24,7 @@ export const LOAD_FAILED_TEXT = 'The images could not be loaded. Is the server r
 export const REMOVE_FAILED_TEXT = 'The image could not be removed. Please try again.'
 export const downloadFailedText = (name: string) =>
   `${name} could not be downloaded. Please try again.`
+export const deleteFailedText = (name: string) => `${name} could not be removed. Please try again.`
 
 // What is said about a position: the badge of its reason, and the notes of a
 // placed image. The header and "Properties" show them.

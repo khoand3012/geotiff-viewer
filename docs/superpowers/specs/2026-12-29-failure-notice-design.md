@@ -2,7 +2,7 @@
 
 Status: **approved by the owner**, 29 December 2026. **Built.** The plan is [Failure notice](../plans/2026-12-29-failure-notice.md). The owner chose the notice over opening the tab Images again.
 
-**Changed by the owner on 29 December 2026, after the reviews of tasks 3 and 4:** a toast at the bottom right of the screen for every failed upload and download. Before, the notice was in the middle and was left out when the tab Images or the upload form showed the message. But that message can be scrolled out of view, and then nothing visible said that something failed.
+**Changed by the owner on 29 December 2026, after the reviews of tasks 3 and 4:** a toast at the bottom right of the screen for every failed upload and download. Later that day, after the merge, the owner added the failed delete. Before, the notice was in the middle and was left out when the tab Images or the upload form showed the message. But that message can be scrolled out of view, and then nothing visible said that something failed.
 
 ## Intent
 
@@ -41,17 +41,18 @@ Today there are two silent failures:
 | --- | --- |
 | Upload | `{name} could not be uploaded.` and then the present message, for example the server's reason |
 | Download | `{name} could not be downloaded. Please try again.` (the present text) |
+| Delete | `{name} could not be removed. Please try again.` |
 
 ### When it appears
 
-For every failed upload and every failed download, wherever the user is: in the viewer with any tab, with a collapsed sidebar, on the page `/images/{id}`, and on the list page. The present messages in the tab Images and in the upload form stay. So the user can see the same failure in two places, and a screen reader can read it twice.
+For every failed upload, download and delete, wherever the user is: in the viewer with any tab, with a collapsed sidebar, on the page `/images/{id}`, and on the list page. The present messages in the tab Images and on the list page stay. So the user can see the same failure in two places, and a screen reader can read it twice.
 
 A toast that is open when the viewer opens or closes stays on the screen.
 
 ### When it goes away
 
 - The user presses "×".
-- A new download of the same image starts, or any new upload starts.
+- A new download or delete of the same image starts, or any new upload starts.
 - The image is deleted. This keeps the present rule: a failed download of a deleted image shows nothing.
 
 A refused file ("Drop one file at a time.", a wrong file type, a running upload) has no notice. The viewer already opens the tab Images at that moment.
@@ -116,7 +117,6 @@ A refused file ("Drop one file at a time.", a wrong file type, a running upload)
 - A screen reader can read an open notice again when the viewer opens or closes, because the notice then moves to another place in the page.
 - When a failure is shown and the user then drops a refused file, the message in the tab Images changes, but the notice of the failure stays.
 - While "Properties" is open, a notice is behind it and can be closed only afterwards.
-- A failed delete has no toast. Its message is at the top of the list page or in the tab Images.
 
 **Not included:** a notice for success, a button "Try again", and a history of failures.
 

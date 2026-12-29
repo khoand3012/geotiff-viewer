@@ -620,7 +620,9 @@ describe('delete', () => {
   ])('keeps the image when %s', async (_, answer) => {
     await clickDelete(true, answer)
 
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(removeFailedText))
+    // At the top of the page, and as a toast: the user can be far down.
+    expect(await screen.findByText(removeFailedText)).toHaveRole('alert')
+    expect(screen.getByText('river.tif could not be removed. Please try again.')).toHaveRole('alert')
     expect(screen.getByText('river.tif')).toBeInTheDocument()
   })
 })

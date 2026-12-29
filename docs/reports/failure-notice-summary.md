@@ -28,6 +28,6 @@ Branch `failure-notice`, 29 December 2026. [Design](../superpowers/specs/2026-12
 | The test for a viewer that cannot be shown uses a stand-in viewer, because without the viewer's code no download can start | One test |
 | The last three findings, about sentences in documents, were corrected directly, without another review | A wrong sentence |
 
-## Open point
+## Added after the merge
 
-A failed delete has no toast. Its message is at the top of the list page, or in the tab Images, and can be out of view on the list page.
+A failed delete also shows a toast, by the owner's decision. It was a small change without a plan, with tests.

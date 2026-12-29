@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, deleteImage, getConfig, listImages, uploadImage, type ImageRecord } from './api.ts'
-import { downloadFailedText } from './imageText.ts'
+import { deleteFailedText, downloadFailedText } from './imageText.ts'
 import { problemWith } from './uploadRules.ts'
 import { useDownloads, type Downloads } from './useDownloads.ts'
 
@@ -14,9 +14,9 @@ export interface Upload {
   sent: number // the sent part of the file, from 0 to 1
 }
 
-// A failed upload or download that the user has not closed.
+// A failed upload, download or delete that the user has not closed.
 export interface Failure {
-  kind: 'upload' | 'download'
+  kind: 'upload' | 'download' | 'delete'
   id: string // of the image; empty for an upload
   name: string // of the file
   text: string // the whole message, with the name
@@ -70,7 +70,7 @@ export function useImages(): Images {
     ])
   }
 
-  function dismissFailure({ kind, id }: Failure) {
+  function dismissFailure({ kind, id }: Pick<Failure, 'kind' | 'id'>) {
     removeFailures((f) => f.kind === kind && f.id === id)
   }
 
@@ -129,22 +129,24 @@ export function useImages(): Images {
     }
   }
 
-  async function remove({ id }: ImageRecord): Promise<boolean> {
+  async function remove({ id, original_name: name }: ImageRecord): Promise<boolean> {
     if (!window.confirm('Remove this image from the list? The file stays on the server.')) return false
     setRemoveFailed(false)
+    dismissFailure({ kind: 'delete', id })
     try {
       await deleteImage(id)
     } catch (error) {
       // 404 means that the image is already hidden.
       if (!(error instanceof ApiError && error.status === 404)) {
         setRemoveFailed(true)
+        addFailure({ kind: 'delete', id, name, text: deleteFailedText(name) })
         return false
       }
     }
     setImages((current) => current.filter((i) => i.id !== id))
     forget(id)
-    // Also one that was added while the server deleted the image.
-    removeFailures((f) => f.kind === 'download' && f.id === id)
+    // Also one that was added while the server deleted the image. An upload has no id.
+    removeFailures((f) => f.id === id)
     return true
   }
 

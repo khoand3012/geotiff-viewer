@@ -346,6 +346,75 @@ describe('failures', () => {
     expect(result.current.failures).toEqual([])
   })
 
+  it('adds a failure for a delete, and removes it when that image is deleted again', async () => {
+    const result = await start()
+    await failUpload(result)
+    const deleteFailure = {
+      kind: 'delete',
+      id: '1',
+      name: 'old.tif',
+      text: 'old.tif could not be removed. Please try again.',
+    }
+
+    await removeFirst(result, json(500, { error: 'x' }))
+    expect(result.current.failures).toEqual([uploadFailure, deleteFailure])
+
+    // "Cancel" in the question changes nothing.
+    vi.stubGlobal('confirm', () => false)
+    await act(async () => void (await result.current.remove(result.current.images[0])))
+    expect(result.current.failures).toEqual([uploadFailure, deleteFailure])
+
+    let answer!: (response: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    vi.stubGlobal('confirm', () => true)
+    let gone!: Promise<boolean>
+    act(() => void (gone = result.current.remove(result.current.images[0])))
+    expect(result.current.failures).toEqual([uploadFailure])
+
+    await act(async () => {
+      answer(new Response(null, { status: 204 }))
+      await gone
+    })
+    expect(result.current.failures).toEqual([uploadFailure])
+  })
+
+  it('removes the failure of a delete when a second delete of the image works', async () => {
+    const result = await start()
+    const image = result.current.images[0]
+    let answer!: (response: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    vi.stubGlobal('confirm', () => true)
+    let gone!: Promise<boolean>
+    act(() => void (gone = result.current.remove(image)))
+    await removeFirst(result, json(500, { error: 'x' }))
+    expect(result.current.failures).toHaveLength(1)
+
+    await act(async () => {
+      answer(new Response(null, { status: 204 }))
+      await gone
+    })
+
+    expect(result.current.failures).toEqual([])
+  })
+
+  it('keeps the failures of an image that could not be deleted, also when another is deleted', async () => {
+    const two = [record('1', 'old.tif'), record('2', 'two.tif')]
+    fetchMock.mockImplementation(async (url) =>
+      url === '/api/config' ? json(200, { max_file_bytes: 5_000_000 }) : json(200, two),
+    )
+    const result = await start()
+    await startDownload(result)()
+    await removeFirst(result, json(500, { error: 'x' }))
+    const kinds = () => result.current.failures.map((failure) => `${failure.kind} ${failure.id}`)
+    expect(kinds()).toEqual(['download 1', 'delete 1'])
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await act(async () => void (await result.current.remove(result.current.images[1])))
+
+    expect(result.current.images).toHaveLength(1)
+    expect(kinds()).toEqual(['download 1', 'delete 1'])
+  })
+
   it('keeps the failure of another image', async () => {
     const two = [record('1', 'old.tif'), record('2', 'two.tif')]
     fetchMock.mockImplementation(async (url) =>

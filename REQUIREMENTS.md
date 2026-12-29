@@ -218,7 +218,7 @@ In the tab Images:
 - "Download" saves the original file with its original name, as decided in section 2.
 - "Delete" asks the same question as in story 4, and also removes the layer of that image.
 
-A failed upload or download shows a toast at the bottom right of the screen, on the list page and in the viewer. It has the name of the file, and for an upload the reason. It stays until the user closes it, starts that download again or any new upload, or deletes the image. The messages in the tab Images and in the upload form stay too. A refused file, such as a wrong file type, has no toast.
+A failed upload, download or delete shows a toast at the bottom right of the screen, on the list page and in the viewer. It has the name of the file, and for an upload the reason. It stays until the user closes it, starts that download or delete again or any new upload, or deletes the image. The messages in the tab Images and on the list page stay too. A refused file, such as a wrong file type, has no toast.
 
 ## 5. How to display the image
 
