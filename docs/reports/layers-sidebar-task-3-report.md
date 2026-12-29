@@ -91,3 +91,41 @@ Test Files  11 passed (11)
 ```
 
 The open point "For Task 6" above is now solved. `saveImage.ts` and its test are unchanged: the reviewer confirms that Chrome empties an existing file when it is chosen, and the owner decides about the download. No Go checks and no real browser.
+
+## Download: check first
+
+The owner decided on 29 December 2026 (design, commit 0048bf2): check first, then ask.
+
+`saveImage.ts`, with the "Save as" window: a `HEAD` request first, with a limit of 4 seconds. When it fails, the result is `failed` and no window opens. Then the window, the download and the write, as before. Without the window, nothing changed. The comments now say that the browser empties an existing file when the user confirms the window. `removeIfEmpty` stays.
+
+This replaces the brief's rule "the picker is called before any fetch", and the open point on Review Focus 4 above. A download that breaks partway still loses a replaced file (design, "Known limits").
+
+Test first, on the old code:
+
+```
+× checks the file, then asks, then writes the original
+× opens no window when the check fails: the request fails
+× opens no window when the check fails: the server answers with an error
+× opens no window when the check has no answer after 4 seconds
+× does not download when the user cancels
+× fails when the browser refuses the window
+     Tests  6 failed | 10 passed (16)
+```
+
+The stream test (review finding) and the long download test are guards, so the code was broken on purpose and then restored:
+
+```
+read response.blob() first       -> 3 failed, among them: writes each part as it arrives
+4 second limit on the GET too    -> 1 failed: does not stop a long download with the time limit of the check
+```
+
+After the change, in `web/` (with Task 5 at 55671e9):
+
+```
+Test Files  13 passed (13)
+     Tests  263 passed (263)
+> oxlint            (no findings)
+✓ built in 159ms
+```
+
+Not checked: no real browser. So the window after a slow check, and the emptied file, are not tried. No Go checks (no Go change). That the server answers `HEAD` follows from Go's router, where a `GET` pattern also matches `HEAD`; no test here shows it.

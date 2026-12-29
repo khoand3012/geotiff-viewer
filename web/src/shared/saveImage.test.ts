@@ -4,14 +4,25 @@ import { saveImage } from './saveImage.ts'
 
 const image = { id: 'abc', original_name: 'river.tif' } as ImageRecord
 
+// The answers to the check (HEAD) and to the download (GET).
+let headAnswer: (signal?: AbortSignal | null) => Promise<Response>
+let getAnswer: (signal?: AbortSignal | null) => Promise<Response>
 let fetchMock: Mock<typeof fetch>
 
+const file = '/api/images/abc/file'
+const requests = () => fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`)
+
 beforeEach(() => {
-  fetchMock = vi.fn<typeof fetch>(async () => new Response('the original'))
+  headAnswer = async () => new Response(null)
+  getAnswer = async () => new Response('the original')
+  fetchMock = vi.fn<typeof fetch>((_url, init) =>
+    (init?.method === 'HEAD' ? headAnswer : getAnswer)(init?.signal),
+  )
   vi.stubGlobal('fetch', fetchMock)
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -35,34 +46,107 @@ function stubPicker(size = 0) {
 }
 
 describe('with the "Save as" window', () => {
-  it('asks before any request, and writes the original as a stream', async () => {
+  // A body that gives its second part only when the test asks for it.
+  function slowAnswer() {
+    let body!: ReadableStreamDefaultController<Uint8Array>
+    const part = (text: string) => body.enqueue(new TextEncoder().encode(text))
+    const finish = () => {
+      part('ginal')
+      body.close()
+    }
+    const answer = async (signal?: AbortSignal | null) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          body = controller
+          part('the ori')
+        },
+      })
+      // As fetch does: an abort also breaks the body.
+      signal?.addEventListener('abort', () => body.error(signal.reason))
+      return new Response(stream)
+    }
+    return { answer, finish }
+  }
+
+  it('checks the file, then asks, then writes the original', async () => {
     const { picker, sink, handle, text } = stubPicker()
 
-    const result = saveImage(image)
-    // At once: the browser opens the window only directly after a click.
+    await expect(saveImage(image)).resolves.toBe('saved')
     expect(picker).toHaveBeenCalledExactlyOnceWith({ suggestedName: 'river.tif' })
-    expect(fetchMock).not.toHaveBeenCalled()
-
-    await expect(result).resolves.toBe('saved')
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/images/abc/file')
+    expect(requests()).toEqual([`HEAD ${file}`, `GET ${file}`])
+    const [check, download] = fetchMock.mock.invocationCallOrder
+    expect(check).toBeLessThan(picker.mock.invocationCallOrder[0])
+    expect(picker.mock.invocationCallOrder[0]).toBeLessThan(download)
     await expect(text()).resolves.toBe('the original')
     expect(sink.close).toHaveBeenCalled()
     expect(sink.abort).not.toHaveBeenCalled()
     expect(handle.remove).not.toHaveBeenCalled()
   })
 
-  it('does nothing when the user cancels', async () => {
+  it('writes each part as it arrives', async () => {
+    const { sink, text } = stubPicker()
+    const { answer, finish } = slowAnswer()
+    getAnswer = answer
+
+    const result = saveImage(image)
+    await vi.waitFor(() => expect(sink.write).toHaveBeenCalledTimes(1))
+    finish()
+    await expect(result).resolves.toBe('saved')
+    await expect(text()).resolves.toBe('the original')
+  })
+
+  it.each<[string, () => Promise<Response>]>([
+    ['the request fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the server answers with an error', () => Promise.resolve(new Response(null, { status: 404 }))],
+  ])('opens no window when the check fails: %s', async (_, answer) => {
+    const { picker } = stubPicker()
+    headAnswer = answer
+    await expect(saveImage(image)).resolves.toBe('failed')
+    expect(picker).not.toHaveBeenCalled()
+    expect(requests()).toEqual([`HEAD ${file}`])
+  })
+
+  it('opens no window when the check has no answer after 4 seconds', async () => {
+    vi.useFakeTimers()
+    const { picker } = stubPicker()
+    headAnswer = (signal) =>
+      new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))
+    let result: string | undefined
+    void saveImage(image).then((r) => (result = r))
+
+    await vi.advanceTimersByTimeAsync(3999)
+    expect(result).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(result).toBe('failed')
+    expect(picker).not.toHaveBeenCalled()
+  })
+
+  it('does not stop a long download with the time limit of the check', async () => {
+    vi.useFakeTimers()
+    const { sink } = stubPicker()
+    const { answer, finish } = slowAnswer()
+    getAnswer = answer
+
+    const result = saveImage(image)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(sink.write).toHaveBeenCalledTimes(1)
+    finish()
+    await expect(result).resolves.toBe('saved')
+  })
+
+  it('does not download when the user cancels', async () => {
     const { picker } = stubPicker()
     picker.mockRejectedValueOnce(new DOMException('cancelled', 'AbortError'))
     await expect(saveImage(image)).resolves.toBe('cancelled')
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(requests()).toEqual([`HEAD ${file}`])
   })
 
-  it('fails when the window cannot open', async () => {
+  // For example when the click is too long ago.
+  it('fails when the browser refuses the window', async () => {
     const { picker } = stubPicker()
     picker.mockRejectedValueOnce(new DOMException('not allowed', 'SecurityError'))
     await expect(saveImage(image)).resolves.toBe('failed')
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(requests()).toEqual([`HEAD ${file}`])
   })
 
   const broken = () =>
@@ -84,7 +168,7 @@ describe('with the "Save as" window', () => {
 
   it.each(failures)('removes the new, empty file when %s', async (_, answer) => {
     const { sink, handle } = stubPicker(0)
-    fetchMock.mockImplementationOnce(answer)
+    getAnswer = answer
     await expect(saveImage(image)).resolves.toBe('failed')
     expect(sink.abort).toHaveBeenCalled()
     expect(sink.close).not.toHaveBeenCalled()
@@ -93,7 +177,7 @@ describe('with the "Save as" window', () => {
 
   it.each(failures)('never removes a file with content when %s', async (_, answer) => {
     const { sink, handle } = stubPicker(12)
-    fetchMock.mockImplementationOnce(answer)
+    getAnswer = answer
     await expect(saveImage(image)).resolves.toBe('failed')
     expect(sink.abort).toHaveBeenCalled()
     expect(sink.close).not.toHaveBeenCalled()
@@ -103,7 +187,7 @@ describe('with the "Save as" window', () => {
   it('keeps the file when its size cannot be read', async () => {
     const { handle } = stubPicker()
     handle.getFile.mockRejectedValueOnce(new DOMException('gone', 'NotFoundError'))
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    getAnswer = () => Promise.reject(new TypeError('Failed to fetch'))
     await expect(saveImage(image)).resolves.toBe('failed')
     expect(handle.remove).not.toHaveBeenCalled()
   })

@@ -26,8 +26,13 @@ export async function saveImage(image: ImageRecord): Promise<'saved' | 'started'
     return 'started'
   }
 
-  // Nothing may be awaited before this line: the browser opens the window only
-  // directly after a click.
+  // The browser empties an existing file when the user confirms the window, so
+  // nothing after that can keep the old content. So first check that the file
+  // can be had.
+  if (!(await available(url))) return 'failed'
+
+  // The browser opens the window only for some seconds after a click. Later, it
+  // refuses with an error that is not an AbortError.
   let handle: SaveHandle
   try {
     handle = await page.showSaveFilePicker({ suggestedName: image.original_name })
@@ -35,8 +40,7 @@ export async function saveImage(image: ImageRecord): Promise<'saved' | 'started'
     return (error as Error).name === 'AbortError' ? 'cancelled' : 'failed'
   }
 
-  // The writable keeps the old file until it is closed, so it must be aborted
-  // after a failure.
+  // After a failure, the writable is aborted, so that no part of the file stays.
   let writable: WritableStream<Uint8Array> | undefined
   try {
     writable = await handle.createWritable()
@@ -51,8 +55,24 @@ export async function saveImage(image: ImageRecord): Promise<'saved' | 'started'
   }
 }
 
-// The window makes a new file at once. An empty one is left over from this try.
-// A file with content was there before, and stays.
+// Shorter than the time in which the browser still opens the window.
+const checkLimit = 4000
+
+// The limit is only for this request, not for the download.
+async function available(url: string): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), checkLimit)
+  try {
+    return (await fetch(url, { method: 'HEAD', signal: controller.signal })).ok
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// After a failed save, an empty file is left over: a new one, or one that the
+// browser has emptied. A file with content is never removed.
 async function removeIfEmpty(handle: SaveHandle) {
   try {
     if ((await handle.getFile()).size === 0) await handle.remove?.()
