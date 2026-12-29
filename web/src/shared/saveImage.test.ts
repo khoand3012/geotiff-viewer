@@ -132,6 +132,9 @@ describe('with the "Save as" window', () => {
     expect(sink.write).toHaveBeenCalledTimes(1)
     finish()
     await expect(result).resolves.toBe('saved')
+    // No other limit either, for example AbortSignal.timeout, which the fake
+    // clock does not move.
+    expect(fetchMock.mock.calls[1][1]?.signal).toBeUndefined()
   })
 
   it('does not download when the user cancels', async () => {

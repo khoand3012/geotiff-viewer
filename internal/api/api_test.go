@@ -395,12 +395,29 @@ func TestDownload(t *testing.T) {
 		}
 	})
 
+	// The page asks this before it opens "Save as".
+	head := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		a.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, path, nil))
+		return rec
+	}
+
+	t.Run("head", func(t *testing.T) {
+		rec := head(upload(t, "scene.tif"))
+		if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
+			t.Errorf("HEAD = %d with %d bytes, want 200 with none", rec.Code, rec.Body.Len())
+		}
+	})
+
 	t.Run("not found", func(t *testing.T) {
 		hidden := upload(t, "hidden.tif")
 		if rec := a.delete(strings.TrimSuffix(hidden, "/file")); rec.Code != http.StatusNoContent {
 			t.Fatalf("delete = %d", rec.Code)
 		}
 		for _, path := range []string{"/api/images/nope/file", hidden} {
+			if rec := head(path); rec.Code != http.StatusNotFound {
+				t.Errorf("HEAD %s = %d, want 404", path, rec.Code)
+			}
 			rec := a.get(path)
 			checkError(t, rec, http.StatusNotFound, "Image not found.")
 			if got := rec.Header().Get("Content-Disposition"); got != "" {
