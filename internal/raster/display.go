@@ -51,7 +51,8 @@ func (r Renderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.
 	if err != nil {
 		return err
 	}
-	// Scale from 0-1 only makes the element that the lookup table replaces.
+	// Scale from 0-1 only makes the element that the lookup table replaces. A
+	// hillshade has other options, below.
 	options := gdal.TranslateOptions{
 		Scale: ranges([3]*[2]float64{{0, 1}, {0, 1}, {0, 1}}),
 		// The small copies of a file can be averages: codes that are in no pixel.
@@ -63,8 +64,18 @@ func (r Renderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.
 		options.Bands = append(options.Bands, gdal.Band{Number: band})
 	}
 	options.Bands = append(options.Bands, gdal.Band{Number: mask, Mask: true})
-	table := lookupPoints(d.Lookup())
-	setTable := func(file string) error { return gdal.SetVRTLookup(file, table) }
+	// Nothing changes the files of a hillshade after GDAL made them.
+	var setTable func(file string) error
+	if d.Type == domain.DisplayHillshade {
+		// The elevation as it is, with its mask.
+		options = gdal.TranslateOptions{
+			DataType: gdal.Float32, Bands: []gdal.Band{{Number: d.Bands[0]}},
+			Mask: &gdal.Band{Number: mask, Mask: true}, Gray: true,
+		}
+	} else {
+		table := lookupPoints(d.Lookup())
+		setTable = func(file string) error { return gdal.SetVRTLookup(file, table) }
+	}
 
 	how := placingOf(meta, info)
 	_, err = r.writeLevels(ctx, tmp, info, how,
@@ -87,13 +98,8 @@ func (r Renderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.
 	if err := r.writeLevel(ctx, upload(src), small, original, level); err != nil {
 		return err
 	}
-	if err := setTable(small); err != nil {
-		return err
-	}
 	picture := filepath.Join(tmp, pictureFile)
-	err = r.gdal().Translate(ctx, gdal.Input{Path: small, Upload: true}, picture,
-		gdal.TranslateOptions{Format: gdal.GTiff, Compress: true, NoPosition: true})
-	if err != nil {
+	if err := r.writePicture(ctx, small, picture, d, setTable); err != nil {
 		return err
 	}
 	// Nothing needs the file any more, so it can stay when it cannot be removed.
@@ -102,6 +108,26 @@ func (r Renderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.
 		return err
 	}
 	return renameRetry(ctx, tmp, folder, os.Rename)
+}
+
+// writePicture writes the small picture of d, without a position, from the VRT
+// file small.
+func (r Renderer) writePicture(ctx context.Context, small, picture string, d domain.Display,
+	setTable func(file string) error) error {
+	in := gdal.Input{Path: small, Upload: true}
+	if d.Type == domain.DisplayHillshade {
+		// Only gdalwarp puts NoData in the masked places. A GeoTIFF without a
+		// position cannot keep NoData as gdal_translate writes it.
+		noData := noElevation
+		return r.gdal().Warp(ctx, in, picture, gdal.WarpOptions{
+			Format: gdal.GTiff, DataType: gdal.Float32, NoData: &noData, PixelSpace: true, Compress: true,
+		})
+	}
+	if err := setTable(small); err != nil {
+		return err
+	}
+	return r.gdal().Translate(ctx, in, picture,
+		gdal.TranslateOptions{Format: gdal.GTiff, Compress: true, NoPosition: true})
 }
 
 // renameWaits are the pauses before a refused rename is tried again.
@@ -129,6 +155,9 @@ func renameRetry(ctx context.Context, from, to string, rename func(from, to stri
 func (r Renderer) DisplayTile(ctx context.Context, dir string, p domain.Placement, d domain.Display,
 	z, x, y int, dst string) (err error) {
 	defer func() { err = domainError(err) }()
+	if d.Type == domain.DisplayHillshade {
+		return r.hillshadeTile(ctx, displayFolder(dir, d), p, d.Light, z, x, y, dst)
+	}
 	return r.tile(ctx, displayFolder(dir, d), p, z, x, y, dst,
 		len(d.Limits) > 0 || d.Type == domain.DisplayCodes)
 }

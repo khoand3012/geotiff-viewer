@@ -879,7 +879,7 @@ describe('the panel with codes', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('asks for the numbers of the chosen band when it opens', async () => {
+  it('does not ask again for numbers that it has, when it opens again', async () => {
     await grey()
     choose('Band', '2')
     await giveNumbers()
@@ -891,6 +891,21 @@ describe('the panel with codes', () => {
 
     // They are there already.
     expect(requests).toEqual([])
+  })
+
+  it('asks once for the numbers of a band that a change needs too', async () => {
+    show()
+    const background = last()
+
+    choose('Type', 'grey')
+    choose('Band', '1')
+
+    expect(requests.filter((r) => r.url.endsWith('/bands/1'))).toEqual([background])
+    expect(background.signal.aborted).toBe(false)
+    await giveNumbers({ codes: [1, 5] })
+    await draw()
+    expect(codesOption()).toBeEnabled()
+    expect(requests.filter((r) => r.url.endsWith('/bands/1'))).toHaveLength(1)
   })
 
   it('does not lose a change while the numbers are asked for', async () => {
@@ -1030,5 +1045,223 @@ describe('the panel with codes', () => {
 
     expect(screen.getAllByLabelText(/^Code \d+$/)).toHaveLength(256)
     expect(screen.getByRole('list')).toHaveClass('max-h-64', 'overflow-y-auto')
+  })
+})
+
+const slider = (name: string) => screen.getByRole<HTMLInputElement>('slider', { name })
+// As the slider of the browser: "input" for each step, then "change" when it is
+// released, and for each key.
+const slide = (name: string, value: string) =>
+  fireEvent.input(slider(name), { target: { value } })
+const release = (name: string, value: string) =>
+  fireEvent.change(slider(name), { target: { value } })
+const hill = (azimuth: number, altitude: number, z: number, band = 1) =>
+  `type=hillshade&band=${band}&azimuth=${azimuth}&altitude=${altitude}&z=${z}`
+
+// A panel that shows band 1 as a hillshade with its first light.
+async function hillshade() {
+  const shown = show()
+  choose('Type', 'hillshade')
+  await draw()
+  requests = []
+  answered = 0
+  onChange.mockClear()
+  return shown
+}
+
+const wrongExaggeration = 'The exaggeration must be from 0.1 to 100.'
+
+describe('the panel with a hillshade', () => {
+  it('has two sliders and a number, and draws without the numbers of the band', async () => {
+    show()
+
+    choose('Type', 'hillshade')
+
+    expect(select('Band')).toHaveValue('1')
+    expect(slider('Direction')).toHaveValue('315')
+    expect(slider('Direction')).toHaveAttribute('min', '0')
+    expect(slider('Direction')).toHaveAttribute('max', '360')
+    expect(slider('Direction')).toHaveAttribute('step', '1')
+    expect(slider('Height')).toHaveValue('45')
+    expect(slider('Height')).toHaveAttribute('min', '0')
+    expect(slider('Height')).toHaveAttribute('max', '90')
+    expect(slider('Height')).toHaveAttribute('step', '1')
+    expect(screen.getByTestId('Direction value')).toHaveTextContent('315')
+    expect(screen.getByTestId('Height value')).toHaveTextContent('45')
+    expect(field('Exaggeration')).toHaveValue('1')
+    expect(screen.queryByRole('combobox', { name: 'Range' })).not.toBeInTheDocument()
+    await act(async () => {})
+    expect(displayed()).toEqual([hill(315, 45, 1)])
+    // Only the one of the background, for the choice "Codes".
+    expect(requests.filter((r) => r.url.includes('/bands/'))).toHaveLength(1)
+
+    await last().answer(answer)
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      { type: 'hillshade', band: 1, light: { azimuth: 315, altitude: 45, z: 1 } },
+      answer,
+    )
+  })
+
+  it.each([
+    ['Direction', '90', hill(90, 45, 1)],
+    ['Height', '30', hill(315, 30, 1)],
+  ])('shows %s while it moves, and sends it when it is released', async (name, value, query) => {
+    await hillshade()
+
+    slide(name, '12')
+    expect(screen.getByTestId(`${name} value`)).toHaveTextContent('12')
+    slide(name, value)
+    expect(screen.getByTestId(`${name} value`)).toHaveTextContent(value)
+    expect(requests).toEqual([])
+
+    release(name, value)
+
+    await act(async () => {})
+    expect(displayed()).toEqual([query])
+    expect(slider(name)).toHaveValue(value)
+    expect(screen.getByTestId(`${name} value`)).toHaveTextContent(value)
+  })
+
+  // The keys of the keyboard give "input" and "change" for each step.
+  it('keeps the focus on a slider, so that the next key moves it again', async () => {
+    await hillshade()
+    slider('Direction').focus()
+
+    slide('Direction', '316')
+    release('Direction', '316')
+    await draw()
+    expect(slider('Direction')).toHaveFocus()
+    slide('Direction', '317')
+    release('Direction', '317')
+
+    await act(async () => {})
+    expect(displayed()).toEqual([hill(316, 45, 1), hill(317, 45, 1)])
+  })
+
+  it.each([
+    ['is left', leave],
+    ['gets Enter', enter],
+  ])('sends the exaggeration when the field %s', async (_, apply) => {
+    await hillshade()
+
+    type('Exaggeration', '2.5')
+    expect(requests).toEqual([])
+    apply('Exaggeration')
+
+    await act(async () => {})
+    expect(displayed()).toEqual([hill(315, 45, 2.5)])
+  })
+
+  it.each(['0.1', '100'])('takes %s as the exaggeration', async (text) => {
+    await hillshade()
+
+    type('Exaggeration', text)
+    enter('Exaggeration')
+
+    await act(async () => {})
+    expect(displayed()).toEqual([hill(315, 45, Number(text))])
+  })
+
+  it.each(['0.09', '100.5', '0', '-2'])(
+    'says that %s is no exaggeration, and sends nothing',
+    async (text) => {
+      await hillshade()
+
+      type('Exaggeration', text)
+      leave('Exaggeration')
+
+      expect(screen.getByRole('alert')).toHaveTextContent(wrongExaggeration)
+      expect(field('Exaggeration')).toHaveValue(text)
+      expect(field('Exaggeration')).not.toHaveAttribute('readonly')
+      await act(async () => {})
+      expect(requests).toEqual([])
+
+      type('Exaggeration', '3')
+      enter('Exaggeration')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      await act(async () => {})
+      expect(displayed()).toEqual([hill(315, 45, 3)])
+    },
+  )
+
+  it.each(['', 'ten'])('does not send "%s" as the exaggeration', async (text) => {
+    await hillshade()
+
+    type('Exaggeration', text)
+    leave('Exaggeration')
+
+    expect(field('Exaggeration')).toHaveValue('1')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(requests).toEqual([])
+  })
+
+  it('shows the light of the map after a failure, and can send it again', async () => {
+    await hillshade()
+    release('Direction', '90')
+    await act(async () => {})
+
+    await last().answer({ error: 'Internal.' }, 500)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(failure)
+    expect(slider('Direction')).toHaveValue('315')
+    expect(screen.getByTestId('Direction value')).toHaveTextContent('315')
+    release('Direction', '90')
+    await act(async () => {})
+    expect(displayed()).toEqual([hill(90, 45, 1), hill(90, 45, 1)])
+  })
+
+  it('sends the exaggeration again with Enter after a failure', async () => {
+    await hillshade()
+    type('Exaggeration', '4')
+    enter('Exaggeration')
+    await act(async () => {})
+    await last().answer({ error: 'Internal.' }, 500)
+
+    expect(field('Exaggeration')).toHaveValue('4')
+    enter('Exaggeration')
+
+    await act(async () => {})
+    expect(displayed()).toEqual([hill(315, 45, 4), hill(315, 45, 4)])
+  })
+
+  it('keeps the light for another type, until Reset', async () => {
+    await hillshade()
+    release('Direction', '90')
+    await draw()
+    type('Exaggeration', '2')
+    enter('Exaggeration')
+    await draw()
+
+    for (const other of ['grey', 'automatic']) {
+      choose('Type', other)
+      await giveNumbers()
+      choose('Type', 'hillshade')
+      expect(slider('Direction')).toHaveValue('90')
+      expect(field('Exaggeration')).toHaveValue('2')
+      await act(async () => {})
+      expect(displayed().at(-1)).toBe(hill(90, 45, 2))
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    choose('Type', 'hillshade')
+    expect(slider('Direction')).toHaveValue('315')
+    expect(field('Exaggeration')).toHaveValue('1')
+  })
+
+  it('keeps the band between hillshade and the other types with one band', async () => {
+    await hillshade()
+    choose('Band', '2')
+    await act(async () => {})
+    expect(displayed().at(-1)).toBe(hill(315, 45, 1, 2))
+
+    choose('Type', 'grey')
+    expect(select('Band')).toHaveValue('2')
+    expect(await lastDisplay()).toBe('type=grey&band=2&min=4&max=1000')
+
+    choose('Type', 'hillshade')
+    expect(select('Band')).toHaveValue('2')
+    await act(async () => {})
+    expect(displayed().at(-1)).toBe(hill(315, 45, 1, 2))
   })
 })

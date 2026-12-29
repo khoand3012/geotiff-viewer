@@ -14,11 +14,13 @@ import {
 import { BADGES } from '../../shared/imageText.ts'
 import {
   firstColours,
+  firstLight,
   queryOf,
   rangeFor,
   startColour,
   type CodeColours,
   type Draft,
+  type Light,
   type Settings,
 } from './display.ts'
 
@@ -30,6 +32,7 @@ export interface Layer {
   display: DisplayAnswer | null // null: automatic
   numbers: Record<number, BandNumbers> // of the bands that were asked for
   codeColours?: Record<number, CodeColours> // that the user chose, for each band
+  light?: Light // of a hillshade, that the user chose
   pending: Draft | null // the settings of the running request
   failure: string | null // why the last change is not on the map
 }
@@ -115,6 +118,7 @@ function reduce(layers: Layer[], action: Action): Layer[] {
         const old = layers[at(action.id)]?.codeColours
         part.codeColours = { ...old, [draft.bands[0]]: draft.changed ?? {} }
       }
+      if (draft.type === 'hillshade') part.light = draft.light
       return change(action.id, part)
     }
     case 'numbers':
@@ -130,6 +134,7 @@ function reduce(layers: Layer[], action: Action): Layer[] {
         settings: { type: 'automatic' },
         display: null,
         codeColours: undefined,
+        light: undefined,
         pending: null,
         failure: null,
       })
@@ -224,32 +229,37 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
     const { type, bands, range } = draft
     const colours = type === 'ramp' ? (draft.colours ?? firstColours) : undefined
     try {
-      const unique = [...new Set(bands)]
-      const got = await Promise.all(unique.map((band) => numbersOf(id, band)))
-      if (signal.aborted) return
-      const numbers = Object.fromEntries(unique.map((band, i) => [band, got[i]]))
       let settings: Settings
-      if (type === 'codes') {
-        const { codes } = numbers[bands[0]]
-        if (!codes) {
-          dispatch({ type: 'failure', id, failure: NO_CODES })
-          return
-        }
-        const changed = draft.changed ?? {}
-        const colors = codes.map((code, i): [number, string] => [
-          code,
-          changed[code] ?? startColour(i),
-        ])
-        settings = { type, band: bands[0], colors, changed }
+      // A hillshade needs no numbers of its band.
+      if (type === 'hillshade') {
+        settings = { type, band: bands[0], light: draft.light ?? firstLight }
       } else {
-        const ranges = bands.map((band, i) => rangeFor({ ...draft, colours }, i, numbers[band]))
-        dispatch({ type: 'pending', id, draft: { ...draft, ranges } })
-        settings =
-          type === 'rgb'
-            ? { type, bands: bands as [number, number, number], range, ranges }
-            : colours
-              ? { type: 'ramp', band: bands[0], range, ranges, colours }
-              : { type: 'grey', band: bands[0], range, ranges }
+        const unique = [...new Set(bands)]
+        const got = await Promise.all(unique.map((band) => numbersOf(id, band)))
+        if (signal.aborted) return
+        const numbers = Object.fromEntries(unique.map((band, i) => [band, got[i]]))
+        if (type === 'codes') {
+          const { codes } = numbers[bands[0]]
+          if (!codes) {
+            dispatch({ type: 'failure', id, failure: NO_CODES })
+            return
+          }
+          const changed = draft.changed ?? {}
+          const colors = codes.map((code, i): [number, string] => [
+            code,
+            changed[code] ?? startColour(i),
+          ])
+          settings = { type, band: bands[0], colors, changed }
+        } else {
+          const ranges = bands.map((band, i) => rangeFor({ ...draft, colours }, i, numbers[band]))
+          dispatch({ type: 'pending', id, draft: { ...draft, ranges } })
+          settings =
+            type === 'rgb'
+              ? { type, bands: bands as [number, number, number], range, ranges }
+              : colours
+                ? { type: 'ramp', band: bands[0], range, ranges, colours }
+                : { type: 'grey', band: bands[0], range, ranges }
+        }
       }
       const display = await getDisplay(id, queryOf(settings), signal)
       if (signal.aborted) return

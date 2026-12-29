@@ -143,11 +143,12 @@ All three were tested with GDAL 3.13.4 on small files, and each pixel had the ex
 
 Hillshade:
 
-1. `gdalwarp -ot Float32 -dstnodata -99999 -te … -ts 514 514 -r bilinear level-K.vrt dem.tif`: the tile and 1 pixel around it.
+1. `gdalwarp -ot Float32 -dstnodata -99999 -et 0 -te … -ts 514 514 -r bilinear level-K.vrt dem.tif`: the tile and 1 pixel around it.
 2. `gdaldem hillshade -compute_edges -az … -alt … -z … -s FACTOR dem.tif shade.tif`
 3. `gdal_translate -srcwin 1 1 512 512 -b 1 -b 1 -b 1 -b mask,1 … shade.tif tile.webp`
 
 - `FACTOR` is the cosine of the latitude of the image centre. It corrects the too long distances of Web Mercator. It is one number for the whole image, so that tiles have no visible borders. For an image without a real place, it is 1.
+- `-et 0` places each pixel exactly. GDAL's default may miss by 0.125 pixel, differently in each tile: tile borders then differed by up to 151 of 255 at the edge of the data. For an image with 210 control points it costs about 1.2 s more for each tile.
 - `-compute_edges` is only for the edges of the data. The margin removes the edges of the tiles.
 - The elevation is taken as metres. For feet, the user sets the exaggeration to 0.3.
 - The three commands use one of the 8 places for tile commands.

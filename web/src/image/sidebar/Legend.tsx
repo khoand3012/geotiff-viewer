@@ -16,7 +16,9 @@ function Swatch({ color }: { color: string }) {
 export default function Legend({ layer }: { layer: Layer }) {
   const { settings, display, image } = layer
   const legend = display?.legend
+  // A hillshade has no colour for each value.
   if (!legend || settings.type === 'automatic' || settings.type === 'rgb') return null
+  if (settings.type === 'hillshade') return null
   const name = image.band_names[settings.band - 1]
   const { entries } = legend
   // Only classes have limits.

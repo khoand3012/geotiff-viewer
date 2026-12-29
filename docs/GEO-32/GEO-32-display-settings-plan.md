@@ -309,11 +309,11 @@ func (c Client) Hillshade(ctx context.Context, in Input, dst string, o Hillshade
 func LatitudeFactor(extent [4]float64) float64 // cosine of the latitude of the centre
 ```
 
-- [ ] **Step 1: Failing tests of `domain`:** the factor is 1 at the equator and 0.5 at 60°; limits of the three numbers.
-- [ ] **Step 2: Failing tests with GDAL:** a plane that falls to the north-west is lighter than one that falls to the south-east; flat land is 181; an internal mask is transparent; the comparison of one tile with a large hillshade; an image with control points; `gdal.Check` names `gdaldem`.
-- [ ] **Step 3: Implement** the three commands of the design. The level VRTs are Float32 with one band and `-mask mask,N`, without a lookup table. Temporary files are in the folder of the tile. Zooms from `base.vrt` use `average`. The factor is 1 for an image without a real place.
-- [ ] **Step 4: Failing web tests:** two sliders and a number; a request goes out when a slider is released, not before; the keyboard works too.
-- [ ] **Step 5: Implement. Run all checks. Commit:** `feat: show elevation as hillshade`
+- [x] **Step 1: Failing tests of `domain`:** the factor is 1 at the equator and 0.5 at 60°; limits of the three numbers.
+- [x] **Step 2: Failing tests with GDAL:** a plane that falls to the north-west is lighter than one that falls to the south-east; flat land is 181; an internal mask is transparent; the comparison of one tile with a large hillshade; an image with control points; `gdal.Check` names `gdaldem`.
+- [x] **Step 3: Implement** the three commands of the design. The level VRTs are Float32 with one band and `-mask mask,N`, without a lookup table. Temporary files are in the folder of the tile. Zooms from `base.vrt` use `average`. The factor is 1 for an image without a real place.
+- [x] **Step 4: Failing web tests:** two sliders and a number; a request goes out when a slider is released, not before; the keyboard works too.
+- [x] **Step 5: Implement. Run all checks. Commit:** `feat: show elevation as hillshade`
 
 ### Task 7 (GEO-39): Check the display settings and update the documents
 

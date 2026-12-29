@@ -6,11 +6,13 @@ import {
   clean,
   draftOf,
   firstColours,
+  firstLight,
   isDiverging,
   startBands,
   startColour,
   type Colours,
   type Draft,
+  type Light,
   type RangeMode,
 } from './display.ts'
 import { NO_CODES, type Layer } from './layers.ts'
@@ -33,6 +35,7 @@ const ENDS = [
 const CLASSES = [3, 4, 5, 6, 7, 8, 9]
 
 const WRONG_ORDER = 'The minimum must be lower than the maximum.'
+const WRONG_EXAGGERATION = 'The exaggeration must be from 0.1 to 100.'
 
 const control =
   'min-h-10 w-full min-w-0 rounded-lg border border-line bg-raised px-2 text-ink pointer-coarse:min-h-11'
@@ -90,6 +93,58 @@ function ColourInput({ code, value, onChoose }: ColourInputProps) {
   )
 }
 
+interface SliderProps {
+  label: string
+  value: number
+  max: number // from 0, in steps of 1
+  onChoose(value: number): void
+}
+
+// A slider with its number. As for ColourInput, only the change event of the
+// browser says that it was released, or moved with a key.
+function Slider({ label, value, max, onChoose }: SliderProps) {
+  const ref = useRef<HTMLInputElement>(null)
+  // The number under the pointer, until it is released.
+  const [moved, setMoved] = useState<number | null>(null)
+  useEffect(() => {
+    ref.current!.value = String(value)
+  }, [value])
+  useEffect(() => {
+    const input = ref.current!
+    const move = () => setMoved(Number(input.value))
+    const release = () => {
+      setMoved(null)
+      onChoose(Number(input.value))
+    }
+    input.addEventListener('input', move)
+    input.addEventListener('change', release)
+    return () => {
+      input.removeEventListener('input', move)
+      input.removeEventListener('change', release)
+    }
+  })
+  return (
+    <label className="flex flex-col">
+      <span className="flex justify-between gap-2">
+        <span className="text-muted">{label}</span>
+        <span className="tabular-nums" data-testid={`${label} value`}>
+          {moved ?? value}
+        </span>
+      </span>
+      <input
+        ref={ref}
+        type="range"
+        className="min-h-8 w-full cursor-pointer accent-accent pointer-coarse:min-h-11"
+        aria-label={label}
+        min={0}
+        max={max}
+        step={1}
+        defaultValue={value}
+      />
+    </label>
+  )
+}
+
 // The settings of the display of one layer, in place of the list of layers.
 export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClose }: Props) {
   const { original_name: name, band_count, band_names } = layer.image
@@ -97,7 +152,8 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
   const [kept, setKept] = useState<Draft | null>(null)
   // The texts of the fields that were typed in, but are not applied.
   const [typed, setTyped] = useState<Record<string, string>>({})
-  const [wrongOrder, setWrongOrder] = useState(false)
+  // Why a typed number is not sent.
+  const [wrong, setWrong] = useState<string | null>(null)
   const first = useRef<HTMLSelectElement>(null)
 
   useEffect(() => first.current!.focus(), [])
@@ -107,18 +163,18 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
   const failed = layer.failure !== null ? kept : null
   const draft = layer.pending ?? failed ?? draftOf(layer.settings)
 
-  // Codes shows one band. Coming from Automatic or Colour, it is the first: an
-  // alpha band is not the first in a normal file.
-  const single = draft.type === 'grey' || draft.type === 'ramp' || draft.type === 'codes'
-  const codeBand = single ? draft.bands[0] : 1
-  const codes = layer.numbers[codeBand]?.codes
+  // Codes and hillshade show one band. Coming from Automatic or Colour, it is
+  // the first: an alpha band is not the first in a normal file.
+  const single = draft.type !== 'automatic' && draft.type !== 'rgb'
+  const oneBand = single ? draft.bands[0] : 1
+  const codes = layer.numbers[oneBand]?.codes
   // Asked for when the panel opens and for another band, to know whether "Codes"
   // can be chosen.
   const askNumbers = useRef(onNumbers)
   useEffect(() => {
     askNumbers.current = onNumbers
   })
-  useEffect(() => askNumbers.current(codeBand), [codeBand])
+  useEffect(() => askNumbers.current(oneBand), [oneBand])
 
   const chosenFor = (band: number) => layer.codeColours?.[band] ?? {}
   const codesDraft = (band: number): Draft => ({
@@ -128,11 +184,18 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
     ranges: [],
     changed: chosenFor(band),
   })
+  const hillshadeDraft = (band: number): Draft => ({
+    type: 'hillshade',
+    bands: [band],
+    range: 'percent',
+    ranges: [],
+    light: layer.light ?? firstLight,
+  })
 
   function apply(next: Draft, fromNumber = false) {
     setKept(fromNumber ? next : null)
     setTyped({})
-    setWrongOrder(false)
+    setWrong(null)
     onChange(next)
   }
 
@@ -141,18 +204,20 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
     text?.trim() && Number.isFinite(Number(text)) ? Number(text) : null
 
   const colours = draft.colours ?? firstColours
+  const light = draft.light ?? firstLight
 
   // Only a fixed range stays when what it was calculated from changes.
   const keptRanges = () => (draft.range === 'fixed' ? draft.ranges : draft.ranges.map(() => null))
 
   function chooseType(type: Draft['type']) {
     if (type === 'automatic') return apply(automatic)
-    if (type === 'codes') return apply(codesDraft(codeBand))
+    if (type === 'codes') return apply(codesDraft(oneBand))
+    if (type === 'hillshade') return apply(hillshadeDraft(oneBand))
     const next = type === 'ramp' ? firstColours : undefined
     // Grey and a colour ramp show one band, which stays with its range. Codes
-    // have a band and no range.
+    // and hillshade have a band and no range.
     if (type !== 'rgb' && single) {
-      const ranges = draft.type === 'codes' ? [null] : keptRanges()
+      const ranges = draft.ranges.length ? keptRanges() : [null]
       return apply({ type, bands: draft.bands, range: draft.range, ranges, colours: next })
     }
     const start = startBands(layer.image)
@@ -179,6 +244,26 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
     const middle = numberOf(typed.middle) ?? colours.middle
     if (middle !== colours.middle || again) return chooseColours({ middle })
     setTyped((old) => Object.fromEntries(Object.entries(old).filter(([k]) => k !== 'middle')))
+  }
+
+  function chooseLight(part: Partial<Light>, fromNumber = false) {
+    apply({ ...draft, light: { ...light, ...part } }, fromNumber)
+  }
+
+  // The field of the exaggeration was left, or got Enter or Escape.
+  function commitExaggeration(enter = false) {
+    // Enter also sends the same number again after a failure.
+    const again = enter && layer.failure !== null
+    if (typed.z === undefined && !again) return
+    const z = numberOf(typed.z) ?? light.z
+    if (z !== light.z || again) {
+      // A number out of range stays in its field, to be corrected.
+      if (z >= 0.1 && z <= 100) chooseLight({ z }, true)
+      else setWrong(WRONG_EXAGGERATION)
+      return
+    }
+    setTyped((old) => Object.fromEntries(Object.entries(old).filter(([k]) => k !== 'z')))
+    setWrong(null)
   }
 
   function chooseRange(range: RangeMode) {
@@ -218,7 +303,7 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
     // the wrong order stay, so that the other one can be changed too.
     const gone = same ? [`${channel}-0`, `${channel}-1`] : numberOf(typed[key]) === null ? [key] : []
     setTyped((old) => Object.fromEntries(Object.entries(old).filter(([k]) => !gone.includes(k))))
-    setWrongOrder(!same)
+    setWrong(same ? null : WRONG_ORDER)
   }
 
   const bandSelect = (channel: number, text: string) => (
@@ -270,7 +355,7 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
   const codeList = codes && (
     <ul className="m-0 max-h-64 list-none overflow-y-auto p-1">
       {codes.map((code, i) => (
-        <li key={`${codeBand}:${code}`}>
+        <li key={`${oneBand}:${code}`}>
           <ColourInput
             code={code}
             value={draft.changed?.[code] ?? startColour(i)}
@@ -369,11 +454,42 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
     </>
   )
 
+  const lightControls = (
+    <>
+      <Slider
+        label="Direction"
+        value={light.azimuth}
+        max={360}
+        onChoose={(azimuth) => chooseLight({ azimuth })}
+      />
+      <Slider
+        label="Height"
+        value={light.altitude}
+        max={90}
+        onChoose={(altitude) => chooseLight({ altitude })}
+      />
+      <label className={row}>
+        <span className="flex-none text-muted">Exaggeration</span>
+        <input
+          type="text"
+          className={`${control} tabular-nums`}
+          value={typed.z ?? String(light.z)}
+          onChange={(event) => setTyped((old) => ({ ...old, z: event.target.value }))}
+          onBlur={() => commitExaggeration()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commitExaggeration(true)
+            if (event.key === 'Escape') commitExaggeration()
+          }}
+        />
+      </label>
+    </>
+  )
+
   const oneValue = draft.bands.some(
     (band) => layer.numbers[band] && layer.numbers[band].min === layer.numbers[band].max,
   )
 
-  const message = wrongOrder ? WRONG_ORDER : layer.failure
+  const message = wrong ?? layer.failure
 
   // Escape goes back, also when the focus is on the map. An open select of the
   // browser keeps the key for itself.
@@ -420,6 +536,7 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
           <option value="codes" disabled={!codes}>
             {codes === null ? `Codes (${NO_CODES})` : 'Codes'}
           </option>
+          <option value="hillshade">Hillshade</option>
         </Choice>
         {(draft.type === 'grey' || draft.type === 'ramp') && (
           <>
@@ -433,6 +550,12 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
           <>
             {bandSelect(0, 'Band')}
             {codeList}
+          </>
+        )}
+        {draft.type === 'hillshade' && (
+          <>
+            {bandSelect(0, 'Band')}
+            {lightControls}
           </>
         )}
         {draft.type === 'rgb' && (

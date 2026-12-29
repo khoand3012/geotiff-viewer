@@ -45,3 +45,10 @@ func ZoomRange(extent [4]float64, resolution float64) (min, max int) {
 	}
 	return min, max
 }
+
+// LatitudeFactor is the cosine of the latitude of the centre of extent: west,
+// south, east, north, in metres. A distance on the ground is this part of the
+// distance on the map.
+func LatitudeFactor(extent [4]float64) float64 {
+	return 1 / math.Cosh((extent[1]+extent[3])/2/WorldHalf*math.Pi)
+}

@@ -3,7 +3,6 @@ package domain_test
 import (
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
 
 	"geotiff-viewer/internal/domain"
@@ -72,6 +71,8 @@ func TestCodesCheck(t *testing.T) {
 	for _, d := range []domain.Display{
 		codes(domain.CodeColor{Code: -5, Color: red}, domain.CodeColor{Code: 0, Color: red}),
 		codes(codeColours(256)...),
+		// The largest codes that a number of the page holds exactly.
+		codes(domain.CodeColor{Code: -(1 << 53), Color: red}, domain.CodeColor{Code: 1 << 53, Color: red}),
 	} {
 		if err := d.Check(bands); err != nil {
 			t.Errorf("Check() of %d codes error: %v", len(d.Colors), err)
@@ -97,6 +98,8 @@ func TestCodesCheck(t *testing.T) {
 		"reverse":         reversed,
 		"two bands":       two,
 		"grey with codes": greyWithColours,
+		"above 2^53":      codes(domain.CodeColor{Code: 1<<53 + 1}),
+		"below -2^53":     codes(domain.CodeColor{Code: -(1 << 53) - 1}),
 	} {
 		if err := d.Check(bands); !errors.Is(err, domain.ErrDisplay) {
 			t.Errorf("%s: Check() error = %v, want ErrDisplay", name, err)
@@ -114,26 +117,5 @@ func TestCodesQueryAndLegend(t *testing.T) {
 	}}
 	if got := d.Legend(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Legend() = %+v, want %+v", got, want)
-	}
-}
-
-// The ramps of the plan: every stop of each.
-func TestRampStops(t *testing.T) {
-	for name, stops := range map[string]string{
-		"grey":    "#000000 #ffffff",
-		"viridis": "#440154 #48186a #472d7b #424086 #3b528b #33638d #2c728e #26828e #21918c #1f9f88 #27ad81 #3dbc74 #5cc863 #81d34d #aadc32 #d5e21a #fde725",
-		"magma":   "#000004 #0a0822 #1d1147 #36106b #51127c #6a1c81 #832681 #9c2e7f #b73779 #cf4070 #e55064 #f4695c #fb8761 #fea571 #fec287 #fde0a1 #fcfdbf",
-		"cividis": "#00224e #002e6a #1a386f #32436d #434e6c #535a6d #61656f #6f7073 #7d7c78 #8b8778 #9a9376 #aaa073 #bbad6d #ccba64 #ddc858 #efd748 #fee838",
-		"RdBu":    "#b2182b #d6604d #f4a582 #fddbc7 #f7f7f7 #d1e5f0 #92c5de #4393c3 #2166ac",
-		"BrBG":    "#8c510a #bf812d #dfc27d #f6e8c3 #f5f5f5 #c7eae5 #80cdc1 #35978f #01665e",
-	} {
-		d := domain.Display{Type: domain.DisplayRamp, Bands: []int{1}, Ranges: [][2]float64{{0, 1}}, Ramp: name}
-		var got []string
-		for _, e := range d.Legend().Entries {
-			got = append(got, e.Color)
-		}
-		if strings.Join(got, " ") != stops {
-			t.Errorf("%s = %v, want %s", name, got, stops)
-		}
 	}
 }

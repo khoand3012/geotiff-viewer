@@ -37,6 +37,7 @@ type TranslateOptions struct {
 	NoOverviews   bool // read the full image, not its small copies: they can hold averages
 	RemoveNoData  bool
 	RGBA          bool // mark the four bands as red, green, blue and alpha
+	Gray          bool // mark the one band as grey: an alpha band would be read as a mask
 	Quality       int  // of WebP; 0: not set
 	BandAfterBand bool // the layout of a raw file, for ENVI
 	Compress      bool // lossless, for GeoTIFF
@@ -93,6 +94,9 @@ func (c Client) Translate(ctx context.Context, in Input, dst string, o Translate
 	}
 	if o.RGBA {
 		args = append(args, "-colorinterp", "red,green,blue,alpha")
+	}
+	if o.Gray {
+		args = append(args, "-colorinterp", "gray")
 	}
 	if o.Quality != 0 {
 		args = append(args, "-co", "QUALITY="+strconv.Itoa(o.Quality))

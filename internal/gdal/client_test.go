@@ -179,6 +179,9 @@ func TestInputEnvOfEachTool(t *testing.T) {
 			_, err := c.WarpVRT(ctx, in, gdal.WarpOptions{})
 			return err
 		}},
+		{"Hillshade", func(ctx context.Context, c gdal.Client, in gdal.Input) error {
+			return c.Hillshade(ctx, in, "dst", gdal.HillshadeOptions{})
+		}},
 		{"Transform", func(ctx context.Context, c gdal.Client, in gdal.Input) error {
 			_, err := c.Transform(ctx, in, nil, gdal.TransformOptions{})
 			return err
@@ -272,7 +275,7 @@ func TestCheckEachTool(t *testing.T) {
 	}
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
-	for _, tool := range []string{"gdalinfo", "gdal_translate", "gdalwarp", "gdaltransform"} {
+	for _, tool := range []string{"gdalinfo", "gdal_translate", "gdalwarp", "gdaltransform", "gdaldem"} {
 		// The quotes keep "gdal" from matching a longer name.
 		if err := gdal.Check(); err == nil || !strings.Contains(err.Error(), `"`+tool+`"`) {
 			t.Errorf("Check() = %v, want an error that names %s", err, tool)

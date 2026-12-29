@@ -160,6 +160,23 @@ describe('startColour', () => {
     // internal/domain/lookup.go
     expect(colours).not.toContain('#cccccc')
   })
+
+  it('has no colour that looks like the grey of "Other"', () => {
+    for (const colour of colours) {
+      const channels = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16))
+      expect(Math.hypot(...channels.map((value) => value - 0xcc))).toBeGreaterThan(20)
+    }
+  })
+})
+
+describe('queryOf with a hillshade', () => {
+  it('has the band and the light, and no range', () => {
+    const light = { azimuth: 315, altitude: 45, z: 2.5 }
+
+    expect(queryOf({ type: 'hillshade', band: 2, light })).toBe(
+      'type=hillshade&band=2&azimuth=315&altitude=45&z=2.5',
+    )
+  })
 })
 
 describe('queryOf with codes', () => {

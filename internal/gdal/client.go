@@ -36,7 +36,7 @@ var (
 
 // Check returns an error that names the first tool that is not in the PATH.
 func Check() error {
-	for _, tool := range []string{"gdalinfo", "gdal_translate", "gdalwarp", "gdaltransform"} {
+	for _, tool := range []string{"gdalinfo", "gdal_translate", "gdalwarp", "gdaltransform", "gdaldem"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			return err
 		}
@@ -89,8 +89,9 @@ func (t DataType) Is8Bit() bool { return t == Byte || t == "UInt8" }
 type Resampling string
 
 const (
-	Nearest Resampling = "near"
-	Average Resampling = "average"
+	Nearest  Resampling = "near"
+	Bilinear Resampling = "bilinear"
+	Average  Resampling = "average"
 )
 
 // CRS is a coordinate reference system.

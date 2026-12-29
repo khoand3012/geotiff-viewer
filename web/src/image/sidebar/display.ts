@@ -10,6 +10,16 @@ export type Settings =
   | { type: 'grey'; band: number; range: RangeMode; ranges: [number, number][] }
   | { type: 'ramp'; band: number; range: RangeMode; ranges: [number, number][]; colours: Colours }
   | { type: 'codes'; band: number; colors: [number, string][]; changed: CodeColours }
+  | { type: 'hillshade'; band: number; light: Light }
+
+// The light of a hillshade.
+export interface Light {
+  azimuth: number // where it comes from, in degrees from north
+  altitude: number // above the horizon, in degrees
+  z: number // the exaggeration of the elevation
+}
+
+export const firstLight: Light = { azimuth: 315, altitude: 45, z: 1 }
 
 // The colour "#rrggbb" of each code that the user changed, of one band.
 export type CodeColours = Record<number, string>
@@ -21,9 +31,19 @@ const DARK2 = '#1b9e77 #d95f02 #7570b3 #e7298a #66a61e #e6ab02 #a6761d #666666'.
 // of codes: Dark2, then the same 8 colours 1/2, 1/4, 3/4, 1/8 … of the way to
 // the lightest. 256 codes get 256 different colours, none white.
 export function startColour(index: number): string {
-  const base = DARK2[index % DARK2.length]
+  const groups = 256 / DARK2.length
+  const grey = DARK2.length - 1 // its place in Dark2: the last
+  let group = Math.floor(index / DARK2.length)
+  let place = index % DARK2.length
+  // A lighter grey looks like the grey of "Other". So its places get another
+  // colour, at a share that no group has.
+  if (place === grey && group > 0) {
+    place = (group + 1) % grey
+    group += groups
+  }
+  const base = DARK2[place]
   let share = 0
-  for (let group = Math.floor(index / DARK2.length), part = 0.5; group > 0; group >>= 1) {
+  for (let part = 0.5; group > 0; group >>= 1) {
     if (group & 1) share += part
     part /= 2
   }
@@ -66,6 +86,7 @@ export interface Draft {
   ranges: ([number, number] | null)[] // for each band; null: not known yet
   colours?: Colours // only for ramp
   changed?: CodeColours // only for codes
+  light?: Light // only for hillshade
   reset?: boolean // of automatic: also forget the chosen colours
 }
 
@@ -76,6 +97,10 @@ export function draftOf(settings: Settings): Draft {
   if (settings.type === 'codes') {
     const { type, band, changed } = settings
     return { type, bands: [band], range: 'percent', ranges: [], changed }
+  }
+  if (settings.type === 'hillshade') {
+    const { type, band, light } = settings
+    return { type, bands: [band], range: 'percent', ranges: [], light }
   }
   const bands = settings.type === 'rgb' ? settings.bands : [settings.band]
   const colours = settings.type === 'ramp' ? settings.colours : undefined
@@ -142,6 +167,14 @@ export function queryOf(settings: Settings): string {
     for (const [code, colour] of settings.colors) {
       query.append('color', `${code}:${colour.slice(1)}`)
     }
+    return query.toString()
+  }
+  if (settings.type === 'hillshade') {
+    const { azimuth, altitude, z } = settings.light
+    query.append('band', String(settings.band))
+    query.append('azimuth', String(azimuth))
+    query.append('altitude', String(altitude))
+    query.append('z', String(z))
     return query.toString()
   }
   const bands = settings.type === 'rgb' ? settings.bands : [settings.band]

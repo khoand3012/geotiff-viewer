@@ -17,6 +17,13 @@ type WarpOptions struct {
 	Quality       int  // of WebP; 0: not set
 	Lossless      bool // WebP with the exact colours
 	BestOnly      bool // fail when only a less exact method is there
+	DataType      DataType
+	NoData        *float64 // the value of the places without data
+	PixelSpace    bool     // keep the pixels: neither side has a position
+	Compress      bool     // lossless, for GeoTIFF
+	// Exact converts each position. Else GDAL may miss it by 0.125 pixel to save
+	// time, differently for each extent.
+	Exact bool
 }
 
 // standardOutput is the name that GDAL gives to its standard output.
@@ -41,6 +48,18 @@ func (c Client) warp(ctx context.Context, in Input, dst string, o WarpOptions) (
 	if o.Format != "" {
 		args = append(args, "-of", string(o.Format))
 	}
+	if o.DataType != "" {
+		args = append(args, "-ot", string(o.DataType))
+	}
+	if o.NoData != nil {
+		args = append(args, "-dstnodata", formatFloat(*o.NoData))
+	}
+	if o.PixelSpace {
+		args = append(args, "-to", "SRC_METHOD=NO_GEOTRANSFORM", "-to", "DST_METHOD=NO_GEOTRANSFORM")
+	}
+	if o.Exact {
+		args = append(args, "-et", "0")
+	}
 	if o.To != "" {
 		args = append(args, "-t_srs", string(o.To))
 	}
@@ -61,6 +80,9 @@ func (c Client) warp(ctx context.Context, in Input, dst string, o WarpOptions) (
 	}
 	if o.Lossless {
 		args = append(args, "-co", "LOSSLESS=YES")
+	}
+	if o.Compress {
+		args = append(args, "-co", "COMPRESS=DEFLATE")
 	}
 	if o.ControlPoints {
 		args = append(args, "-tps")

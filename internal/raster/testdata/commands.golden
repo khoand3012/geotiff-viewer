@@ -1543,3 +1543,291 @@ gdalwarp
   file <tmp>/display-of-codes/out/tile-12.webp
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== display of hillshade: PrepareDisplay
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/display-of-hillshade/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -colorinterp gray
+  -if GTiff
+  -mask mask,1
+  -of VRT
+  -ot Float32
+  -q
+  file <tmp>/display-of-hillshade/image/original.tif
+  file <tmp>/display-of-hillshade/image/displays/display-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -colorinterp gray
+  -if GTiff
+  -mask mask,1
+  -of VRT
+  -ot Float32
+  -q
+  file <tmp>/display-of-hillshade/image/original.tif
+  file <tmp>/display-of-hillshade/image/displays/display-*/small.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -co COMPRESS=DEFLATE
+  -dstnodata -99999
+  -of GTiff
+  -ot Float32
+  -q
+  -to SRC_METHOD=NO_GEOTRANSFORM
+  -to DST_METHOD=NO_GEOTRANSFORM
+  file <tmp>/display-of-hillshade/image/displays/display-*/small.vrt
+  file <tmp>/display-of-hillshade/image/displays/display-*/picture.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/display-of-hillshade/image/displays/display-*/picture.tif
+  file <tmp>/display-of-hillshade/image/displays/display-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -if GTiff
+  -of VRT
+  -outsize 400 400
+  -q
+  file <tmp>/display-of-hillshade/image/original.tif
+  file <tmp>/display-of-hillshade/image/displays/display-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== display of hillshade: DisplayTile, from a level
+gdalwarp
+  -dstnodata -99999
+  -et 0
+  -of GTiff
+  -ot Float32
+  -q
+  -r bilinear
+  -t_srs EPSG:3857
+  -te 1.3476152640461149e+07 1.6626570449305861e+06 1.3476766525344564e+07 1.6632709298140015e+06
+  -ts 514 514
+  file <tmp>/display-of-hillshade/image/displays/fb78095fe466414102ab685b3d19300e/level-0.vrt
+  file <tmp>/display-of-hillshade/out/hillshade-*/dem.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdaldem
+  -alt 45
+  -az 315
+  -compute_edges
+  -q
+  -s 0.9669525855032135
+  -z 2.5
+  file hillshade
+  file <tmp>/display-of-hillshade/out/hillshade-*/dem.tif
+  file <tmp>/display-of-hillshade/out/hillshade-*/shade.tif
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 1
+  -b 1
+  -b mask,1
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -q
+  -srcwin 1 1 512 512
+  file <tmp>/display-of-hillshade/out/hillshade-*/shade.tif
+  file <tmp>/display-of-hillshade/out/tile-16.webp
+  env GDAL_PAM_ENABLED=NO
+== display of hillshade: DisplayTile, from the base
+gdalwarp
+  -dstnodata -99999
+  -et 0
+  -of GTiff
+  -ot Float32
+  -q
+  -r average
+  -t_srs EPSG:3857
+  -te 1.3472465748174954e+07 1.6534666866078607e+06 1.34822879063096e+07 1.6632888447425058e+06
+  -ts 514 514
+  file <tmp>/display-of-hillshade/image/displays/fb78095fe466414102ab685b3d19300e/base.vrt
+  file <tmp>/display-of-hillshade/out/hillshade-*/dem.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdaldem
+  -alt 45
+  -az 315
+  -compute_edges
+  -q
+  -s 0.9669525855032135
+  -z 2.5
+  file hillshade
+  file <tmp>/display-of-hillshade/out/hillshade-*/dem.tif
+  file <tmp>/display-of-hillshade/out/hillshade-*/shade.tif
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 1
+  -b 1
+  -b mask,1
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -q
+  -srcwin 1 1 512 512
+  file <tmp>/display-of-hillshade/out/hillshade-*/shade.tif
+  file <tmp>/display-of-hillshade/out/tile-12.webp
+  env GDAL_PAM_ENABLED=NO
+== display of hillshade without a place: PrepareDisplay
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/display-of-hillshade-without-a-place/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -a_srs EPSG:3857
+  -a_ullr 0 0 400 -400
+  -b 1
+  -colorinterp gray
+  -if GTiff
+  -mask mask,1
+  -of VRT
+  -ot Float32
+  -q
+  file <tmp>/display-of-hillshade-without-a-place/image/original.tif
+  file <tmp>/display-of-hillshade-without-a-place/image/displays/display-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -a_nodata none
+  -b 1
+  -colorinterp gray
+  -if GTiff
+  -mask mask,1
+  -of VRT
+  -ot Float32
+  -q
+  file <tmp>/display-of-hillshade-without-a-place/image/original.tif
+  file <tmp>/display-of-hillshade-without-a-place/image/displays/display-*/small.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalwarp
+  -co COMPRESS=DEFLATE
+  -dstnodata -99999
+  -of GTiff
+  -ot Float32
+  -q
+  -to SRC_METHOD=NO_GEOTRANSFORM
+  -to DST_METHOD=NO_GEOTRANSFORM
+  file <tmp>/display-of-hillshade-without-a-place/image/displays/display-*/small.vrt
+  file <tmp>/display-of-hillshade-without-a-place/image/displays/display-*/picture.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/display-of-hillshade-without-a-place/image/displays/display-*/picture.tif
+  file <tmp>/display-of-hillshade-without-a-place/image/displays/display-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -a_srs EPSG:3857
+  -a_ullr 0 0 400 -400
+  -if GTiff
+  -of VRT
+  -outsize 400 400
+  -q
+  file <tmp>/display-of-hillshade-without-a-place/image/original.tif
+  file <tmp>/display-of-hillshade-without-a-place/image/displays/display-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== display of hillshade without a place: DisplayTile, from a level
+gdalwarp
+  -dstnodata -99999
+  -et 0
+  -of GTiff
+  -ot Float32
+  -q
+  -r bilinear
+  -t_srs EPSG:3857
+  -te 152.72476549936243 -229.46037592627766 229.46037592627766 -152.72476549936243
+  -ts 514 514
+  file <tmp>/display-of-hillshade-without-a-place/image/displays/fb78095fe466414102ab685b3d19300e/level-0.vrt
+  file <tmp>/display-of-hillshade-without-a-place/out/hillshade-*/dem.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdaldem
+  -alt 45
+  -az 315
+  -compute_edges
+  -q
+  -s 1
+  -z 1
+  file hillshade
+  file <tmp>/display-of-hillshade-without-a-place/out/hillshade-*/dem.tif
+  file <tmp>/display-of-hillshade-without-a-place/out/hillshade-*/shade.tif
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 1
+  -b 1
+  -b mask,1
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -q
+  -srcwin 1 1 512 512
+  file <tmp>/display-of-hillshade-without-a-place/out/hillshade-*/shade.tif
+  file <tmp>/display-of-hillshade-without-a-place/out/tile-19.webp
+  env GDAL_PAM_ENABLED=NO
+== display of hillshade without a place: DisplayTile, from the base
+gdalwarp
+  -dstnodata -99999
+  -et 0
+  -of GTiff
+  -ot Float32
+  -q
+  -r average
+  -t_srs EPSG:3857
+  -te -2.388657133911758 -1225.3811096967318 1225.3811096967318 2.388657133911758
+  -ts 514 514
+  file <tmp>/display-of-hillshade-without-a-place/image/displays/fb78095fe466414102ab685b3d19300e/base.vrt
+  file <tmp>/display-of-hillshade-without-a-place/out/hillshade-*/dem.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdaldem
+  -alt 45
+  -az 315
+  -compute_edges
+  -q
+  -s 1
+  -z 1
+  file hillshade
+  file <tmp>/display-of-hillshade-without-a-place/out/hillshade-*/dem.tif
+  file <tmp>/display-of-hillshade-without-a-place/out/hillshade-*/shade.tif
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 1
+  -b 1
+  -b mask,1
+  -co QUALITY=80
+  -colorinterp red,green,blue,alpha
+  -of WEBP
+  -q
+  -srcwin 1 1 512 512
+  file <tmp>/display-of-hillshade-without-a-place/out/hillshade-*/shade.tif
+  file <tmp>/display-of-hillshade-without-a-place/out/tile-15.webp
+  env GDAL_PAM_ENABLED=NO

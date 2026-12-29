@@ -121,7 +121,7 @@ func parseDisplay(query url.Values) (domain.Display, bool) {
 	for name := range query {
 		switch name {
 		case "type", "band", "min", "max", "color":
-		case "ramp", "reverse", "limits":
+		case "ramp", "reverse", "limits", "azimuth", "altitude", "z":
 			// Once, and with a value.
 			if len(query[name]) != 1 || query.Get(name) == "" {
 				return d, false
@@ -150,6 +150,29 @@ func parseDisplay(query url.Values) (domain.Display, bool) {
 			return d, false
 		}
 		d.Ranges = append(d.Ranges, [2]float64{low, high})
+	}
+	// A hillshade has all three, and no other type has one. A missing number
+	// must not count as 0.
+	want := 0
+	if d.Type == domain.DisplayHillshade {
+		want = 3
+	}
+	given := 0
+	for name, to := range map[string]*float64{
+		"azimuth": &d.Light.Azimuth, "altitude": &d.Light.Altitude, "z": &d.Light.Exaggeration,
+	} {
+		if !query.Has(name) {
+			continue
+		}
+		v, err := strconv.ParseFloat(query.Get(name), 64)
+		if err != nil {
+			return d, false
+		}
+		*to = v
+		given++
+	}
+	if given != want {
+		return d, false
 	}
 	d.Ramp = query.Get("ramp")
 	if query.Has("reverse") {

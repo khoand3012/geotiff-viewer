@@ -379,10 +379,13 @@ func (r Renderer) writeLevels(ctx context.Context, tmp string, info domain.Info,
 	}
 }
 
-// writeLevel writes a VRT of picture bands and mask that points to source.
+// writeLevel writes a VRT that points to source: of picture bands and mask, or,
+// when o has a data type, of the values as they are.
 func (r Renderer) writeLevel(ctx context.Context, in gdal.Input, dst, source string, o gdal.TranslateOptions) error {
-	o.Format, o.DataType = gdal.VRT, gdal.Byte
-	o.RemoveNoData, o.RGBA = true, true
+	o.Format, o.RemoveNoData = gdal.VRT, true
+	if o.DataType == "" {
+		o.DataType, o.RGBA = gdal.Byte, true
+	}
 	if err := r.gdal().Translate(ctx, in, dst, o); err != nil {
 		return err
 	}

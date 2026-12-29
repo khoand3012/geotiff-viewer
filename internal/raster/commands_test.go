@@ -29,9 +29,10 @@ var optionValues = map[string]int{
 	"-ot": 1, "-output_xy": 0, "-outsize": 2, "-q": 0, "-r": 1,
 	"-scale_1": 4, "-scale_2": 4, "-scale_3": 4, "-srcwin": 4, "-t_srs": 1,
 	"-stats": 0, "-te": 4, "-to": 1, "-tps": 0, "-ts": 2,
+	"-alt": 1, "-az": 1, "-et": 1, "-compute_edges": 0, "-dstnodata": 1, "-s": 1, "-z": 1,
 }
 
-var randomPart = regexp.MustCompile(`\b(render|map|region|band|stats|display)-[0-9]+`)
+var randomPart = regexp.MustCompile(`\b(render|map|region|band|stats|display|hillshade)-[0-9]+`)
 
 // commandText writes one command in a form that does not change between runs.
 // GDAL does not use the order of different options, so they are sorted. A
@@ -326,6 +327,10 @@ func TestCommands(t *testing.T) {
 		"-gcp", "300", "150", "120.5", "14.75"), greyDisplay(1, 0, 2))
 	shown("display of classes", testdata("scene_c_utm.tif"), rampDisplay("viridis", 0, 255, 100, 200))
 	shown("display of codes", testdata("scene_c_utm.tif"), codesDisplay(1, 9))
+	shown("display of hillshade", testdata("scene_c_utm.tif"),
+		hillshadeDisplay(domain.Light{Azimuth: 315, Altitude: 45, Exaggeration: 2.5}))
+	// Without a real place, the latitude does not count.
+	shown("display of hillshade without a place", testdata("scene_a_no_crs.tif"), hillshadeDisplay(northWest))
 
 	got := text.String()
 	golden := filepath.Join("testdata", "commands.golden")
