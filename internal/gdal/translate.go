@@ -34,6 +34,7 @@ type TranslateOptions struct {
 	AssignCRS     CRS         // the result has this CRS, without a conversion
 	Corners       *[4]float64 // west, north, east, south: where the result is
 	Resampling    Resampling
+	NoOverviews   bool // read the full image, not its small copies: they can hold averages
 	RemoveNoData  bool
 	RGBA          bool // mark the four bands as red, green, blue and alpha
 	Quality       int  // of WebP; 0: not set
@@ -43,6 +44,9 @@ type TranslateOptions struct {
 // Translate writes the image of in to the file dst.
 func (c Client) Translate(ctx context.Context, in Input, dst string, o TranslateOptions) error {
 	args := in.args()
+	if o.NoOverviews {
+		args = append(args, "-oo", "OVERVIEW_LEVEL=NONE")
+	}
 	if o.Format != "" {
 		args = append(args, "-of", string(o.Format))
 	}

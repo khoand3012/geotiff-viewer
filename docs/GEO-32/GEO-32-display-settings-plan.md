@@ -108,8 +108,8 @@ func (r Renderer) BandNumbers(ctx context.Context, src, dir string, band int) (d
 func (s *Service) BandNumbers(ctx context.Context, img domain.Image, band int) (domain.BandNumbers, error)
 ```
 
-- [ ] **Step 1: Failing tests of `domain.Codes`:** sorted without repeats; skips mask 0, NaN and infinite; nil for `1.5`; 256 values give a list, 257 give nil; negative codes work.
-- [ ] **Step 2: Run** `go test ./internal/domain`. Expected: FAIL, `Codes` is undefined. **Implement, run again:** PASS.
+- [x] **Step 1: Failing tests of `domain.Codes`:** sorted without repeats; skips mask 0, NaN and infinite; nil for `1.5`; 256 values give a list, 257 give nil; negative codes work.
+- [x] **Step 2: Run** `go test ./internal/domain`. Expected: FAIL, `Codes` is undefined. **Implement, run again:** PASS.
 - [ ] **Step 3: Failing test of `gdal.Statistics`** on a small Float32 file with known values and NoData: exact min, max and mean. `ok` is false for a file with only NoData. There `gdalinfo` succeeds with exit code 0 and leaves the numbers out, so decide from the output, not from the code.
 - [ ] **Step 4: Implement.** First make a VRT of one band with its mask: `gdal_translate -of VRT -b N -mask mask,N -a_nodata none`. Then `gdalinfo -json -stats` on it, so that the other bands are not read. The fields are `minimum`, `maximum`, `mean` and `stdDev` of the band. Checked on a file with an internal mask: the masked pixels are left out. Test this too.
 - [ ] **Step 5: Failing tests of `raster.BandNumbers`:** a 16-bit file, a file with an internal mask, a file with NaN; `codes` of a file with averaged overviews has only the real codes (make it with `gdaladdo -r average` through `gdaltest`); the second call runs no command (count with `trace`); a failure leaves no file in `bands/`.

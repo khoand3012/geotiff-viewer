@@ -21,6 +21,7 @@ func TestTranslateArgs(t *testing.T) {
 		{"zero", own, gdal.TranslateOptions{}, "-q src dst"},
 		{"TIFF only", gdal.Input{Path: "src", TIFFOnly: true}, gdal.TranslateOptions{}, "-q -if GTiff src dst"},
 		{"format", own, gdal.TranslateOptions{Format: gdal.ENVI}, "-q -of ENVI src dst"},
+		{"no overviews", own, gdal.TranslateOptions{NoOverviews: true}, "-q -oo OVERVIEW_LEVEL=NONE src dst"},
 		{"data type", own, gdal.TranslateOptions{DataType: gdal.Float64}, "-q -ot Float64 src dst"},
 		{"bands", own, gdal.TranslateOptions{Bands: []gdal.Band{{Number: 3}, {Number: 1}, {Number: 3, Mask: true}}},
 			"-q -b 3 -b 1 -b mask,3 src dst"},
