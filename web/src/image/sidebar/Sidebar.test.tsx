@@ -21,7 +21,7 @@ const layers: Layers = {
   remove: vi.fn(),
   setVisible: vi.fn(),
   move: vi.fn(),
-  setDisplay: vi.fn(),
+  requestDisplay: vi.fn(),
 }
 
 const images: Images = {
@@ -213,7 +213,16 @@ describe('what is open over the tab Layers', () => {
   const one: Layers = {
     ...layers,
     layers: [
-      { image, visible: true, placement: 'loading', settings: { type: 'automatic' }, display: null },
+      {
+        image,
+        visible: true,
+        placement: 'loading',
+        settings: { type: 'automatic' },
+        display: null,
+        numbers: {},
+        pending: null,
+        failure: null,
+      },
     ],
   }
 

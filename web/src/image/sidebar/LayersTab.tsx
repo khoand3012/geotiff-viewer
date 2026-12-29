@@ -40,7 +40,7 @@ interface Menu {
 }
 
 export default function LayersTab({
-  layers: { layers, remove, setVisible, move, setDisplay },
+  layers: { layers, remove, setVisible, move, requestDisplay },
   onZoom,
   hidden = false,
 }: Props) {
@@ -155,7 +155,7 @@ export default function LayersTab({
           key={panel.id}
           layer={panelLayer}
           hidden={hidden}
-          onChange={(settings, display) => setDisplay(panel.id, settings, display)}
+          onChange={(draft) => requestDisplay(panel.id, draft)}
           onClose={closePanel}
         />
       )}
@@ -282,6 +282,11 @@ function Row({ layer, onMenu, onZoom, onVisible, onRemove, onDisplay }: RowProps
       <div className="min-w-0 flex-1 text-[0.875rem] wrap-anywhere">
         <span>{name}</span>
         {status && <span className="block text-[0.75rem] text-muted">{status}</span>}
+        {layer.failure && (
+          <span className="message block text-[0.75rem]" role="alert">
+            {layer.failure}
+          </span>
+        )}
       </div>
       {placed?.reason && (
         // As in QGIS: the place of this layer is not real.

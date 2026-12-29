@@ -1,11 +1,11 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BandNumbers, ImageRecord } from '../../shared/api.ts'
 import DisplayPanel from './DisplayPanel.tsx'
-import type { Layer } from './layers.ts'
+import { useLayers } from './layers.ts'
 
 const image: ImageRecord = {
   id: 'abc',
@@ -56,6 +56,8 @@ beforeEach(() => {
     vi.fn<typeof fetch>(
       (url, init) =>
         new Promise<Response>((resolve, reject) => {
+          // The position of the layer is not part of these tests.
+          if (String(url).endsWith('/map')) return
           const signal = init!.signal!
           if (abortFails) signal.addEventListener('abort', () => reject(signal.reason))
           requests.push({
@@ -83,35 +85,42 @@ beforeEach(() => {
   onClose.mockReset()
 })
 
-// The panel with a layer that keeps what the panel gives it.
-function Panel({ start }: { start: Layer }) {
-  const [layer, setLayer] = useState(start)
+// The panel with the real layers, which outlive it. onChange gets what the map
+// gets.
+function Panel({ record }: { record: ImageRecord }) {
+  const layers = useLayers(record)
+  const [open, setOpen] = useState(true)
+  const layer = layers.layers[0]
+  const { settings, display } = layer
+  const before = useRef({ settings, display })
+  useEffect(() => {
+    if (before.current.settings === settings && before.current.display === display) return
+    before.current = { settings, display }
+    onChange(settings, display)
+  }, [settings, display])
+
+  if (!open) return <button onClick={() => setOpen(true)}>Open again</button>
   return (
     <DisplayPanel
       layer={layer}
       hidden={false}
-      onChange={(settings, display) => {
-        onChange(settings, display)
-        setLayer((old) => ({ ...old, settings, display }))
+      onChange={(draft) => layers.requestDisplay(record.id, draft)}
+      onClose={() => {
+        onClose()
+        setOpen(false)
       }}
-      onClose={onClose}
     />
   )
 }
 
-function show(more: Partial<Layer> = {}, record: Partial<ImageRecord> = {}) {
-  const layer: Layer = {
-    image: { ...image, ...record },
-    visible: true,
-    placement: 'loading',
-    settings: { type: 'automatic' },
-    display: null,
-    ...more,
-  }
+function show(record: Partial<ImageRecord> = {}) {
   const user = userEvent.setup()
-  const view = render(<Panel start={layer} />)
+  const view = render(<Panel record={{ ...image, ...record }} />)
   return { user, view }
 }
+
+const back = () => fireEvent.click(screen.getByRole('button', { name: 'Back to the layers' }))
+const openAgain = () => fireEvent.click(screen.getByRole('button', { name: 'Open again' }))
 
 const select = (name: string) => screen.getByRole('combobox', { name })
 const field = (name: string) => screen.getByRole('textbox', { name })
@@ -153,6 +162,8 @@ async function grey() {
   return shown
 }
 
+const failure = 'This display could not be made. Please try again.'
+
 describe('the panel', () => {
   it('starts with automatic, without a request', () => {
     show()
@@ -167,7 +178,7 @@ describe('the panel', () => {
   })
 
   it('offers no colour for one band', () => {
-    show({}, { band_count: 1, band_names: [] })
+    show({ band_count: 1, band_names: [] })
 
     expect(screen.getByRole('option', { name: 'Colour' })).toBeDisabled()
     expect(screen.getByRole('option', { name: 'Grey' })).toBeEnabled()
@@ -337,8 +348,6 @@ describe('the panel', () => {
     expect(displayed()).toEqual(['type=grey&band=3&min=7&max=7'])
   })
 
-  const failure = 'This display could not be made. Please try again.'
-
   it.each([
     ['no answer for the numbers', (r: Request) => r.fail(), failure],
     ['an error for the numbers', (r: Request) => r.answer({ error: 'Internal.' }, 500), failure],
@@ -414,7 +423,7 @@ describe('the panel', () => {
     expect(requests).toHaveLength(1)
   })
 
-  it('cancels its request when it closes, and a late answer changes nothing', async () => {
+  it('cancels its request when the viewer closes, and a late answer changes nothing', async () => {
     abortFails = false
     const { view } = await grey()
     choose('Range', 'minmax')
@@ -428,20 +437,184 @@ describe('the panel', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('shows the settings of the display that is on the map', async () => {
-    show({
-      settings: { type: 'grey', band: 4, range: 'fixed', ranges: [[7, 7]] },
-      display: answer,
-    })
+  it('applies a typed number with Escape, as with the button back', async () => {
+    await grey()
+    type('Max', '40')
+
+    fireEvent.keyDown(field('Max'), { key: 'Escape' })
+
+    expect(onClose).toHaveBeenCalledOnce()
+    await giveNumbers()
+    expect(displayed()).toEqual(['type=grey&band=1&min=2&max=40'])
+  })
+
+  it('sends a number again with Enter after a failure, and not when the field is left', async () => {
+    await grey()
+    type('Max', '40')
+    enter('Max')
+    await giveNumbers()
+    await last().answer({ error: 'Internal.' }, 500)
+    requests = []
+    answered = 0
+
+    expect(field('Max')).toHaveValue('40')
+    leave('Max')
+    expect(requests).toEqual([])
+
+    enter('Max')
+    await giveNumbers()
+    expect(displayed()).toEqual(['type=grey&band=1&min=2&max=40'])
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['Type', 'rgb', 'grey'],
+    ['Band', '2', '1'],
+    ['Range', 'minmax', 'percent'],
+  ])('shows the display of the map again after a failed change of %s', async (name, next, old) => {
+    await grey()
+    choose(name, next)
+    await giveNumbers()
+
+    await last().answer({ error: 'Internal.' }, 500)
+
+    expect(select(name)).toHaveValue(old)
+    expect(field('Max')).toHaveValue('500')
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    // So the same choice can be made again.
+    choose(name, next)
+    expect(select(name)).toHaveValue(next)
+  })
+
+  it('has one status element that stays, for both texts', async () => {
+    show()
+    const status = screen.getByRole('status')
+    expect(status).toBeEmptyDOMElement()
+
+    choose('Type', 'grey')
+    expect(status).toHaveTextContent('Loading…')
+    await giveNumbers({ min: 7, max: 7, low: 7, high: 7 })
+    await last().answer(answer)
+
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status).toHaveTextContent('This band has only one value.')
+    expect(status).not.toHaveTextContent('Loading…')
+  })
+
+  it('shows the settings of the display that is on the map when it is opened again', async () => {
+    show()
+    choose('Type', 'grey')
+    choose('Band', '4')
+    await giveNumbers({ min: 7, max: 7, low: 7, high: 7 })
+    await last().answer(answer)
+    requests = []
+
+    back()
+    openAgain()
 
     expect(select('Type')).toHaveValue('grey')
     expect(select('Band')).toHaveValue('4')
-    expect(select('Range')).toHaveValue('fixed')
     expect(field('Min')).toHaveValue('7')
-    // The numbers are asked for, for the message.
-    await giveNumbers({ min: 7, max: 7 })
-    expect(screen.getByText('This band has only one value.')).toBeInTheDocument()
-    expect(displayed()).toEqual([])
+    expect(screen.getByRole('status')).toHaveTextContent('This band has only one value.')
+    expect(requests).toEqual([])
+  })
+
+  it.each([
+    ['the button back', () => (leave('Max'), back())],
+    ['Escape', () => fireEvent.keyDown(field('Max'), { key: 'Escape' })],
+  ])('puts a typed number on the map after %s', async (_, goBack) => {
+    await grey()
+    type('Max', '40')
+
+    goBack()
+    expect(screen.queryByRole('group')).not.toBeInTheDocument()
+    await giveNumbers()
+    expect(last().signal.aborted).toBe(false)
+    await last().answer(answer)
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ range: 'fixed', ranges: [[2, 40]] }),
+      answer,
+    )
+  })
+
+  it.each(['1', 'ten'])('drops "%s" when it goes back and cannot apply it', async (text) => {
+    await grey()
+    type('Max', text)
+
+    fireEvent.keyDown(field('Max'), { key: 'Escape' })
+    openAgain()
+
+    expect(field('Max')).toHaveValue('500')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(requests).toEqual([])
+  })
+
+  it('shows the settings of a running request when it is opened again', async () => {
+    abortFails = false
+    await grey()
+    choose('Range', 'minmax')
+    await giveNumbers()
+    const older = last()
+
+    back()
+    openAgain()
+
+    expect(select('Range')).toHaveValue('minmax')
+    expect(field('Max')).toHaveValue('1000')
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…')
+
+    choose('Range', 'stddev')
+    await giveNumbers()
+    await last().answer({ ...answer, tiles: '/newer' })
+    await older.answer({ ...answer, tiles: '/older' })
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ range: 'stddev' }),
+      { ...answer, tiles: '/newer' },
+    )
+  })
+
+  it('keeps the message of a failure while it was closed', async () => {
+    await grey()
+    type('Max', '40')
+    enter('Max')
+    await giveNumbers()
+    back()
+
+    await last().answer({ error: 'Internal.' }, 500)
+    openAgain()
+
+    // The display that is on the map.
+    expect(select('Range')).toHaveValue('percent')
+    expect(field('Max')).toHaveValue('500')
+    expect(screen.getByRole('alert')).toHaveTextContent(failure)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // The numbers of the first band are not there yet.
+  it('lets a slow old answer for the numbers change nothing', async () => {
+    abortFails = false
+    show()
+    choose('Type', 'grey')
+    const old = last()
+    choose('Band', '2')
+    await last().answer(numbers(2))
+    await last().answer(answer)
+    requests = []
+
+    await old.answer(numbers(3, { min: 9, max: 9, low: 9, high: 9 }))
+
+    expect(select('Band')).toHaveValue('2')
+    expect(field('Max')).toHaveValue('1000')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(requests).toEqual([])
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ band: 2 }),
+      answer,
+    )
   })
 
   it('goes back with the button', async () => {

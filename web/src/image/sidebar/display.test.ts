@@ -22,6 +22,21 @@ describe('rangeOf', () => {
   })
 })
 
+describe('rangeOf rounds the automatic ranges', () => {
+  const range = (low: number, high: number) => rangeOf('percent', { ...numbers, low, high })
+
+  it.each([
+    ['to a thousandth of the span', 201.12431056543, 743.1808970777499, [201.1, 743.2]],
+    ['without a tail of the floating point', 0.1 + 0.2, 0.7000000000000001, [0.3, 0.7]],
+    ['and keeps whole numbers whole', 80, 716, [80, 716]],
+    ['also to tens for a wide span', 3.2, 65535, [0, 65540]],
+    ['also below zero', -12.3456789, -2.3456789, [-12.35, -2.35]],
+    ['but not without a span', 7.123456789, 7.123456789, [7.123456789, 7.123456789]],
+  ])('%s', (_, low, high, rounded) => {
+    expect(range(low, high)).toEqual(rounded)
+  })
+})
+
 describe('queryOf', () => {
   it('is empty for automatic', () => {
     expect(queryOf({ type: 'automatic' })).toBe('')

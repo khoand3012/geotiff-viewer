@@ -48,6 +48,9 @@ const layer = (id: string, more: Partial<Layer> = {}): Layer => ({
   placement: placed(),
   settings: { type: 'automatic' },
   display: null,
+  numbers: {},
+  pending: null,
+  failure: null,
   ...more,
 })
 
@@ -58,7 +61,7 @@ function fakeLayers(layers: Layer[]) {
     remove: vi.fn(),
     setVisible: vi.fn(),
     move: vi.fn(),
-    setDisplay: vi.fn(),
+    requestDisplay: vi.fn(),
   }
 }
 
@@ -768,13 +771,37 @@ describe('the panel "Display"', () => {
     expect(list()).toBeInTheDocument()
   })
 
+  it('shows below the name why the display of a layer could not be made', () => {
+    const failure = 'This display could not be made. Please try again.'
+    show(layer('river', { failure }), layer('b'))
+
+    expect(within(row('river.tif')).getByRole('alert')).toHaveTextContent(failure)
+    expect(within(row('b.tif')).queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  // jsdom can give the focus to a hidden element; a browser cannot.
+  it('shows the list before the focus goes back to it', async () => {
+    const { user } = show(layer('river'))
+    await user.click(button())
+    const hidden: boolean[] = []
+    const opener = screen.getByRole('button', { name: 'Display of river.tif', hidden: true })
+    opener.addEventListener('focus', () => hidden.push(opener.closest('[hidden]') !== null))
+
+    pressEscape(screen.getByRole('combobox', { name: 'Type' }))
+
+    expect(hidden).toEqual([false])
+  })
+
   it('changes the display of its own layer', async () => {
     const { user, fake } = show(layer('b'), layer('river'))
     await user.click(button())
 
     await user.click(screen.getByRole('button', { name: 'Reset' }))
 
-    expect(fake.setDisplay).toHaveBeenCalledExactlyOnceWith('river', { type: 'automatic' }, null)
+    expect(fake.requestDisplay).toHaveBeenCalledExactlyOnceWith(
+      'river',
+      expect.objectContaining({ type: 'automatic' }),
+    )
   })
 })
 

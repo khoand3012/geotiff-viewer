@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageRecord, Placement } from '../../shared/api.ts'
-import type { Settings } from './display.ts'
+import type { Draft } from './display.ts'
 import { useLayers } from './layers.ts'
 
 function record(id: string): ImageRecord {
@@ -90,6 +90,9 @@ describe('useLayers', () => {
         placement: 'loading',
         settings: { type: 'automatic' },
         display: null,
+        numbers: {},
+        pending: null,
+        failure: null,
       },
     ])
     expect(urls()).toEqual(['/api/images/a/map'])
@@ -322,34 +325,59 @@ describe('useLayers', () => {
 })
 
 describe('the display of a layer', () => {
-  const grey: Settings = { type: 'grey', band: 1, range: 'fixed', ranges: [[0, 10]] }
-  const drawn = { tiles: '/api/images/a/tiles/{z}/{x}/{y}?v=1&type=grey', legend: null }
-  const displayOf = (result: ReturnType<typeof show>['result'], id: string) => {
-    const { settings, display } = result.current.layers.find((layer) => layer.image.id === id)!
-    return { settings, display }
+  const grey: Draft = { type: 'grey', bands: [1], range: 'fixed', ranges: [[0, 10]] }
+  const settings = { type: 'grey', band: 1, range: 'fixed', ranges: [[0, 10]] }
+  const drawn = { tiles: '/api/images/b/tiles/{z}/{x}/{y}?v=1&type=grey', legend: null }
+  const numbers = { min: 1, max: 9, mean: 5, stddev: 2, low: 2, high: 8, codes: null }
+  const layerOf = (result: ReturnType<typeof show>['result'], id: string) =>
+    result.current.layers.find((layer) => layer.image.id === id)!
+  const automatic = { settings: { type: 'automatic' }, display: null, pending: null, failure: null }
+
+  // Answers the requests for the numbers and then for the display.
+  async function answerDisplay() {
+    await requests.at(-1)!.answer(Response.json(numbers))
+    await requests.at(-1)!.answer(Response.json(drawn))
   }
-  const automatic = { settings: { type: 'automatic' }, display: null }
 
-  it('is automatic for a new layer, and changes for one layer only', () => {
+  it('is automatic for a new layer, and changes for one layer only', async () => {
     const { result } = showThree()
-    expect(displayOf(result, 'a')).toEqual(automatic)
+    expect(layerOf(result, 'a')).toMatchObject(automatic)
 
-    act(() => result.current.setDisplay('b', grey, drawn))
+    act(() => result.current.requestDisplay('b', grey))
+    expect(layerOf(result, 'b')).toMatchObject({ ...automatic, pending: grey })
+    await answerDisplay()
 
-    expect(displayOf(result, 'b')).toEqual({ settings: grey, display: drawn })
-    expect(displayOf(result, 'a')).toEqual(automatic)
-    expect(displayOf(result, 'c')).toEqual(automatic)
+    expect(layerOf(result, 'b')).toMatchObject({ settings, display: drawn, pending: null })
+    expect(layerOf(result, 'a')).toMatchObject(automatic)
+    expect(layerOf(result, 'c')).toMatchObject(automatic)
   })
 
-  it('is automatic again for a layer that is added again', () => {
+  it('keeps the display after a failure, until the next change', async () => {
     const { result } = showThree()
-    act(() => result.current.setDisplay('b', grey, drawn))
+
+    act(() => result.current.requestDisplay('b', grey))
+    await requests.at(-1)!.fail()
+
+    expect(layerOf(result, 'b')).toMatchObject({
+      ...automatic,
+      failure: 'This display could not be made. Please try again.',
+    })
+    act(() => result.current.requestDisplay('b', grey))
+    expect(layerOf(result, 'b').failure).toBeNull()
+  })
+
+  it('never gives an old answer to a layer that is removed and added again', async () => {
+    abortFails = false
+    const { result } = showThree()
+    act(() => result.current.requestDisplay('b', grey))
+    const old = requests.at(-1)!
 
     act(() => result.current.remove('b'))
-    // Too late for the layer that is gone: it changes nothing.
-    act(() => result.current.setDisplay('b', grey, drawn))
+    expect(old.signal.aborted).toBe(true)
     act(() => result.current.add(record('b')))
+    await old.answer(Response.json(numbers))
 
-    expect(displayOf(result, 'b')).toEqual(automatic)
+    expect(layerOf(result, 'b')).toMatchObject({ ...automatic, numbers: {} })
+    expect(urls().filter((url) => url.includes('/display?'))).toEqual([])
   })
 })

@@ -1,37 +1,14 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
-import {
-  ApiError,
-  getBand,
-  getDisplay,
-  type BandNumbers,
-  type DisplayAnswer,
-} from '../../shared/api.ts'
 import IconButton from '../../shared/IconButton.tsx'
-import { queryOf, rangeOf, startBands, type RangeMode, type Settings } from './display.ts'
+import { automatic, draftOf, startBands, type Draft, type RangeMode } from './display.ts'
 import type { Layer } from './layers.ts'
 
 interface Props {
   layer: Layer
   hidden: boolean // its tab is not shown
-  onChange(settings: Settings, display: DisplayAnswer | null): void // the map shows it
+  onChange(draft: Draft): void // to put it on the map
   onClose(): void
-}
-
-// What the controls show. It can differ from what is on the map.
-interface Draft {
-  type: Settings['type']
-  bands: number[] // red, green and blue, or the one band
-  range: RangeMode
-  ranges: ([number, number] | null)[] // for each band; null: not known yet
-}
-
-const automatic: Draft = { type: 'automatic', bands: [], range: 'percent', ranges: [] }
-
-function draftOf(settings: Settings): Draft {
-  if (settings.type === 'automatic') return automatic
-  const bands = settings.type === 'rgb' ? settings.bands : [settings.band]
-  return { type: settings.type, bands, range: settings.range, ranges: settings.ranges }
 }
 
 const CHANNELS = ['Red', 'Green', 'Blue']
@@ -64,80 +41,26 @@ function Choice({ label, onValue, ...select }: ChoiceProps) {
 
 // The settings of the display of one layer, in place of the list of layers.
 export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props) {
-  const { id, original_name: name, band_count, band_names } = layer.image
-  const [draft, setDraft] = useState(() => draftOf(layer.settings))
-  const [numbers, setNumbers] = useState<Record<number, BandNumbers>>({})
+  const { original_name: name, band_count, band_names } = layer.image
+  // The last settings with a typed number. After a failure, its field keeps it.
+  const [kept, setKept] = useState<Draft | null>(null)
   // The texts of the fields that were typed in, but are not applied.
   const [typed, setTyped] = useState<Record<string, string>>({})
-  const [message, setMessage] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
-  const running = useRef<AbortController | null>(null)
+  const [wrongOrder, setWrongOrder] = useState(false)
   const first = useRef<HTMLSelectElement>(null)
 
   useEffect(() => first.current!.focus(), [])
 
-  // A closed panel changes nothing: its layer can be gone.
-  useEffect(() => () => running.current?.abort(), [])
+  // After another failed change, the controls show the display of the map, so
+  // that the same choice can be made again.
+  const failed = layer.failure !== null ? kept : null
+  const draft = layer.pending ?? failed ?? draftOf(layer.settings)
 
-  // For a display that is already on the map, only for the message about a band
-  // with one value. A failure says nothing: the map has the display.
-  const [opened] = useState(draft.bands)
-  useEffect(() => {
-    const controller = new AbortController()
-    for (const band of new Set(opened)) {
-      getBand(id, band, controller.signal).then(
-        (got) => setNumbers((old) => ({ ...old, [band]: got })),
-        () => {},
-      )
-    }
-    return () => controller.abort()
-  }, [id, opened])
-
-  // Cancels the running request, and shows the new settings on the map.
-  async function apply(next: Draft) {
-    running.current?.abort()
-    setDraft(next)
+  function apply(next: Draft, fromNumber = false) {
+    setKept(fromNumber ? next : null)
     setTyped({})
-    setMessage(null)
-    const { type, bands, range } = next
-    setLoading(type !== 'automatic')
-    if (type === 'automatic') return onChange({ type }, null)
-
-    const controller = new AbortController()
-    running.current = controller
-    const { signal } = controller
-    try {
-      const unique = [...new Set(bands)]
-      const got = await Promise.all(
-        unique.map((band) => numbers[band] ?? getBand(id, band, signal)),
-      )
-      if (signal.aborted) return
-      const known = Object.fromEntries(unique.map((band, i) => [band, got[i]]))
-      setNumbers((old) => ({ ...old, ...known }))
-      const ranges = bands.map((band, i) =>
-        range === 'fixed'
-          ? (next.ranges[i] ?? rangeOf('percent', known[band]))
-          : rangeOf(range, known[band]),
-      )
-      setDraft({ ...next, ranges })
-      const settings: Settings =
-        type === 'rgb'
-          ? { type, bands: bands as [number, number, number], range, ranges }
-          : { type, band: bands[0], range, ranges }
-      const display = await getDisplay(id, queryOf(settings), signal)
-      if (signal.aborted) return
-      setLoading(false)
-      onChange(settings, display)
-    } catch (error) {
-      if (signal.aborted) return
-      setLoading(false)
-      // The server's own text only says more for a band without values.
-      setMessage(
-        error instanceof ApiError && error.status === 422
-          ? error.message
-          : 'This display could not be made. Please try again.',
-      )
-    }
+    setWrongOrder(false)
+    onChange(next)
   }
 
   function chooseType(type: Draft['type']) {
@@ -161,11 +84,13 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
     })
   }
 
-  // A field was left, or got Enter.
-  function commit(channel: number, end: number) {
+  // A field was left, or got Enter or Escape.
+  function commit(channel: number, end: number, enter = false) {
     const range = draft.ranges[channel]
     const key = `${channel}-${end}`
-    if (!range || typed[key] === undefined) return
+    // Enter also sends the same numbers again after a failure.
+    const again = enter && layer.failure !== null
+    if (!range || (typed[key] === undefined && !again)) return
     const numberOf = (text: string | undefined) =>
       text?.trim() && Number.isFinite(Number(text)) ? Number(text) : null
     const pair = range.map((old, i) => numberOf(typed[`${channel}-${i}`]) ?? old) as [
@@ -175,15 +100,15 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
     const same = pair[0] === range[0] && pair[1] === range[1]
     if (!same && pair[0] < pair[1]) {
       const ranges = draft.ranges.map((old, i) => (i === channel ? pair : old))
-      apply({ ...draft, range: 'fixed', ranges })
+      apply({ ...draft, range: 'fixed', ranges }, true)
       return
     }
+    if (same && again) return apply(draft, true)
     // An empty or wrong text goes back to the last good number. Two numbers in
     // the wrong order stay, so that the other one can be changed too.
     const gone = same ? [`${channel}-0`, `${channel}-1`] : numberOf(typed[key]) === null ? [key] : []
     setTyped((old) => Object.fromEntries(Object.entries(old).filter(([k]) => !gone.includes(k))))
-    if (!same) setMessage(WRONG_ORDER)
-    else if (message === WRONG_ORDER) setMessage(null)
+    setWrongOrder(!same)
   }
 
   const bandSelect = (channel: number, text: string) => (
@@ -221,7 +146,9 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
               onChange={(event) => setTyped((old) => ({ ...old, [key]: event.target.value }))}
               onBlur={() => commit(channel, end)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') commit(channel, end)
+                // Escape also goes back. Like a click on "←", it applies first.
+                if (event.key === 'Enter') commit(channel, end, true)
+                if (event.key === 'Escape') commit(channel, end)
               }}
             />
           </label>
@@ -240,8 +167,10 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
   )
 
   const oneValue = draft.bands.some(
-    (band) => numbers[band] && numbers[band].min === numbers[band].max,
+    (band) => layer.numbers[band] && layer.numbers[band].min === layer.numbers[band].max,
   )
+
+  const message = wrongOrder ? WRONG_ORDER : layer.failure
 
   // Escape goes back, also when the focus is on the map. An open select of the
   // browser keeps the key for itself.
@@ -306,13 +235,12 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
           Reset
         </button>
       </div>
-      {/* Below the controls, so that no control moves under the pointer. */}
-      {loading && (
-        <p className="mb-0 text-muted" role="status">
-          Loading…
-        </p>
-      )}
-      {oneValue && <p className="mb-0 text-warning">This band has only one value.</p>}
+      {/* Below the controls, so that no control moves under the pointer. The
+          status stays in the page, so that screen readers read a new text. */}
+      <p className="mb-0 empty:m-0" role="status">
+        {layer.pending && <span className="block text-muted">Loading…</span>}
+        {oneValue && <span className="block text-warning">This band has only one value.</span>}
+      </p>
       {message && (
         <p className="message mb-0" role="alert">
           {message}

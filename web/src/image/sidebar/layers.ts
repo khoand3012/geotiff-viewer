@@ -1,8 +1,18 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { ApiError, getPlacement, type DisplayAnswer, type ImageRecord, type Placed, type Placement } from '../../shared/api.ts'
+import {
+  ApiError,
+  getBand,
+  getDisplay,
+  getPlacement,
+  type BandNumbers,
+  type DisplayAnswer,
+  type ImageRecord,
+  type Placed,
+  type Placement,
+} from '../../shared/api.ts'
 import { BADGES } from '../../shared/imageText.ts'
-import type { Settings } from './display.ts'
+import { queryOf, rangeOf, type Draft, type Settings } from './display.ts'
 
 export interface Layer {
   image: ImageRecord
@@ -10,6 +20,9 @@ export interface Layer {
   placement: Placement | 'loading' | 'failed' | 'not found'
   settings: Settings // of the display that is on the map
   display: DisplayAnswer | null // null: automatic
+  numbers: Record<number, BandNumbers> // of the bands that were asked for
+  pending: Draft | null // the settings of the running request
+  failure: string | null // why the last change is not on the map
 }
 
 export interface Layers {
@@ -19,7 +32,8 @@ export interface Layers {
   remove(id: string): void
   setVisible(id: string, visible: boolean): void
   move(id: string, overId: string): void // id takes the place of overId
-  setDisplay(id: string, settings: Settings, display: DisplayAnswer | null): void
+  // Puts the draft on the map. It replaces the running request of the layer.
+  requestDisplay(id: string, draft: Draft): void
 }
 
 export function placedOf({ placement }: Layer): Placed | null {
@@ -40,7 +54,10 @@ type Action =
   | { type: 'show'; id: string; visible: boolean }
   | { type: 'move'; id: string; overId: string }
   | { type: 'answer'; id: string; placement: Layer['placement'] }
+  | { type: 'pending'; id: string; draft: Draft }
+  | { type: 'numbers'; id: string; numbers: Layer['numbers'] }
   | { type: 'display'; id: string; settings: Settings; display: DisplayAnswer | null }
+  | { type: 'failure'; id: string; failure: string }
 
 const newLayer = (image: ImageRecord): Layer => ({
   image,
@@ -48,6 +65,9 @@ const newLayer = (image: ImageRecord): Layer => ({
   placement: 'loading',
   settings: { type: 'automatic' },
   display: null,
+  numbers: {},
+  pending: null,
+  failure: null,
 })
 
 function reduce(layers: Layer[], action: Action): Layer[] {
@@ -72,12 +92,23 @@ function reduce(layers: Layer[], action: Action): Layer[] {
     }
     case 'answer':
       return change(action.id, { placement: action.placement })
-    case 'display':
-      return change(action.id, { settings: action.settings, display: action.display })
+    case 'pending':
+      return change(action.id, { pending: action.draft, failure: null })
+    case 'numbers':
+      return change(action.id, {
+        numbers: { ...layers[at(action.id)]?.numbers, ...action.numbers },
+      })
+    case 'display': {
+      const { settings, display } = action
+      return change(action.id, { settings, display, pending: null, failure: null })
+    }
+    case 'failure':
+      return change(action.id, { pending: null, failure: action.failure })
   }
 }
 
-// The layers of one viewer, and the request for the position of each.
+// The layers of one viewer, and the requests for the position and the display of
+// each.
 // firstPlacement is the last answer for the first image, also without its layer.
 export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placement | null } {
   const [layers, dispatch] = useReducer(reduce, first, (image) => [newLayer(image)])
@@ -107,12 +138,57 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
     }
   }, [layers, first.id])
 
+  // The running request of the display of each layer. It is here, and not in the
+  // panel, so that closing the panel does not end it.
+  const displays = useRef(new Map<string, AbortController>())
+
+  function cancelDisplay(id: string) {
+    displays.current.get(id)?.abort()
+    displays.current.delete(id)
+  }
+
+  async function loadDisplay(id: string, draft: Draft, signal: AbortSignal) {
+    const { type, bands, range } = draft
+    try {
+      const have = layers.find((layer) => layer.image.id === id)?.numbers ?? {}
+      const unique = [...new Set(bands)]
+      const got = await Promise.all(unique.map((band) => have[band] ?? getBand(id, band, signal)))
+      if (signal.aborted) return
+      const numbers = Object.fromEntries(unique.map((band, i) => [band, got[i]]))
+      dispatch({ type: 'numbers', id, numbers })
+      const ranges = bands.map((band, i) =>
+        range === 'fixed'
+          ? (draft.ranges[i] ?? rangeOf('percent', numbers[band]))
+          : rangeOf(range, numbers[band]),
+      )
+      dispatch({ type: 'pending', id, draft: { ...draft, ranges } })
+      const settings: Settings =
+        type === 'rgb'
+          ? { type, bands: bands as [number, number, number], range, ranges }
+          : { type: 'grey', band: bands[0], range, ranges }
+      const display = await getDisplay(id, queryOf(settings), signal)
+      if (signal.aborted) return
+      dispatch({ type: 'display', id, settings, display })
+    } catch (error) {
+      if (signal.aborted) return
+      // The server's own text only says more for a band without values.
+      const failure =
+        error instanceof ApiError && error.status === 422
+          ? error.message
+          : 'This display could not be made. Please try again.'
+      dispatch({ type: 'failure', id, failure })
+    }
+  }
+
   // Cleared, so that the second start of StrictMode asks again.
   useEffect(() => {
     const running = requests.current
+    const drawing = displays.current
     return () => {
       for (const { controller } of running.values()) controller.abort()
       running.clear()
+      for (const controller of drawing.values()) controller.abort()
+      drawing.clear()
     }
   }, [])
 
@@ -128,6 +204,7 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
       // At once: the same image can be added again before the next render.
       // The running request of the first image goes on, for the header. A layer
       // that is added again gets its answer.
+      cancelDisplay(id)
       const request = requests.current.get(id)
       if (id !== first.id || request?.done) {
         request?.controller.abort()
@@ -137,6 +214,16 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
     },
     setVisible: (id, visible) => dispatch({ type: 'show', id, visible }),
     move: (id, overId) => dispatch({ type: 'move', id, overId }),
-    setDisplay: (id, settings, display) => dispatch({ type: 'display', id, settings, display }),
+    requestDisplay(id, draft) {
+      cancelDisplay(id)
+      if (draft.type === 'automatic') {
+        dispatch({ type: 'display', id, settings: { type: 'automatic' }, display: null })
+        return
+      }
+      const controller = new AbortController()
+      displays.current.set(id, controller)
+      dispatch({ type: 'pending', id, draft })
+      loadDisplay(id, draft, controller.signal)
+    },
   }
 }

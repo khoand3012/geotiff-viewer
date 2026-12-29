@@ -49,3 +49,27 @@ Run in `web/` at the end:
 - `npm run build`: exit 0.
 
 Not checked: the page in a browser (layout in the sidebar and at 375 pixels, native select and Escape, old tiles staying until the new ones arrive), and a real server. Go checks: no Go file changed.
+
+## Fixes after review
+
+The review tried the panel in the browser with a real server. Its findings, fixed test first.
+
+Red run of the new tests that could run against the old code (I1 with Escape, M3, M4, M5): `Tests 10 failed | 39 passed (49)`. The other new tests need the new harness. For M2 and for the cancel on removal I took the code out: without `flushSync` `4 failed`, without the cancel `6 failed`. Then I put it back.
+
+| Finding | Change |
+| --- | --- |
+| I1: a change was lost when the panel closed | The request of each layer is now in `layers.ts`. It ends only for a newer change, Reset, the removal of the layer or the end of the viewer. A reopened panel shows the running settings and `Loading…`. Escape in a field applies the number. A failure is kept with the layer and shown below the name in the list, and in the panel |
+| M1: old answer for the numbers | New test |
+| M2: focus | New test: the list is not hidden when the button gets the focus |
+| M3: try again | Enter in a number field sends again after a failure. A failed change of type, band or range puts the controls back to the display of the map |
+| M4: long numbers | `rangeOf` rounds to a step of 10^(floor(log10(span)) - 3) |
+| M5: screen readers | One status element that stays in the page |
+
+This replaces the rows of the table above about closing the panel and about numbers.
+
+- **Interface change:** `Layers.setDisplay(id, settings, display)` of the plan is now `requestDisplay(id, draft)`. A layer also has `numbers`, `pending` and `failure`. `Draft` is in `display.ts`.
+- M4: for a span of 10,000 or more the step is 10 or more, so whole numbers change too: 65535 is shown as 65540.
+- After a failed typed number, the field keeps it while the panel stays open. After reopening, it shows the display of the map.
+- Tests of this task that I changed: the abort at closing is now the abort when the viewer closes; the panel's tests use the real layers; the test of a reopened panel now makes its display first and asks for no numbers again.
+
+Checks in `web/` at the end: `npm test` `Test Files 21 passed (21)`, `Tests 497 passed (497)`; `npm run lint` exit 0; `npm run build` exit 0. Not checked: the browser.
