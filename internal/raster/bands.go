@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"geotiff-viewer/internal/domain"
@@ -15,6 +16,9 @@ import (
 
 // bandsFolder holds the numbers of each band, inside the folder of the image.
 const bandsFolder = "bands"
+
+// alphaBand is the colour interpretation of a band that says which pixels show.
+const alphaBand = "Alpha"
 
 // mostCodes is the largest number of different values that still are codes.
 const mostCodes = 256
@@ -39,15 +43,15 @@ func (r Renderer) BandNumbers(ctx context.Context, src, dir string, band int) (_
 	folder := filepath.Join(dir, bandsFolder)
 	file := filepath.Join(folder, strconv.Itoa(band)+".json")
 	data, err := os.ReadFile(file)
-	if err == nil {
-		var saved bandRecord
-		if err := json.Unmarshal(data, &saved); err != nil {
-			return domain.BandNumbers{}, fmt.Errorf("read %s: %w", filepath.Base(file), err)
-		}
-		return domain.BandNumbers(saved), nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return domain.BandNumbers{}, err
+	}
+	if err == nil {
+		// A file that does not parse is made again, or it would fail for ever.
+		var saved bandRecord
+		if json.Unmarshal(data, &saved) == nil {
+			return domain.BandNumbers(saved), nil
+		}
 	}
 
 	numbers, err := r.measure(ctx, src, dir, band)
@@ -75,11 +79,12 @@ func (r Renderer) measure(ctx context.Context, src, dir string, band int) (domai
 	}
 	// The small version comes first: it fails on damaged data, and the
 	// statistics do not.
-	values, mask, err := r.smallBand(ctx, src, dir, info, meta.Bands[band-1], band)
+	alpha := alphaFor(meta.Bands, band)
+	values, mask, err := r.smallBand(ctx, src, dir, info, meta.Bands[band-1], band, alpha)
 	if err != nil {
 		return domain.BandNumbers{}, err
 	}
-	all, ok, err := r.gdal().Statistics(ctx, upload(src), band)
+	all, ok, err := r.gdal().Statistics(ctx, upload(src), band, alpha)
 	if err != nil {
 		return domain.BandNumbers{}, markFailure(err, domain.ErrUnreadable)
 	}
@@ -100,11 +105,21 @@ func (r Renderer) measure(ctx context.Context, src, dir string, band int) (domai
 	}, nil
 }
 
+// alphaFor returns the alpha band that hides pixels of the band, or 0 when the
+// file has none or the band is an alpha band. GDAL's own mask of a band does not
+// always have it: with NoData, it holds only the NoData.
+func alphaFor(bands []gdal.BandInfo, band int) int {
+	if bands[band-1].ColorInterp == alphaBand {
+		return 0
+	}
+	return 1 + slices.IndexFunc(bands, func(b gdal.BandInfo) bool { return b.ColorInterp == alphaBand })
+}
+
 // smallBand returns the values and the mask of the small version of one band.
-// The mask is 0 also for the declared NoData value: in a file with an internal
-// mask, the mask of the file does not have it.
+// The mask is the alpha band when alpha is not 0, else the mask of the band. It
+// is 0 also for the declared NoData value, which those masks do not always have.
 func (r Renderer) smallBand(ctx context.Context, src, dir string, info domain.Info, meta gdal.BandInfo,
-	band int) (values, mask []float64, err error) {
+	band, alpha int) (values, mask []float64, err error) {
 	tmp, err := os.MkdirTemp(dir, "band-*")
 	if err != nil {
 		return nil, nil, err
@@ -112,11 +127,16 @@ func (r Renderer) smallBand(ctx context.Context, src, dir string, info domain.In
 	defer os.RemoveAll(tmp)
 
 	width, height := domain.FitSize(info.Width, info.Height, previewSide)
+	maskBand := gdal.Band{Number: band, Mask: true}
+	if alpha != 0 {
+		maskBand = gdal.Band{Number: alpha}
+	}
 	small := filepath.Join(tmp, "small.tif")
 	options := gdal.TranslateOptions{
-		Format: gdal.GTiff, DataType: gdal.Float64, Bands: []gdal.Band{{Number: band}, {Number: band, Mask: true}},
-		// The small copies of a file can be averages: codes that do not exist.
-		NoOverviews: meta.Type.Whole(),
+		Format: gdal.GTiff, DataType: gdal.Float64, Bands: []gdal.Band{{Number: band}, maskBand},
+		// The small copies of a file can be averages: values that are in no pixel,
+		// also for the codes of a band with fractions as its type.
+		NoOverviews: true,
 	}
 	if width != info.Width || height != info.Height {
 		options.Size = &gdal.Size{Width: width, Height: height}
@@ -130,6 +150,12 @@ func (r Renderer) smallBand(ctx context.Context, src, dir string, info domain.In
 		return nil, nil, err
 	}
 	values, mask = both[:pixels], both[pixels:]
+	// Only an alpha above 0 counts.
+	for i, v := range mask {
+		if v < 0 {
+			mask[i] = 0
+		}
+	}
 	skipNoData(values, mask, meta)
 	return values, mask, nil
 }

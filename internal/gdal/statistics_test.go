@@ -118,7 +118,7 @@ func TestStatistics(t *testing.T) {
 			commands := 0
 			client := gdal.Client{Timeout: time.Minute, Trace: func(gdal.Command) { commands++ }}
 			got, ok, err := client.Statistics(context.Background(),
-				gdal.Input{Path: src, Upload: true, TIFFOnly: true}, tt.band)
+				gdal.Input{Path: src, Upload: true, TIFFOnly: true}, tt.band, 0)
 			if err != nil || ok != tt.ok {
 				t.Fatalf("Statistics() = %+v, %v, %v, want ok %v", got, ok, err, tt.ok)
 			}
@@ -175,7 +175,7 @@ func TestStatisticsArgs(t *testing.T) {
 	var commands []gdal.Command
 	client.Trace = func(c gdal.Command) { commands = append(commands, c) }
 	src := floatTIFF(t, [][]float32{{1, 2}})
-	if _, _, err := client.Statistics(context.Background(), gdal.Input{Path: src, Upload: true, TIFFOnly: true}, 1); err != nil {
+	if _, _, err := client.Statistics(context.Background(), gdal.Input{Path: src, Upload: true, TIFFOnly: true}, 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	if len(commands) != 2 {
@@ -200,7 +200,7 @@ func TestStatisticsWideImage(t *testing.T) {
 	values[0], values[500] = float32(math.Inf(1)), 5
 	src := floatTIFF(t, [][]float32{values})
 	client := gdal.Client{Timeout: time.Minute}
-	got, ok, err := client.Statistics(context.Background(), gdal.Input{Path: src, Upload: true, TIFFOnly: true}, 1)
+	got, ok, err := client.Statistics(context.Background(), gdal.Input{Path: src, Upload: true, TIFFOnly: true}, 1, 0)
 	if err != nil || !ok || got.Min != 1 || got.Max != 5 {
 		t.Errorf("Statistics() = %+v, %v, %v, want min 1, max 5", got, ok, err)
 	}

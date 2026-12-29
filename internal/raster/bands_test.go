@@ -106,15 +106,6 @@ func TestBandNumbers(t *testing.T) {
 	t.Run("internal mask and NoData", func(t *testing.T) {
 		src, dir := bandImage(t, 5, [][]uint16{{1, 100, 9, 2, 5}, {255, 0, 255, 255, 255}},
 			append([]string{"-a_nodata", "9"}, maskOption...)...)
-		got := bandNumbers(t, src, dir)
-		if got.Low != 1 || got.High != 2 || !slices.Equal(got.Codes, []int{1, 2, 5}) {
-			t.Errorf("BandNumbers() = %+v, want low 1, high 2, codes [1 2 5]", got)
-		}
-	})
-
-	t.Run("internal mask and NoData, range of whole numbers", func(t *testing.T) {
-		src, dir := bandImage(t, 5, [][]uint16{{1, 100, 9, 2, 5}, {255, 0, 255, 255, 255}},
-			append([]string{"-a_nodata", "9"}, maskOption...)...)
 		checkNumbers(t, bandNumbers(t, src, dir), 1, 5, 1, 2, []int{1, 2, 5})
 	})
 
@@ -149,12 +140,17 @@ func TestBandNumbers(t *testing.T) {
 
 // The small copies in a file can be averages: codes that do not exist.
 func TestBandNumbersAveragedOverviews(t *testing.T) {
+	t.Run("Byte", func(t *testing.T) { averagedOverviews[uint8](t) })
+	t.Run("Float32", func(t *testing.T) { averagedOverviews[float32](t) })
+}
+
+func averagedOverviews[T uint8 | float32](t *testing.T) {
 	const width, height = 4200, 100
-	values := make([]uint8, width*height)
+	values := make([]T, width*height)
 	for i := range values {
-		values[i] = 1 + 8*uint8(i%2)
+		values[i] = 1 + 8*T(i%2)
 	}
-	src, dir := bandImage(t, width, [][]uint8{values})
+	src, dir := bandImage(t, width, [][]T{values})
 	gdaltest.Run(t, "gdaladdo", "-q", "-r", "average", src, "2", "4")
 
 	got := bandNumbers(t, src, dir)
@@ -249,4 +245,86 @@ func TestBandNumbersAlmostFullyMasked(t *testing.T) {
 	values[side+1], mask[side+1] = 7, 255
 	src, dir := bandImage(t, side, [][]uint8{values, mask}, maskOption...)
 	checkNumbers(t, bandNumbers(t, src, dir), 7, 7, 7, 7, nil)
+}
+
+// The mask of a file with NoData holds only the NoData, so the transparent
+// pixels of an alpha band need the alpha band itself.
+func TestBandNumbersAlpha(t *testing.T) {
+	// 100 is transparent, 9 is NoData, and an alpha of 1 is not transparent.
+	grey := []string{"-colorinterp", "gray,alpha", "-a_nodata", "9"}
+	values, alpha := []uint8{1, 100, 9, 5}, []uint8{255, 0, 255, 1}
+	wide := func(v []uint8) []uint16 {
+		out := make([]uint16, len(v))
+		for i, x := range v {
+			out[i] = uint16(x)
+		}
+		return out
+	}
+	check := func(t *testing.T, src, dir string) {
+		t.Helper()
+		got := bandNumbers(t, src, dir)
+		checkNumbers(t, got, 1, 5, 1, 1, []int{1, 5})
+		if got.Mean != 3 || got.StdDev != 2 {
+			t.Errorf("mean %v, stddev %v, want 3 and 2", got.Mean, got.StdDev)
+		}
+	}
+
+	t.Run("Byte", func(t *testing.T) {
+		src, dir := bandImage(t, 4, [][]uint8{values, alpha}, grey...)
+		check(t, src, dir)
+	})
+
+	t.Run("UInt16", func(t *testing.T) {
+		src, dir := bandImage(t, 4, [][]uint16{wide(values), wide(alpha)}, grey...)
+		check(t, src, dir)
+	})
+
+	t.Run("without NoData", func(t *testing.T) {
+		src, dir := bandImage(t, 3, [][]uint16{{1, 100, 5}, {65535, 0, 65535}}, "-colorinterp", "gray,alpha")
+		check(t, src, dir)
+	})
+
+	// Here GDAL does not use the alpha band as the mask of the others.
+	t.Run("alpha between other bands", func(t *testing.T) {
+		src, dir := bandImage(t, 4, [][]uint16{wide(values), wide(alpha), {0, 0, 0, 0}},
+			"-colorinterp", "undefined,alpha,undefined", "-a_nodata", "9")
+		check(t, src, dir)
+	})
+
+	t.Run("alpha between other bands, without NoData", func(t *testing.T) {
+		src, dir := bandImage(t, 3, [][]uint16{{1, 100, 5}, {255, 0, 255}, {0, 0, 0}},
+			"-colorinterp", "undefined,alpha,undefined")
+		check(t, src, dir)
+	})
+
+	t.Run("the alpha band itself", func(t *testing.T) {
+		src, dir := bandImage(t, 4, [][]uint8{values, alpha}, grey...)
+		got, err := testRenderer.BandNumbers(context.Background(), src, dir, 2)
+		if err != nil {
+			t.Fatalf("BandNumbers() error: %v", err)
+		}
+		checkNumbers(t, got, 0, 255, 0, 255, []int{0, 1, 255})
+	})
+}
+
+// A saved file that does not parse is made again.
+func TestBandNumbersDamagedSavedFile(t *testing.T) {
+	src, dir := bandImage(t, 3, [][]uint8{{1, 2, 3}})
+	first := bandNumbers(t, src, dir)
+	file := filepath.Join(dir, "bands", "1.json")
+	saved, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{"", `{"min":1`} {
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := bandNumbers(t, src, dir); !reflect.DeepEqual(got, first) {
+			t.Errorf("BandNumbers() = %+v, want %+v", got, first)
+		}
+		if again, err := os.ReadFile(file); err != nil || !bytes.Equal(again, saved) {
+			t.Errorf("saved file = %q, %v, want %q", again, err, saved)
+		}
+	}
 }

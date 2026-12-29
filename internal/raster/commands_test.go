@@ -287,6 +287,8 @@ func TestCommands(t *testing.T) {
 	inf := float32(math.Inf(1))
 	src, _ := bandImage(t, 4, [][]float32{{1, inf, 2, 3}})
 	bandNumbers(record("numbers of a band with infinite values", src))
+	src, _ = bandImage(t, 4, [][]uint16{{1, 100, 2, 3}, {255, 0, 255, 255}}, "-colorinterp", "gray,alpha")
+	bandNumbers(record("numbers of a band with an alpha band", src))
 
 	got := text.String()
 	golden := filepath.Join("testdata", "commands.golden")

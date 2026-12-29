@@ -175,7 +175,7 @@ func (s *Service) DisplayTile(ctx context.Context, img domain.Image, d domain.Di
   - `Legend` of `grey` has the two ends, `#000000` and `#ffffff`.
 - [ ] **Step 2: Run, implement, run.** `go test ./internal/domain`
 - [ ] **Step 3: Failing tests of `gdal.SetVRTLookup`** with GDAL: known values give the known output; a value below and above the range keeps the end; **the range 0–255 works**; a VRT made without a scale gives an error; the alpha band is unchanged.
-- [x] **Step 4: Implement.** Replace `<ScaleOffset>` and `<ScaleRatio>` in the first three bands with `<LUT>in:out,…</LUT>`. Write numbers with `strconv.FormatFloat(v, 'g', -1, 64)`. The VRT must have been made with `-scale_N 0 1 0 255`.
+- [ ] **Step 4: Implement.** Replace `<ScaleOffset>` and `<ScaleRatio>` in the first three bands with `<LUT>in:out,…</LUT>`. Write numbers with `strconv.FormatFloat(v, 'g', -1, 64)`. The VRT must have been made with `-scale_N 0 1 0 255`.
 - [ ] **Step 5: Move the loop over the levels** of `writeVRTs` into a function that gets the options of a level and what to do with the file. Run `go test ./internal/raster`. Expected: PASS with an unchanged `commands.golden`.
 - [ ] **Step 6: Failing tests of `PrepareDisplay` and `DisplayTile`** on `multispectral_4band.tif`-like files: the colour of a known place at level 0, at a level above 0 and from `base.vrt`; an internal mask, an alpha band and NoData are transparent; an image with control points; an image without a CRS; a file that has a colour table, shown with `grey`; a failure leaves no folder.
 - [ ] **Step 7: Implement.** `picture.tif` is made from a level VRT of at most 2048 pixels, as GeoTIFF with 4 Byte bands and DEFLATE. `base.vrt` gets the position with the code of `writeBase`. `tileSource` stays the only place that chooses the file.
@@ -229,7 +229,7 @@ setDisplay(id: string, settings: Settings, display: DisplayAnswer | null): void
 - [ ] **Step 1: Failing tests of `display.ts`:** the four ranges (mean 100, SD 20 gives 60 and 140), and the query of each type.
 - [ ] **Step 2: Run, implement, run.**
 - [ ] **Step 3: Failing tests of `layers.ts` and `mapSetup.ts`:** a new layer is automatic; `setDisplay` changes one layer; a layer that is added again is automatic; `setLayers` with a new address calls `setUrl` of the same source once, and with the same address not at all. OpenLayers keeps the old tiles on the screen while the new ones load.
-- [x] **Step 4: Implement.** `ImageView` gives the map `display?.tiles ?? placement.tiles`.
+- [ ] **Step 4: Implement.** `ImageView` gives the map `display?.tiles ?? placement.tiles`.
 - [ ] **Step 5: Failing tests of the row and the menu:** the button `Display of river.tif` with the tooltip `Display`; disabled when not placed; the menu entry; both open the panel; a removed layer closes it; the focus goes back to the button.
 - [ ] **Step 6: Implement with `IconButton` and `Palette`** (size 16, class `rowButton`), left of "×".
 - [ ] **Step 7: Failing tests of the panel:** the numbers appear after `getBand`; a new number makes the range "Fixed"; the request goes out on blur and Enter, not while typing; `Loading…`; the text after a failure; **a slow first answer does not replace a newer one**; the message for min and max; Escape does not reach the viewer; "Reset".
@@ -264,7 +264,7 @@ BrBG    #8c510a #bf812d #dfc27d #f6e8c3 #f5f5f5 #c7eae5 #80cdc1 #35978f #01665e
 - [ ] **Step 1: Failing tests of `domain`:** equal limits of 0–100 in 4 classes are 25, 50, 75; quantile limits of 1 to 100 in 4 classes put 25 values in each; equal neighbours among quantile limits are joined, so there can be fewer classes; diverging −40 to 90 around 0 is −90 to 90; reverse; the colours of `n` classes are the ramp at `i / (n − 1)`; class entries are the limit and `math.Nextafter(limit, +Inf)`.
 - [ ] **Step 2: Run, implement, run.**
 - [ ] **Step 3: Failing tests with GDAL:** 299.5, 300, 300.0001, 500 and 501 with the limits 300 and 500 are in the classes 1, 1, 2, 2, 3; a class tile in WebP has only class colours, also from `base.vrt`; a smooth tile has the colour of the ramp ± 3 because of the WebP quality; an internal mask is transparent.
-- [x] **Step 4: Implement.** `Lossless` is `-co LOSSLESS=YES` in place of `QUALITY`. Classes use `near` for all tiles.
+- [ ] **Step 4: Implement.** `Lossless` is `-co LOSSLESS=YES` in place of `QUALITY`. Classes use `near` for all tiles.
 - [ ] **Step 5: Failing tests of the API:** `classes=5&mode=quantile` gives an address with `limits` and without `classes`; that address has the same legend; limits that do not rise, more than 8 limits and an unknown ramp give 400.
 - [ ] **Step 6: Implement. Run all Go checks.**
 - [ ] **Step 7: Failing web tests:** ramp and class controls; the middle value only for RdBu and BrBG; the legend for ramp and classes, with text for screen readers; no legend for Automatic and Colour; `This band has only one value.`

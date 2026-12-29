@@ -15,8 +15,9 @@ import (
 type Statistics struct{ Min, Max, Mean, StdDev float64 }
 
 // Statistics returns the numbers of one band of in. NoData, masked pixels, NaN
-// and infinite values are left out. ok is false when no value is left.
-func (c Client) Statistics(ctx context.Context, in Input, band int) (s Statistics, ok bool, err error) {
+// and infinite values are left out. When alpha is not 0, that band is the mask in
+// place of the mask of the band. ok is false when no value is left.
+func (c Client) Statistics(ctx context.Context, in Input, band, alpha int) (s Statistics, ok bool, err error) {
 	// Next to the input, so that the VRT names it relative to itself.
 	tmp, err := os.MkdirTemp(filepath.Dir(in.Path), "stats-*")
 	if err != nil {
@@ -27,8 +28,12 @@ func (c Client) Statistics(ctx context.Context, in Input, band int) (s Statistic
 	// A VRT of one band, so that the other bands are not read. It keeps the
 	// declared NoData, which reclassifyVRT needs.
 	vrt := filepath.Join(tmp, "band.vrt")
+	mask := Band{Number: band, Mask: true}
+	if alpha != 0 {
+		mask = Band{Number: alpha}
+	}
 	err = c.Translate(ctx, in, vrt, TranslateOptions{
-		Format: VRT, Bands: []Band{{Number: band}}, Mask: &Band{Number: band, Mask: true},
+		Format: VRT, Bands: []Band{{Number: band}}, Mask: &mask,
 	})
 	if err != nil {
 		return Statistics{}, false, err
@@ -39,14 +44,16 @@ func (c Client) Statistics(ctx context.Context, in Input, band int) (s Statistic
 	}
 	own := Input{Path: vrt, Upload: in.Upload}
 	// For most types GDAL uses only one of the mask and NoData, so a band with
-	// NoData is reclassified at once. GDAL also counts infinite values, and can find
-	// no value in an almost empty band. A band without NoData is reclassified, and
-	// read a second time, only in these two cases.
+	// NoData is reclassified at once. So is a band with an alpha mask: GDAL reads
+	// a plain VRT through to the source, and does not see that mask. GDAL also
+	// counts infinite values, and can find no value in an almost empty band. Other
+	// bands are reclassified, and read a second time, only in these two cases.
 	declared, err := vrtHasNoData(vrt)
 	if err != nil {
 		return Statistics{}, false, err
 	}
-	if declared {
+	atOnce := declared || alpha != 0
+	if atOnce {
 		if err := reclassifyVRT(vrt); err != nil {
 			return Statistics{}, false, err
 		}
@@ -55,7 +62,7 @@ func (c Client) Statistics(ctx context.Context, in Input, band int) (s Statistic
 	if err != nil {
 		return s, ok, err
 	}
-	if !declared && (!ok || !finite) {
+	if !atOnce && (!ok || !finite) {
 		if err := reclassifyVRT(vrt); err != nil {
 			return Statistics{}, false, err
 		}

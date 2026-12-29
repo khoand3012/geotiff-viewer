@@ -1,8 +1,8 @@
 # GEO-33: Give the numbers of a band (task 1)
 
-29 December 2026. Status: **DONE_WITH_CONCERNS**: all steps are done. The concerns are the known limits under "Third round". GDAL 3.13.4.
+29 December 2026. Status: **DONE_WITH_CONCERNS**: all steps are done, and the review findings are solved. The limits that are still open are listed under "Fixes after review". GDAL 3.13.4.
 
-The sections up to "Checks" below the first part are the first round. The work after the decisions is under "Second round", and the last case under "Third round". Earlier sections say what was true at that time.
+The report has these parts in order of time: the first round (up to its "Checks"), the second round (after the decisions), the third (mask and NoData), the fourth (almost empty band) and the fixes after review. Earlier parts say what was true at that time; where a later part differs, the later part is right.
 
 ## Probe of `gdalinfo -stats` (before any code)
 
@@ -225,3 +225,38 @@ The fully masked raster case passed before and after: it keeps `ErrNoValues` (42
 Code: in `gdal.Statistics` the second run happens for a band without NoData when a number is not finite **or** GDAL finds no value.
 
 Checks with `CGO_ENABLED=0`: `go test ./...` all packages ok, `go vet ./...` no output, `gofmt -l cmd internal` no output. `commands.golden` did not change. The server was not started again.
+
+# Fixes after review
+
+Tests first. Before the code:
+
+```
+AveragedOverviews/Float32:          Low:5 High:5 Codes:[5], want 1, 9, [1 9]
+Alpha (Byte, UInt16, alpha between other bands): Max:100 Codes:[1 5 100], want 5 and [1 5]
+DamagedSavedFile:                   read 1.json: unexpected end of JSON input
+service: the lock of the image is taken; Map() and Tile(): context deadline exceeded
+```
+
+| Finding | Fix |
+| --- | --- |
+| I1: false codes in a float band | `NoOverviews` for every type. `DataType.Whole()` had no other use and is removed |
+| I2: alpha and NoData counts transparent pixels | When the file has an alpha band and the asked band is not one, the alpha band is the mask, in the small version and in `Statistics` (new parameter `alpha`, 0 for none). Only an alpha above 0 counts. An asked alpha band keeps the old way |
+| I3: ticks of tasks 2, 3 and 4 | Set back to `- [ ]`. My `sed` for step 4 matched the same text there |
+| M1: a saved file that does not parse | Calculated again and replaced |
+| M3: map tiles waited | The numbers have their own lock (`bands/{id}` in the same table). The same band is still calculated once |
+| M5: repeated subtest | Removed. The other one checks all that it checked, and `min` and `max` too |
+| M6: header of this report | Corrected |
+
+One more case was found while testing I2: without NoData, `gdalinfo` reads a plain VRT through to the source and **ignores the alpha mask of the VRT** when GDAL itself does not use that band as a mask (test "alpha between other bands, without NoData": max 100). So a band with an alpha mask also gets `reclassify` at once.
+
+The service tests of this task that checked the lock of the image now check the lock of the numbers, and that the image lock is free.
+
+Checks with `CGO_ENABLED=0`: `go test ./...` all packages ok, `go vet ./...` no output, `gofmt -l cmd internal` no output. `commands.golden`: since the commit before this task 136 lines added and **0 removed**. A new entry records an alpha band; one entry of this task got `-oo OVERVIEW_LEVEL=NONE`. The server was not started again.
+
+## Limits that are still open
+
+- **Internal mask and alpha band in one file:** the alpha band is used, so pixels that only the internal mask hides are counted. Not tested.
+- **`Float` alpha band:** GDAL turns it into an 8-bit mask, so an alpha below 0.5 can count as transparent in `min` to `stddev` but not in `low`, `high` and `codes`. Not tested.
+- **`Int64` and `UInt64`** values above 2^53 lose precision. Accepted.
+- A band with NoData or with an alpha mask takes about 2x as long (measured for NoData: 2.8 s instead of 1.5 s for 10,980 x 10,980).
+- A large float file with overviews is now read in full for the small version, which takes longer. Not measured.

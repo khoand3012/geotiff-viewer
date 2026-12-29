@@ -17,9 +17,10 @@ func (s *Service) BandNumbers(ctx context.Context, img domain.Image, band int) (
 	if band < 1 || band > img.BandCount {
 		return domain.BandNumbers{}, ErrNoBand
 	}
-	// The lock makes a second request wait for the saved numbers. The place
-	// limits how many commands run.
-	lock := s.lock(img.ID)
+	// The lock makes a second request wait for the saved numbers. It is not the
+	// lock of the image, so that the map does not wait. The place limits how many
+	// commands run.
+	lock := s.lock("bands/" + img.ID)
 	if err := take(ctx, lock); err != nil {
 		return domain.BandNumbers{}, err
 	}

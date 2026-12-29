@@ -79,9 +79,6 @@ const (
 	Float64 DataType = "Float64"
 )
 
-// Whole reports whether the values are whole numbers.
-func (t DataType) Whole() bool { return !t.Complex() && !strings.HasPrefix(string(t), "Float") }
-
 // Complex reports whether a value has two parts, such as CInt16.
 func (t DataType) Complex() bool { return strings.HasPrefix(string(t), "C") }
 

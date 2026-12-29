@@ -94,7 +94,7 @@ func overlap(a, b [4]float64) bool {
 	return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
 }
 
-// lock is the lock of one image: a channel with one place. Unlike a mutex, a
+// lock is the lock of one key: a channel with one place. Unlike a mutex, a
 // request can stop waiting for it.
 func (s *Service) lock(id string) chan struct{} {
 	lock, _ := s.locks.LoadOrStore(id, make(chan struct{}, 1))

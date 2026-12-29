@@ -50,7 +50,7 @@ type Service struct {
 	records  Records
 	renderer Renderer
 	cfg      Config
-	locks    sync.Map      // image id to the lock of its preparation
+	locks    sync.Map      // a key, such as an image id, to its lock
 	jobs     chan struct{} // one place for each tile command that runs
 }
 

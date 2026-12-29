@@ -1059,6 +1059,7 @@ gdal_translate
   -b mask,1
   -if GTiff
   -of GTiff
+  -oo OVERVIEW_LEVEL=NONE
   -ot Float64
   -q
   file <tmp>/numbers-of-a-band-with-infinite-values/image/original.tif
@@ -1093,5 +1094,48 @@ gdalinfo
   -json
   -stats
   file <tmp>/numbers-of-a-band-with-infinite-values/image/stats-*/band.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== numbers of a band with an alpha band: BandNumbers
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/numbers-of-a-band-with-an-alpha-band/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -b 1
+  -b 2
+  -if GTiff
+  -of GTiff
+  -oo OVERVIEW_LEVEL=NONE
+  -ot Float64
+  -q
+  file <tmp>/numbers-of-a-band-with-an-alpha-band/image/original.tif
+  file <tmp>/numbers-of-a-band-with-an-alpha-band/image/band-*/small.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -co INTERLEAVE=BSQ
+  -of ENVI
+  -q
+  file <tmp>/numbers-of-a-band-with-an-alpha-band/image/band-*/small.tif
+  file <tmp>/numbers-of-a-band-with-an-alpha-band/image/band-*/small.raw
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  --config GDAL_TIFF_INTERNAL_MASK YES
+  -b 1
+  -if GTiff
+  -mask 2
+  -of VRT
+  -q
+  file <tmp>/numbers-of-a-band-with-an-alpha-band/image/original.tif
+  file <tmp>/numbers-of-a-band-with-an-alpha-band/image/stats-*/band.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdalinfo
+  -json
+  -stats
+  file <tmp>/numbers-of-a-band-with-an-alpha-band/image/stats-*/band.vrt
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
