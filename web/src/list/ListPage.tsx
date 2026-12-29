@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
-import { ApiError, deleteImage, getConfig, listImages, type ImageRecord } from '../shared/api.ts'
+import type { ImageRecord } from '../shared/api.ts'
 import { bandCount } from '../shared/bandCount.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
+import { useImages } from '../shared/useImages.ts'
 import UploadForm from './UploadForm.tsx'
 
 const loadDialog = () => import('../image/ImageDialog.tsx')
@@ -10,39 +11,25 @@ const ImageDialog = lazy(loadDialog)
 const detail = 'm-0 text-[0.875rem] text-muted tabular-nums' // the lines under the name on a card
 
 export default function ListPage() {
-  const [images, setImages] = useState<ImageRecord[]>([])
-  const [loaded, setLoaded] = useState(false)
-  const [loadFailed, setLoadFailed] = useState(false)
-  const [removeFailed, setRemoveFailed] = useState(false)
+  const {
+    images,
+    loaded,
+    loadFailed,
+    maxFileBytes,
+    upload,
+    uploadMessage,
+    startUpload,
+    setUploadMessage,
+    removeFailed,
+    remove,
+  } = useImages()
   const [opened, setOpened] = useState<ImageRecord | null>(null)
-  const [maxFileBytes, setMaxFileBytes] = useState<number | null>(null)
 
+  // Gets the code of the dialog early, so that the first click does not wait.
+  // If this fails, the first click tries again.
   useEffect(() => {
-    listImages().then(
-      (list) => {
-        // An upload can finish before the list arrives. Keep its image first.
-        setImages((added) => [...added.filter((a) => !list.some((i) => i.id === a.id)), ...list])
-        setLoaded(true)
-        // Gets the code of the dialog early, so that the first click does not
-        // wait. If this fails, the first click tries again.
-        loadDialog().catch(() => {})
-      },
-      () => setLoadFailed(true),
-    )
-  }, [])
-
-  // The largest file that the server accepts. Without an answer, the form shows
-  // no limit, and the server still refuses a larger file.
-  useEffect(() => {
-    const controller = new AbortController()
-    getConfig(controller.signal).then(
-      (config) => {
-        if (config.max_file_bytes > 0) setMaxFileBytes(config.max_file_bytes)
-      },
-      () => {},
-    )
-    return () => controller.abort()
-  }, [])
+    if (loaded) loadDialog().catch(() => {})
+  }, [loaded])
 
   // With these keys, the browser opens the image's own address in a new tab,
   // a new window or as a download.
@@ -52,30 +39,15 @@ export default function ListPage() {
     setOpened(image)
   }
 
-  async function remove(id: string) {
-    if (!window.confirm('Remove this image from the list? The file stays on the server.')) return
-    setRemoveFailed(false)
-    try {
-      await deleteImage(id)
-    } catch (error) {
-      // 404 means that the image is already hidden.
-      if (!(error instanceof ApiError && error.status === 404)) {
-        setRemoveFailed(true)
-        return
-      }
-    }
-    setImages((current) => current.filter((i) => i.id !== id))
-  }
-
   return (
     <main>
       <h1>GeoTIFF Viewer</h1>
       <UploadForm
         maxFileBytes={maxFileBytes}
-        // The list can arrive during the upload and already have the image.
-        onUploaded={(image) =>
-          setImages((current) => [image, ...current.filter((i) => i.id !== image.id)])
-        }
+        upload={upload}
+        uploadMessage={uploadMessage}
+        startUpload={startUpload}
+        setUploadMessage={setUploadMessage}
       />
       {loadFailed && (
         <p className="message" role="alert">
@@ -138,7 +110,7 @@ export default function ListPage() {
                   className="bg-transparent px-3 text-[0.875rem] text-muted hover:border-danger hover:text-danger"
                   type="button"
                   aria-label={`Delete ${image.original_name}`}
-                  onClick={() => remove(image.id)}
+                  onClick={() => remove(image)}
                 >
                   Delete
                 </button>

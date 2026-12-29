@@ -1,0 +1,168 @@
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import type { ImageRecord } from './api.ts'
+import { useImages } from './useImages.ts'
+
+const waitText = 'Wait until the running upload is finished.'
+
+function record(id: string, name: string): ImageRecord {
+  return {
+    id,
+    original_name: name,
+    uploaded_at: '2026-12-25T08:30:15Z',
+    file_size: 1000,
+    width: 480,
+    height: 480,
+    band_count: 1,
+    band_names: [],
+    data_type: 'uint8',
+    nodata: null,
+    crs: null,
+    pixel_size: null,
+    bands_assumed: false,
+  }
+}
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+const tiff = (name = 'a.tif') => new File(['data'], name)
+
+// The uploads that were sent. A test answers them itself.
+let uploads: FakeRequest[]
+let fetchMock: Mock<typeof fetch>
+
+class FakeRequest extends EventTarget {
+  upload = new EventTarget()
+  status = 0
+  responseText = ''
+  open() {}
+  send() {
+    uploads.push(this)
+  }
+  progress(loaded: number, total: number) {
+    this.upload.dispatchEvent(new ProgressEvent('progress', { lengthComputable: true, loaded, total }))
+  }
+  answer(status: number, body: unknown) {
+    this.status = status
+    this.responseText = JSON.stringify(body)
+    this.dispatchEvent(new Event('load'))
+  }
+}
+
+beforeEach(() => {
+  uploads = []
+  fetchMock = vi.fn<typeof fetch>(async (url) =>
+    url === '/api/config' ? json(200, { max_file_bytes: 5_000_000 }) : json(200, [record('1', 'old.tif')]),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('XMLHttpRequest', FakeRequest)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+async function start() {
+  const { result } = renderHook(() => useImages())
+  await waitFor(() => expect(result.current.loaded).toBe(true))
+  await waitFor(() => expect(result.current.maxFileBytes).toBe(5_000_000))
+  return result
+}
+
+describe('startUpload', () => {
+  it('returns the record of a good upload and puts it first', async () => {
+    const result = await start()
+    const file = tiff('new.tif')
+    let done!: Promise<ImageRecord | null>
+    act(() => void (done = result.current.startUpload(file)))
+    expect(result.current.upload).toEqual({ file, sent: 0 })
+
+    act(() => uploads[0].progress(1, 4))
+    expect(result.current.upload).toEqual({ file, sent: 0.25 })
+
+    await act(async () => uploads[0].answer(201, record('2', 'new.tif')))
+    await expect(done).resolves.toEqual(record('2', 'new.tif'))
+    expect(result.current.images.map((i) => i.id)).toEqual(['2', '1'])
+    expect(result.current.upload).toBeNull()
+    expect(result.current.uploadMessage).toBeNull()
+  })
+
+  it('refuses a second upload in the same moment', async () => {
+    const result = await start()
+    let second!: Promise<ImageRecord | null>
+    // One act: React has not rendered again between the two calls.
+    act(() => {
+      void result.current.startUpload(tiff('a.tif'))
+      second = result.current.startUpload(tiff('b.tif'))
+    })
+    await expect(second).resolves.toBeNull()
+    expect(uploads).toHaveLength(1)
+    expect(result.current.uploadMessage).toBe(waitText)
+    expect(result.current.upload?.file.name).toBe('a.tif')
+  })
+
+  it.each([
+    [new File(['data'], 'photo.png'), 'Choose a .tif or .tiff file.'],
+    [new File([], 'a.tif'), 'This file is empty.'],
+    [new File([new Uint8Array(5_000_001)], 'a.tif'), 'The file is too large. The limit is 5 MB.'],
+  ])('sends no wrong file', async (file, message) => {
+    const result = await start()
+    let done!: Promise<ImageRecord | null>
+    act(() => void (done = result.current.startUpload(file)))
+    await expect(done).resolves.toBeNull()
+    expect(uploads).toHaveLength(0)
+    expect(result.current.uploadMessage).toBe(message)
+    expect(result.current.upload).toBeNull()
+  })
+
+  it('says why an upload failed, and a new upload clears the message', async () => {
+    const result = await start()
+    let done!: Promise<ImageRecord | null>
+    act(() => void (done = result.current.startUpload(tiff())))
+    await act(async () => uploads[0].answer(422, { error: 'Bad file.' }))
+    await expect(done).resolves.toBeNull()
+    expect(result.current.uploadMessage).toBe('Bad file.')
+    expect(result.current.upload).toBeNull()
+
+    act(() => void result.current.startUpload(tiff()))
+    expect(result.current.uploadMessage).toBeNull()
+    expect(uploads).toHaveLength(2)
+  })
+})
+
+describe('remove', () => {
+  async function remove(confirmed: boolean, status = 204) {
+    const result = await start()
+    const confirm = vi.fn(() => confirmed)
+    vi.stubGlobal('confirm', confirm)
+    fetchMock.mockResolvedValueOnce(new Response(null, { status }))
+    let gone!: boolean
+    await act(async () => void (gone = await result.current.remove(result.current.images[0])))
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      'Remove this image from the list? The file stays on the server.',
+    )
+    return { result, gone }
+  }
+
+  it('sends nothing when the user says no', async () => {
+    const { result, gone } = await remove(false)
+    expect(gone).toBe(false)
+    expect(result.current.images).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2) // the list and the settings
+  })
+
+  it.each([204, 404])('is true when the answer is %i', async (status) => {
+    const { result, gone } = await remove(true, status)
+    expect(gone).toBe(true)
+    expect(result.current.images).toEqual([])
+    expect(result.current.removeFailed).toBe(false)
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/images/1', { method: 'DELETE' })
+  })
+
+  it('keeps the image and says so after a 500', async () => {
+    const { result, gone } = await remove(true, 500)
+    expect(gone).toBe(false)
+    expect(result.current.images).toHaveLength(1)
+    expect(result.current.removeFailed).toBe(true)
+  })
+})

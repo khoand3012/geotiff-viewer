@@ -210,14 +210,14 @@ export function useImages(): Images
 export function saveImage(image: ImageRecord): Promise<'saved' | 'started' | 'cancelled' | 'failed'>
 ```
 
-- [ ] **Step 1: Write the failing tests for `useImages`**
+- [x] **Step 1: Write the failing tests for `useImages`**
 
 - A second `startUpload` during an upload sends nothing, returns `null`, and `uploadMessage` is `Wait until the running upload is finished.`
 - A wrong file returns `null` with the text of `problemWith`, and sends nothing.
 - A good upload returns the record, and it is first in `images`.
 - `remove`: "no" gives `false` and sends nothing. A 404 gives `true`. A 500 gives `false` and `removeFailed`.
 
-- [ ] **Step 2: Write the failing tests for `saveImage`**
+- [x] **Step 2: Write the failing tests for `saveImage`**
 
 `window.showSaveFilePicker` is stubbed with a fake handle that has `createWritable`, `getFile` and `remove`.
 
@@ -226,21 +226,21 @@ export function saveImage(image: ImageRecord): Promise<'saved' | 'started' | 'ca
 - The request fails, or breaks in the middle: `failed`, and the writable is aborted, not closed. The file is removed only when `getFile()` says that its size is 0. **A file with content is never removed.**
 - Without the picker: a click on a temporary link with `href="/api/images/{id}/file"` and the attribute `download`. The result is `started`.
 
-- [ ] **Step 3: Run them and see them fail**
+- [x] **Step 3: Run them and see them fail**
 
 Run in `web/`: `npm test`
 Expected: FAIL, the new files are missing
 
-- [ ] **Step 4: Implement, and move the list page to the hook**
+- [x] **Step 4: Implement, and move the list page to the hook**
 
 `ListPage` calls `useImages()`. `UploadForm` gets the needed parts of `Images` as props and keeps its own chosen file. TypeScript may not know `showSaveFilePicker`: declare only the used part in `saveImage.ts`.
 
-- [ ] **Step 5: Run everything**
+- [x] **Step 5: Run everything**
 
 Run in `web/`: `npm test`, `npm run lint`, `npm run build`
 Expected: all pass. The tests in `ListPage.test.tsx` pass **without a change**: the list page behaves as before.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add web

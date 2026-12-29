@@ -21,17 +21,19 @@ export interface ImageRecord {
   bands_assumed: boolean
 }
 
+// Why the position of an image is not real.
+export type UnreferencedReason = 'no_crs' | 'local_crs' | 'no_position'
+
 export type NotPlacedReason =
-  | 'no_crs'
-  | 'no_position'
-  | 'local_crs'
+  | UnreferencedReason
   | 'not_convertible'
   | 'outside_map'
   | 'crosses_180'
 
 export interface Placed {
   placed: true
-  crs: string
+  crs: string | null
+  reason?: UnreferencedReason // placed although it has no real position
   source: 'geotransform' | 'control_points'
   approximate: boolean
   extent: [number, number, number, number] // west, south, east, north, EPSG:3857
