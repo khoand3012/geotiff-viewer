@@ -250,15 +250,15 @@ A failed upload, download or delete shows a toast at the bottom right of the scr
 ### Story 9: Choose how a layer looks
 As a user, I want to choose how the values of an image become colours, so that I can see what is in the data.
 
-- [ ] A layer starts with "Automatic" and looks as before.
-- [ ] I can choose the type, bands and range of a layer, and the map shows them after I release the control.
-- [ ] I can show one band with a colour ramp, smooth or in classes, and the legend agrees with the map.
-- [ ] I can give each code its own colour, and no other colours appear on the map.
-- [ ] I can show elevation as hillshade, with no visible tile borders.
-- [ ] Transparent parts stay transparent in every type.
-- [ ] One setting has the same colours in all tiles and at all zooms. (Zoomed-out tiles of a smooth ramp mix colours.)
-- [ ] The thumbnail, other users and the plain picture do not change.
-- [ ] A wrong setting or a failure gives one clear message, and the map keeps the old display.
+- [x] A layer starts with "Automatic" and looks as before.
+- [x] I can choose the type, bands and range of a layer, and the map shows them after I release the control.
+- [x] I can show one band with a colour ramp, smooth or in classes, and the legend agrees with the map.
+- [x] I can give each code its own colour, and no other colours appear on the map.
+- [x] I can show elevation as hillshade, with no visible tile borders.
+- [x] Transparent parts stay transparent in every type.
+- [x] One setting has the same colours in all tiles and at all zooms. (Zoomed-out tiles of a smooth ramp mix colours.)
+- [x] The thumbnail, other users and the plain picture do not change.
+- [x] A wrong setting or a failure gives one clear message, and the map keeps the old display.
 
 In the tab Layers:
 

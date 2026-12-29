@@ -327,5 +327,5 @@ func LatitudeFactor(extent [4]float64) float64 // cosine of the latitude of the 
 
 - [x] **Step 1: Documents.** Also move "Choose which bands to show" out of phase 2, tick the design as "Built", and add Matplotlib and ColorBrewer (Apache License 2.0) to the README.
 - [x] **Step 2: Commit:** `docs: describe the display settings`
-- [ ] **Step 3: Browser check,** by the session that leads the work: port 8099, an empty `DATA_DIR`. Mouse, keyboard and a window 375 pixels wide. Two layers with different displays. Tile borders of hillshade. The old display stays while the new one loads.
-- [ ] **Step 4: Last review, fixes and summary,** as in the skill, part 4.
+- [x] **Step 3: Browser check,** by the session that leads the work: port 8099, an empty `DATA_DIR`. Mouse, keyboard and a window 375 pixels wide. Two layers with different displays. Tile borders of hillshade. The old display stays while the new one loads.
+- [x] **Step 4: Last review, fixes and summary,** as in the skill, part 4.
