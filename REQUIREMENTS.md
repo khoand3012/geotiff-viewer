@@ -25,7 +25,7 @@ If sources disagree, the code wins, then this document, then the research report
 | Topic | Decision | Reason |
 | --- | --- | --- |
 | Whole image | One picture that fits the page, with zoom and pan to full detail. An image with a position is shown on a map instead, see 28 December below | Chosen by the project owner after phase 1 worked |
-| Where the whole image opens | In a modal over the list, not in a new tab. The image's own address (`/images/{id}`) still works | Chosen by the project owner. This differs from the original task |
+| Where the whole image opens | In a modal over the list, not in a new tab. The modal covers the whole screen, see the layers table below. The image's own address (`/images/{id}`) still works | Chosen by the project owner. This differs from the original task |
 | Zoom method | For an image that is not on the map: the page zooms the large picture. When it stops moving, the server cuts the visible area from the original file. An image on the map uses tiles, see 28 December below | One GDAL command took 0.6 seconds or less on the 10,980-pixel images. These images need no tiles and no map library |
 | Picture format | WebP for both pictures | Small files, with transparency. One format is simpler to create and test |
 | Thumbnail | 256 pixels, made from the large picture with average resampling | Avoids reading the GeoTIFF twice. Averaging prevents a grainy thumbnail |
@@ -57,7 +57,18 @@ If sources disagree, the code wins, then this document, then the research report
 | Basemap | OpenStreetMap, online. Its address and credit are server settings (`BASEMAP_URL`, `BASEMAP_ATTRIBUTION`). The provider learns which place is viewed, and the network address. The image is not sent. For a sensitive location, set `BASEMAP_URL=` in `.env` (no basemap) | Chosen by the project owner |
 | Where the map is shown | The map replaces the plain picture, in the modal and on the page `/images/{id}`. This replaces the earlier assumption "no basemap" | The user knows at once where the image was taken |
 | Map library | OpenLayers (`ol` 10.11). Its code loads only when an image is on the map | Proposed, and accepted with the design. It needs no WebGL and is smaller than MapLibre |
-| Images that cannot be placed | No guess of a CRS, no companion files (`.tfw`, `.aux.xml`), no RPC data. The page shows a badge with the reason and the plain picture, and loads no map | A wrong place is worse than no place |
+| Images that cannot be placed | No companion files (`.tfw`, `.aux.xml`), no RPC data. An image without a CRS or a position is placed as QGIS places it, see the layers table below. An image with a position that the map cannot draw has a badge with the reason. Alone, it is shown as the plain picture, with no map | The owner chose the QGIS behaviour on 28 December 2026. Known limit: the place of such an image is not real, and a badge says why |
+
+**Decided on 28 December 2026** (layers). The full rules are in [the layers and sidebar design](docs/superpowers/specs/2026-12-28-layers-sidebar-design.md). The download was decided on 29 December 2026.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| The viewer | Covers the whole screen, with a sidebar on the left that can be collapsed. It closes with "Close" or Escape, not with a click at its edge | The user works with an image as in a small QGIS |
+| Layers | The tab Layers stacks images on one map: show, hide, order, remove, zoom to a layer and see its properties. Layers are not remembered | As above |
+| Images in the viewer | The tab Images uploads, downloads and deletes. A dropped file is uploaded at once. One upload at a time, and closing the viewer does not stop it | The user does not have to leave the viewer |
+| Images without a map position | As in QGIS 3.44, with the file's numbers as metres on the map, or as coordinates of its CRS. Exception: a CRS in degrees without a position is never drawn | Chosen by the project owner. A CRS in degrees gives a shape without meaning |
+| Download | The page checks that the file is available (a `HEAD` request, 4 seconds at most), then the browser's "Save as" window asks for the place. Where the window is missing, it is a normal download | Chosen by the project owner. Without the check, any failure loses a file that the user replaces. Known limit: a download that fails after the window still loses it |
+| Dragging the layers | `@dnd-kit/core` and `@dnd-kit/sortable` | Mouse, touch and keyboard work. Known risk: the last release is from December 2024 |
 
 **Decided on 28 December 2026** (settings). The full rules are in [the settings plan](docs/superpowers/plans/2026-12-28-env-settings.md).
 
@@ -85,7 +96,9 @@ If sources disagree, the code wins, then this document, then the research report
 | Clear error messages | Choose which bands to show | Other formats |
 | Delete button that hides an image | | |
 | Zoom and pan to full detail | | |
-| An image with a position on a world map | | A list or map of all images, choosing a CRS, satellite or offline basemaps |
+| An image with a position on a world map | | A map of all images at once, choosing a CRS, satellite or offline basemaps |
+| Several images as layers on one map | | Opacity, renaming, groups, saved projects |
+| Upload, download and delete in the viewer | | |
 
 ## 4. User stories
 
@@ -115,10 +128,10 @@ As a user, I want to see a list of my images with thumbnails, so that I can find
 As a user, I want to click a thumbnail and see the whole image in a modal, so that I can look at it without leaving the list.
 
 - [x] Clicking a thumbnail opens a modal over the list. No new tab opens.
-- [x] The modal closes with its "Close" button, the Escape key or a click next to it. The list is then as it was before.
+- [ ] The modal covers the whole screen. It closes with its "Close" button or the Escape key, and a click at its edge does not close it. The list is then as it was before.
 - [x] The whole image is visible and fits the modal, with no part cut off.
 - [x] The modal shows the file name, size in pixels, bands, data type, CRS and pixel size.
-- [x] If there is no CRS, the modal says "No CRS detected" and still shows the image, with no map.
+- [ ] If there is no CRS, the modal says "No CRS detected" and shows the image on the map, at the place of story 6.
 - [x] The image also has its own address (`/images/{id}`), which shows the same view as a full page and works after a reload. Ctrl+click on a thumbnail opens it in a new tab.
 - [x] An unknown address shows "Image not found".
 - [x] If someone else has removed the image, the modal shows "Image not found" in the place of the picture.
@@ -137,7 +150,7 @@ As a user, I want to remove an image from the list, so that I see only the image
 ### Story 5: Zoom and pan
 As a user, I want to zoom in and move around the image, so that I can see the small details.
 
-These criteria are for the plain picture, which is shown for an image that is not on the map. The map has story 6.
+These criteria are for the plain picture. It is shown for an image that the map cannot draw, for example with `CRS not supported`, and when the map cannot be loaded. An image without a CRS is on the map. The map has story 6.
 
 - [x] The mouse wheel over the picture zooms in and out. The point under the mouse stays in place, and the page does not scroll.
 - [x] Dragging the picture moves it. The picture cannot be lost outside the frame.
@@ -150,7 +163,9 @@ These criteria are for the plain picture, which is shown for an image that is no
 As a user, I want to see an image at its true place on a world map, so that I know where it was taken.
 
 - [x] `multispectral_4band.tif`, `scene_b_nodata.tif` and `scene_c_utm.tif` open on the map near 121° east, 14.8° north (Luzon, Philippines).
-- [x] `scene_a_no_crs.tif` and `multispectral_bad_no_crs.tif` show "No CRS detected", and the browser asks for no map code, tile or basemap.
+- [ ] `scene_a_no_crs.tif` and `multispectral_bad_no_crs.tif` show "No CRS detected" and open on the map at 0° east, 0° north, in the sea near Africa.
+- [ ] Images with no CRS and no position, no CRS but a position, a local coordinate system, and a CRS but no position have the same extent as in QGIS.
+- [ ] An image without a CRS that was uploaded before this rule is on the map too.
 - [x] A Sentinel-1 file uploaded before the map was built opens on the map with `Position from control points`.
 - [x] `REQUIREMENTS.md` and `README.md` describe the behaviour.
 - [x] While the map answer is not here yet, `Loading…` is in the place of the picture. The details are already visible.
@@ -162,12 +177,42 @@ As a user, I want to see an image at its true place on a world map, so that I kn
 
 On the map:
 
-- The map opens with the whole image visible and some map around it. "Fit" returns to this view.
+- The map opens with the whole image visible and some map around it. "Fit" shows the whole top layer that is switched on, and is disabled with no such layer.
 - The mouse wheel, dragging, a double-click, two fingers and the buttons "+", "−" and "Fit" move the map. The map cannot be rotated. A double-click zooms in.
-- The closest zoom is `max_zoom` of the map answer, where one image pixel is 4 to 8 screen pixels. The user can zoom out to the whole world.
+- The closest zoom is the largest `max_zoom` of the layers. At the `max_zoom` of a map answer, one image pixel is 4 to 8 screen pixels. The user can zoom out to the whole world.
 - Transparent parts of the image show the map below. The credit of the basemap is always visible.
-- Badges for the other images: `No CRS detected`, `No position in the file`, `Local coordinate system`, `CRS not supported`, `Outside the map area` and `Crosses the 180° line`.
+- An image without a real place is on the map with the badge `No CRS detected`, `Local coordinate system` or `No position in the file`.
+- An image that the map cannot draw has the badge `CRS not supported`, `Outside the map area` or `Crosses the 180° line`. A CRS in degrees without a position is not drawn either, with `No position in the file`.
 - Notes for an image on the map: `Position from control points` and `Approximate position`.
+
+### Story 7: Put images on top of each other
+As a user, I want to see several images as layers on one map, so that I can compare them.
+
+- [ ] The layers on the map follow the order and the checkboxes of the list.
+- [ ] "Zoom to layer", "Properties" and "Fit" follow the rules below.
+
+In the tab Layers:
+
+- The viewer starts with one layer, the clicked image. The top row is the top layer. The header always shows the clicked image.
+- Each row has a drag handle, a checkbox, the name and "×". "×" removes the layer and keeps the image. Rows are moved with the mouse, a finger or the keyboard.
+- A right-click, the menu key or Shift+F10 on a row opens a menu. "Zoom to layer" also works for a hidden layer. "Properties" shows the data of the layer. Escape closes only the menu or the window.
+- A layer without a real place has a "?". An image that the map cannot draw is a row that cannot be switched on, with the reason.
+
+### Story 8: Work with the images in the viewer
+As a user, I want to upload, download and delete images in the viewer, so that I do not have to leave it.
+
+- [ ] A file that is dropped on the upload button or the map is uploaded and becomes the top layer.
+- [ ] An upload continues after the viewer closes.
+- [ ] A downloaded file is byte for byte the uploaded file.
+- [ ] `REQUIREMENTS.md` and `README.md` describe the layers, the sidebar and the download.
+
+In the tab Images:
+
+- The upload button is at the top, then one row for each image, newest first, with a thumbnail, the name, "Download" and "Delete".
+- A click on the thumbnail or name adds the image as the top layer and zooms to it. If it is already a layer, the map only zooms to it.
+- A dropped file opens this tab, also when the sidebar was collapsed. Only one file at a time, and one upload at a time. The checks and messages are those of story 1.
+- "Download" saves the original file with its original name, as decided in section 2.
+- "Delete" asks the same question as in story 4, and also removes the layer of that image.
 
 ## 5. How to display the image
 
@@ -196,7 +241,8 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 | --- | --- | --- |
 | Frontend | React with Vite | Used in the course |
 | Styles | Tailwind CSS 4. It needs Chrome 111, Safari 16.4 or Firefox 128, or later | Chosen by the project owner |
-| Map in the page | OpenLayers, loaded only for an image with a position | No WebGL needed |
+| Map in the page | OpenLayers, loaded only when a map is shown | No WebGL needed |
+| Order of the layers | `@dnd-kit/core` and `@dnd-kit/sortable` | Mouse, touch and keyboard |
 | Backend | Go 1.27.5 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
 | Structure | `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` (image rules), `gdal` (GDAL commands) | The rules can be tested without HTTP, SQLite or GDAL |
 | Read GeoTIFF | `gdalinfo -json` and `gdal_translate` | Read metadata and small versions of large files |
@@ -245,13 +291,19 @@ Added on 28 December 2026. They use GDAL 3.13.4 and the same rules as above. The
 
 The first map or tile request for an image prepares it, also for old uploads. The server writes `data/images/{id}/map/`:
 
-1. `gdalinfo -json -if GTiff` is the first check: the image needs a CRS that is not local, and a geotransform or control points. Never decide this from the exit code of `gdalwarp`.
-2. `gdalwarp -q -if GTiff -of VRT -t_srs EPSG:3857 [-tps] original.tif /vsistdout/`, then `gdalinfo -json grid.vrt`, gives the extent and the pixel width on the map. The server writes `grid.vrt` from the output of `gdalwarp`, so that a full disk is an error and not a reason. `-tps` is used only for control points. If the command fails, the reason is `not_convertible`. If the extent is completely north or south of the map, it is `outside_map`.
+1. `gdalinfo -json -if GTiff` is the first check: does the image have a CRS that is not local, and a geotransform or control points? Never decide this from the exit code of `gdalwarp`.
+
+   An image that fails this check has no real place (`no_crs`, `local_crs` or `no_position`). It is placed as QGIS places it:
+   - With no CRS or a local one, its numbers are metres in EPSG:3857: `-a_srs EPSG:3857`.
+   - With no geotransform and no control points, it also gets `-a_ullr 0 0 WIDTH -HEIGHT`: from 0,0 to the east and south, one for each pixel.
+   - With a CRS but no position, the pixel numbers are coordinates of that CRS. A CRS in degrees is not placed.
+   - `gdal_translate -if GTiff -of VRT` with these options makes `placed.vrt`, which steps 2 to 4 read. `level-K.vrt` and `position.vrt` of steps 5 and 6 get the same options. For control points, the server writes the CRS of the points into these VRT files itself.
+2. `gdalwarp -q -if GTiff -of VRT -t_srs EPSG:3857 [-tps] original.tif /vsistdout/`, then `gdalinfo -json grid.vrt`, gives the extent and the pixel width on the map. The server writes `grid.vrt` from the output of `gdalwarp`, so that a full disk is an error and not a reason. `-tps` is used only for control points. If the command fails, the reason is `not_convertible`. If the extent is completely north or south of the map, it is `outside_map`. For an image without a real place, this also applies east and west, and it keeps its first reason when it cannot be placed.
 3. Only for an extent at least 25% of the world wide: `gdaltransform -t_srs EPSG:3857 -output_xy [-tps] original.tif` converts the image centre and the point one pixel to its right. This finds images that cross the 180° line (`crosses_180`).
 4. The command of step 2 again, with `-to ONLY_BEST=YES -to ALLOW_BALLPARK=NO`. If only this one fails, the position is marked as approximate.
 5. `level-0.vrt`, `level-1.vrt`, …: `gdal_translate -of VRT` with the bands, mask and `-scale` values of `display.json`, as in step 6. Level `k` is 2^k times smaller. Level 0 is always made, and more levels while the longest side is over 2048 pixels. For a colour table, an `expanded-K.vrt` in colour comes first.
 6. `base.vrt`: `preview.webp` with the position data of the original. Zoomed-out tiles use it, so they do not read the large original.
-7. `map.json` keeps the answer. An image that cannot be placed is also remembered there.
+7. `map.json` keeps the answer. An image that cannot be placed is also remembered there. It has `"version": 2`. An older answer that did not place an image for `no_crs`, `local_crs` or `no_position` is made again.
 
 **VRT rule:** each VRT names its source relative to itself, so that the data folder can be moved. The folder `map/` is written under a temporary name and then renamed.
 
@@ -274,6 +326,7 @@ It uses the largest level whose pixels are not larger than the pixels of the til
 | `DELETE /api/images/{id}` | Hide one image. Deletes no files | 204 | 404 |
 | `GET /api/images/{id}/thumbnail` | Small WebP | 200 | 404 |
 | `GET /api/images/{id}/preview` | Large WebP | 200 | 404 |
+| `GET /api/images/{id}/file` | The original file, unchanged, as a download with its original name. Answers ranges and `HEAD` | 200, 206 for a range | 404 |
 | `GET /api/images/{id}/region?x=&y=&width=&height=` | WebP of one area, given in pixels of the original image. Longest side 2048 pixels at most, never enlarged | 200 | 400 the area is missing or not inside the image, 404 |
 | `GET /api/images/{id}/map` | Says if the image can be placed on the map, and where | 200, also for an image that cannot be placed | 404 `Image not found.` |
 | `GET /api/images/{id}/tiles/{z}/{x}/{y}` | One map tile: WebP, 512 × 512 pixels, transparent outside the image | 200 | 400 `This map tile does not exist.`, 404 (see below) |
@@ -282,8 +335,8 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 
 **The two map addresses** ([full rules](docs/superpowers/specs/2026-12-28-map-tiles-design.md)):
 
-- `/map` for a placed image: `placed` (true), `crs`, `source` (`geotransform` or `control_points`), `approximate`, `extent` (west, south, east, north in EPSG:3857 metres), `min_zoom`, `max_zoom` and `tiles` (the tile address with `{z}`, `{x}`, `{y}` and `?v=1`).
-- `/map` for other images: `{"placed": false, "reason": ...}`. The reasons are `no_crs`, `local_crs`, `no_position`, `not_convertible`, `outside_map` and `crosses_180`.
+- `/map` for a placed image: `placed` (true), `reason` (only for an image without a real place: `no_crs`, `local_crs` or `no_position`), `crs` (then it can be null), `source` (`geotransform` or `control_points`), `approximate`, `extent` (west, south, east, north in EPSG:3857 metres), `min_zoom`, `max_zoom` and `tiles` (the tile address with `{z}`, `{x}`, `{y}` and `?v=1`).
+- `/map` for other images: `{"placed": false, "reason": ...}`. The reasons are `not_convertible`, `outside_map` and `crosses_180`. `no_position` is used for a CRS in degrees without a position. `no_crs`, `local_crs` and `no_position` also stay the reason when such an image cannot be converted.
 - Tiles use the normal web map numbering (`y` = 0 in the north), with 512-pixel tiles. 400: a value is not a whole number, the zoom is outside `min_zoom` to `max_zoom`, or the number is outside the grid. 404 `This map tile does not exist.`: the tile does not touch the extent, or the image is not placed. 404 `Image not found.`: unknown or hidden image.
 - A tile with status 200 has `Cache-Control: private, max-age=31536000, immutable`.
 
@@ -335,8 +388,8 @@ On the map, the first six files give:
 | --- | --- |
 | `multispectral_4band.tif` | Near 121.00° east, 14.80° north. The map shows in the empty corner |
 | `multispectral_4band_cog.tif` | The same place, with the note "Band order assumed" |
-| `multispectral_bad_no_crs.tif` | No map. "No CRS detected" and the plain picture |
-| `scene_a_no_crs.tif` | No map. "No CRS detected" and the plain picture |
+| `multispectral_bad_no_crs.tif` | At 0,0, 480 metres east and south, with "No CRS detected". The place is not real |
+| `scene_a_no_crs.tif` | At 0,0, 400 metres east and south, with "No CRS detected". The place is not real |
 | `scene_b_nodata.tif` | Near 120.97° east, 14.83° north. The map shows at the top and right edges |
 | `scene_c_utm.tif` | Near 121.06° east, 14.77° north |
 
@@ -346,8 +399,8 @@ Also test: a text file renamed to `.tif` (rejected), a file over the limit (reje
 
 ## 10. Definition of done
 
-- [x] All acceptance criteria in section 4 pass.
-- [x] Every file in section 9 gives the expected result.
+- [ ] All acceptance criteria in section 4 pass.
+- [ ] Every file in section 9 gives the expected result.
 - [x] Automated tests cover band choice, colour tables, brightness, NoData, missing CRS and rejected files.
 - [x] The README explains how to install (including GDAL), run and test the app.
 - [x] No uploaded data or secrets are in Git.

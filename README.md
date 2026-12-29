@@ -7,6 +7,8 @@ A local web app for GeoTIFF images. You can:
 - open a whole image over the list (Ctrl+click opens it in a new browser tab),
 - see where that image is, on a world map,
 - zoom in and move around that image, down to single pixels of the original file,
+- put several images on top of each other as layers, hide them and change their order,
+- download the original file,
 - remove an image from the list.
 
 A Go server uses the GDAL command-line tools to make WebP pictures. The web pages use React. [REQUIREMENTS.md](REQUIREMENTS.md) has the scope and the decisions.
@@ -82,7 +84,29 @@ If you change `BASEMAP_URL`, change `BASEMAP_ATTRIBUTION` too.
 
 ## Image on the world map
 
-An image with a position in its file opens on a street map, at its true place. You can zoom and pan with the mouse, two fingers or the buttons "+", "−" and "Fit". The map cannot be rotated. An image without a position, for example without a CRS, shows a badge with the reason and the plain picture. No map is loaded for it.
+An image with a position in its file opens on a street map, at its true place. You can zoom and pan with the mouse, two fingers or the buttons "+", "−" and "Fit". The map cannot be rotated.
+
+**An image without a CRS or a position is also on the map, but its place is not real.** As in QGIS, the numbers of the file are used as metres on the map. An image with no CRS and no position starts at 0,0, in the sea near Africa, with one metre for each pixel. A local coordinate system is read the same way. A file with a CRS but no position uses pixel numbers as coordinates of that CRS. A badge says why the place is not real, and the layer has a "?".
+
+Some images are not drawn: the map cannot convert their position, or their CRS is in degrees and they have no position. Such an image shows a badge with the reason. Alone, it is shown as the plain picture.
+
+## Layers and sidebar
+
+The viewer covers the whole screen. Close it with "Close" or Escape. It has a sidebar on the left, which you can collapse. The page `/images/{id}` has it too.
+
+**Layers** starts with the image that you opened. The top row is the top layer.
+
+- The checkbox shows or hides a layer. "×" removes the layer and keeps the image.
+- Drag a row by its handle to change the order, with the mouse, a finger or the keyboard.
+- A right-click on a row, the menu key or Shift+F10 opens "Zoom to layer" and "Properties".
+- "Fit" shows the whole top layer that is switched on.
+
+**Images** lists your uploaded images.
+
+- Click an image to add it as the top layer and zoom to it.
+- "Upload a GeoTIFF", or drop a file anywhere on the viewer. The upload starts at once, one file at a time. It continues when you close the viewer.
+- "Download" saves the original file under its original name. In Chrome and Edge, on `localhost` or over HTTPS, the browser asks for the place. In other cases it is a normal download, and the browser's settings decide.
+- "Delete" hides the image and removes its layer.
 
 **Privacy warning: opening an image on the map tells the basemap provider (by default openstreetmap.org) where the image is, and your network address.** The image itself is not sent. For images with a sensitive location, use no basemap. Put this line in `.env`, with nothing after the `=`, and restart the server:
 
@@ -115,23 +139,25 @@ web/src/              start of the app: main.tsx, App.tsx and the styles
   image/              one whole image: details, dialog and page
     picture/          the plain picture with zoom and pan
     map/              the world map
+    sidebar/          the tabs Layers and Images, and the layers
 ```
 
 The dependencies go one way:
 
 ```
 App ──> list ──> image ──> image/picture ──> shared
- │                ^ └────> image/map ──────> shared
+ │                ^ ├────> image/map ──────> shared
+ │                │ └────> image/sidebar ──> shared
  └────────────────┘
 ```
 
 - No import goes against an arrow. `App` also loads `image/ImagePage`.
 - Every folder may use `shared`. `shared` uses no other folder.
 - `list` uses `image` only to open the dialog. It does not use `picture` or `map`.
-- `picture` and `map` do not use each other.
+- `picture`, `map` and `sidebar` do not use each other. No folder in `image` uses the files directly in `image`.
 - Only `image/map` uses OpenLayers (`ol`).
 
-`npm --prefix web run lint` checks these rules, except in test files. The rule is in `web/.oxlintrc.json`. It does not see the type `typeof import('...')`, a dynamic import with a template literal, or `import.meta.glob`. It also does not check which file of `image` the list opens, and `picture` and `map` can import a new file directly in `image` unless its name is like `ImageXyz`.
+`npm --prefix web run lint` checks these rules, except in test files. The rule is in `web/.oxlintrc.json`. It does not see the type `typeof import('...')`, a dynamic import with a template literal, or `import.meta.glob`. It also does not check which file of `image` the list opens, and `picture`, `map` and `sidebar` can import a new file directly in `image` unless its name is like `ImageXyz`.
 
 Styles are Tailwind classes on the element. `web/src/styles.css` has only the theme, the base rules, the classes that several folders or both viewers share, the keyframes of the dialog, and the rules for OpenLayers. The classes `note`, `sharp`, `loaded`, `pixelated` and `movable` have no style of their own: tests read them.
 
@@ -187,7 +213,12 @@ ADDR=0.0.0.0:8080
 - The delete button only hides an image. It does not free disk space. There is no restore. A browser can keep map tiles of a removed image in its cache.
 - On the map, an image that crosses the 180° line is not placed. A world image with longitudes from 0° to 360° that reaches the poles is not placed either. An image that is partly north or south of about 85° is cut there.
 - A wrong CRS in the file gives a wrong place. The app cannot know this.
-- A file that has only RPC data is shown as "No CRS detected". Companion files such as `.tfw` are not read.
+- A file that has only RPC data is treated as a file without a CRS: "No CRS detected", at a place that is not real. Companion files such as `.tfw` are not read.
+- "Save as": when you replace an existing file, the browser empties it at once. If the download then fails, the old file is lost. A new name has no such risk.
+- Layers are not remembered after the viewer closes or the page reloads.
+- Many visible layers load more slowly: the server makes at most 8 tiles at a time.
+- On an iPhone or iPad, a long press may not open the menu of a layer.
+- You can delete an image while it is being saved.
 - The basemap can be some metres wrong. A correct image can then look moved.
 - On screens with a high pixel density, the image can look slightly soft between zoom levels.
 - On a very large file without built-in small copies, the middle zoom levels of the map can be slow.
@@ -205,4 +236,4 @@ ADDR=0.0.0.0:8080
 - Files with complex numbers are rejected.
 - Upload one file at a time.
 - The app needs Chrome 111, Safari 16.4 or Firefox 128, or later. In an older browser, the layout can be wrong.
-- Not included: login, choosing a CRS, a map of all images together, satellite or offline basemaps, editing or analysis, search, and formats other than GeoTIFF and TIFF.
+- Not included: login, choosing a CRS, a map of all images at once, opacity, renaming, groups, saved projects, several uploads at once, satellite or offline basemaps, editing or analysis, search, and formats other than GeoTIFF and TIFF.

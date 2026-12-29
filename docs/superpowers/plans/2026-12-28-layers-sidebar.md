@@ -521,14 +521,14 @@ git commit -m "feat: show the viewer with layers on the whole screen"
 **Files:**
 - Modify: `REQUIREMENTS.md`, `README.md`
 
-- [ ] **Step 1: Update `REQUIREMENTS.md`**
+- [x] **Step 1: Update `REQUIREMENTS.md`**
 
 - Section 2: a new table "Decided on 28 December 2026 (layers)" with the decisions of the spec and `@dnd-kit`. Correct the decisions "Where the whole image opens" and "Images that cannot be placed".
 - Section 3: layers and download are in the scope. "A list or map of all images" becomes "A map of all images at once".
 - Section 4: correct stories 3, 5 and 6. New story 7 (layers) and story 8 (images in the viewer), with unticked boxes from the spec, "Finished when".
 - Section 6: the GDAL commands of Task 1, the two API changes. Section 9: the new places of the two files without a CRS.
 
-- [ ] **Step 2: Update `README.md`**
+- [x] **Step 2: Update `README.md`**
 
 The features, the sidebar, the rule for images without a CRS (with a clear note that the place is not real), the known limits of the spec, the folder `image/sidebar` in "Web folders", and "Not included".
 
