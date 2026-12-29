@@ -10,7 +10,7 @@
 
 **Spec:** [Notice for failed uploads and downloads](../specs/2026-12-29-failure-notice-design.md)
 
-Status: **approved by the owner**, 29 December 2026.
+Status: **approved by the owner**, 29 December 2026. After tasks 3 and 4, the owner chose a toast at the bottom right for every failure. Task 6 builds that, and replaces the rules of tasks 2 to 4 about when a notice is left out. It is done before task 5.
 
 ## Global Constraints
 
@@ -27,7 +27,7 @@ Status: **approved by the owner**, 29 December 2026.
 
 ## Review Focus
 
-1. An upload fails on the list page, then the user opens an image: no notice, because the form already showed the message (task 4).
+1. A toast is open when the user opens or closes the viewer: it stays, exactly once (task 6).
 2. "Download" is pressed twice before React renders again: one download (task 1).
 3. An image is deleted while it is saved, and the save then fails: no message and no notice (tasks 1 and 2).
 4. A download fails while the viewer cannot be shown: the list page still shows the notice (task 4).
@@ -182,6 +182,25 @@ export default function FailureNotice(props: { failures: Failure[]; onClose(fail
 - [x] **Step 4: Run all checks.** Expected: PASS.
 - [x] **Step 5: Commit:** `fix: show a failed download on the list page`
 
+### Task 6: A toast for every failure
+
+**Files:**
+- Modify: `web/src/shared/FailureNotice.tsx`, `web/src/shared/useImages.ts`, `web/src/image/ImageView.tsx`, `web/src/list/ListPage.tsx`
+- Test: the test files of these four, and the fake `Images` of the other test files
+
+**Interfaces:**
+- `FailureNotice` keeps its props. `Images` loses `dismissFailures`, which nothing outside `useImages` needs any more.
+
+- [ ] **Step 1: Change the tests first.** The tests that expect no notice, or a failure that counts as seen, state the old rule. Replace them:
+  - `ImageView.test.tsx`: `shows a failure over the tab %s` for Layers and Images, and with a collapsed sidebar. `keeps the failure when the user changes the tab`. A failure that arrives while the viewer is open is shown on each tab, and leaves the focus, the tab, `mapMounts` and the `zoom` object of the map unchanged.
+  - `ListPage.test.tsx`: `shows an upload that failed after the viewer is closed`: one toast with `new.tif could not be uploaded. Bad file.`, and the form still says `Bad file.` `shows a failed upload of the form as a toast`. `keeps the toast when the viewer opens and closes`: exactly one toast each time, inside the dialog while it is open. `shows the toast while the viewer is loading`. The test of the fallback also has a failed upload.
+  - `FailureNotice.test.tsx`: both alerts are there, and the newest is the first in the document, because the stack is reversed on the screen.
+  - `useImages.test.tsx`: `dismisses one`. The tests that a new upload or download removes its own old failure stay.
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement it.** `FailureNotice` is at the bottom right, above the credit of the basemap. It uses `flex-col-reverse` with the newest first in the document, so that a stack that is too high opens at the newest. `ImageView` always shows it, without the effect. `ListPage` shows all failures while `opened` is null, as the fallback of `Suspense`, and in the fallback of `LoadBoundary`, without the effect.
+- [ ] **Step 4: Run all checks.** Expected: PASS.
+- [ ] **Step 5: Commit:** `feat: show every failure as a toast at the bottom right`
+
 ### Task 5: Documents and check in the browser
 
 **Files:**
@@ -197,6 +216,6 @@ export default function FailureNotice(props: { failures: Failure[]; onClose(fail
   - `- [x] An upload or a "Save as" download that fails shows a message, also when the tab Images is hidden or the viewer is closed.`
   - `- [x] A running download still says "Saving…" after the viewer is closed and opened again, and cannot be started twice.`
   
-  Below the rules of the tab Images, add one rule about the notice: where it is, that it stays until it is closed, and that opening the tab Images also removes it.
+  Below the rules of the tab Images, add one rule about the notice: where it is, that it stays until it is closed, and what removes it.
 - [ ] **Step 3: Set the status** of the design to "Built", and tick the boxes of this plan.
 - [ ] **Step 4: Commit:** `docs: describe the notice for failed uploads and downloads`
