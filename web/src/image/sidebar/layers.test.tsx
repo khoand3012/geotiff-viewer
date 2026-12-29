@@ -134,27 +134,29 @@ describe('useLayers', () => {
 
   it('ignores the failure of an aborted request, for the same image added again', async () => {
     const { result } = show()
+    act(() => result.current.add(record('b')))
 
     await act(async () => {
-      result.current.remove('a')
-      result.current.add(record('a'))
+      result.current.remove('b')
+      result.current.add(record('b'))
     })
 
-    expect(requests).toHaveLength(2)
+    expect(requests).toHaveLength(3)
     expect(result.current.layers[0].placement).toBe('loading')
-    await requests[1].answer(answer())
+    await requests[2].answer(answer())
     expect(result.current.layers[0].placement).toEqual(notPlaced)
   })
 
   it('ignores a late, good answer to an aborted request', async () => {
     abortFails = false
     const { result } = show()
+    act(() => result.current.add(record('b')))
     await act(async () => {
-      result.current.remove('a')
-      result.current.add(record('a'))
+      result.current.remove('b')
+      result.current.add(record('b'))
     })
 
-    await requests[0].answer(answer())
+    await requests[1].answer(answer())
 
     expect(result.current.layers[0].placement).toBe('loading')
   })
@@ -163,17 +165,70 @@ describe('useLayers', () => {
     const { result } = show()
     act(() => result.current.add(record('b')))
 
-    act(() => result.current.remove('a'))
-    expect(requests[0].signal.aborted).toBe(true)
-    expect(requests[1].signal.aborted).toBe(false)
-    expect(ids(result)).toEqual(['b'])
-    await requests[0].answer(answer())
-    expect(ids(result)).toEqual(['b'])
+    act(() => result.current.remove('b'))
+    expect(requests[1].signal.aborted).toBe(true)
+    expect(requests[0].signal.aborted).toBe(false)
+    expect(ids(result)).toEqual(['a'])
+    await requests[1].answer(answer())
+    expect(ids(result)).toEqual(['a'])
 
     // Added again, it waits for the new request and not for the old one.
-    act(() => result.current.add(record('a')))
-    expect(urls()).toEqual(['/api/images/a/map', '/api/images/b/map', '/api/images/a/map'])
+    act(() => result.current.add(record('b')))
+    expect(urls()).toEqual(['/api/images/a/map', '/api/images/b/map', '/api/images/b/map'])
     expect(result.current.layers[0].placement).toBe('loading')
+  })
+
+  // The header of the viewer is about the first image, also without its layer.
+  it('lets the request of the removed first image finish, for the header only', async () => {
+    const { result } = show()
+    expect(result.current.firstPlacement).toBeNull()
+
+    act(() => result.current.remove('a'))
+    expect(requests[0].signal.aborted).toBe(false)
+    await requests[0].answer(answer())
+
+    expect(result.current.firstPlacement).toEqual(notPlaced)
+    expect(ids(result)).toEqual([])
+    // Added again after the answer, it asks again.
+    act(() => result.current.add(record('a')))
+    expect(urls()).toEqual(['/api/images/a/map', '/api/images/a/map'])
+  })
+
+  it('gives the running request to the first image when it is added again', async () => {
+    const { result } = show()
+    act(() => result.current.remove('a'))
+    act(() => result.current.add(record('a')))
+    expect(requests).toHaveLength(1)
+
+    await requests[0].answer(answer())
+
+    expect(result.current.layers[0].placement).toEqual(notPlaced)
+  })
+
+  it('keeps the last real answer for the first image', async () => {
+    const { result } = show()
+    await requests[0].answer(answer())
+
+    for (const end of [
+      () => requests.at(-1)!.fail(),
+      () => requests.at(-1)!.answer(Response.json({}, { status: 404 })),
+    ]) {
+      act(() => result.current.remove('a'))
+      act(() => result.current.add(record('a')))
+      expect(result.current.firstPlacement).toEqual(notPlaced)
+      await end()
+      expect(result.current.firstPlacement).toEqual(notPlaced)
+    }
+    expect(requests).toHaveLength(3)
+  })
+
+  it('aborts the request of the removed first image with the viewer', () => {
+    const { result, unmount } = show()
+    act(() => result.current.remove('a'))
+
+    unmount()
+
+    expect(requests[0].signal.aborted).toBe(true)
   })
 
   it.each([

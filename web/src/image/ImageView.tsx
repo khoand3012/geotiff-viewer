@@ -11,7 +11,7 @@ import {
 import LoadBoundary from '../shared/LoadBoundary.tsx'
 import type { Images } from '../shared/useImages.ts'
 import PictureViewer from './picture/PictureViewer.tsx'
-import { placedOf, useLayers, type Layer } from './sidebar/layers.ts'
+import { placedOf, useLayers } from './sidebar/layers.ts'
 import Sidebar, { type Tab } from './sidebar/Sidebar.tsx'
 import { useFileDrop } from './sidebar/useFileDrop.ts'
 
@@ -70,12 +70,9 @@ function OneImage({ image, images, children }: Props) {
   // A new object moves the map, so it is changed only to zoom.
   const [zoom, setZoom] = useState({ id: image.id })
 
-  // The header is about the clicked image, also when its layer is gone. So the
-  // last answer for it stays.
+  // The header is about the clicked image, also when its layer is gone.
   const own = layers.layers.find((layer) => layer.image.id === image.id)
-  const [last, setLast] = useState<Layer['placement']>('loading')
-  if (own && own.placement !== 'loading' && own.placement !== last) setLast(own.placement)
-  const answer = typeof last === 'string' ? null : last
+  const answer = layers.firstPlacement
   const placed = answer?.placed ? answer : null
 
   // The same list until a layer changes, as the map needs.
@@ -89,9 +86,11 @@ function OneImage({ image, images, children }: Props) {
   )
 
   // Without its own layer, the frame shows the map. A map that is shown also
-  // stays while the only layer is added again: a new one would load all again.
+  // stays while the clicked image is added again: a new one would lose the view.
+  // At its first load, there is no answer yet.
   const [hadMap, setHadMap] = useState(false)
-  const showMap = mapLayers.length > 0 || !own || (hadMap && own.placement === 'loading')
+  const addedAgain = own?.placement === 'loading' && answer !== null
+  const showMap = mapLayers.length > 0 || !own || (hadMap && addedAgain)
   if (showMap !== hadMap) setHadMap(showMap)
 
   // An upload can end after the viewer is closed.

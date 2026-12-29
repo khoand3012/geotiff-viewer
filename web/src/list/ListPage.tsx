@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ImageRecord } from '../shared/api.ts'
 import { bandCount } from '../shared/bandCount.ts'
 import { LOAD_FAILED_TEXT, NO_IMAGES_TEXT, REMOVE_FAILED_TEXT } from '../shared/imageText.ts'
@@ -27,6 +27,7 @@ export default function ListPage() {
     remove,
   } = all
   const [opened, setOpened] = useState<ImageRecord | null>(null)
+  const title = useRef<HTMLHeadingElement>(null)
 
   // Gets the code of the dialog early, so that the first click does not wait.
   // If this fails, the first click tries again.
@@ -42,9 +43,18 @@ export default function ListPage() {
     setOpened(image)
   }
 
+  // The browser gives the focus back to the card. An image that was deleted in
+  // the viewer has none, and the focus would be lost.
+  function close() {
+    if (!images.some((image) => image.id === opened?.id)) title.current!.focus({ preventScroll: true })
+    setOpened(null)
+  }
+
   return (
     <main>
-      <h1>GeoTIFF Viewer</h1>
+      <h1 ref={title} tabIndex={-1}>
+        GeoTIFF Viewer
+      </h1>
       <UploadForm
         maxFileBytes={maxFileBytes}
         upload={upload}
@@ -74,7 +84,7 @@ export default function ListPage() {
           }
         >
           <Suspense fallback={null}>
-            <ImageDialog image={opened} images={all} onClose={() => setOpened(null)} />
+            <ImageDialog image={opened} images={all} onClose={close} />
           </Suspense>
         </LoadBoundary>
       )}

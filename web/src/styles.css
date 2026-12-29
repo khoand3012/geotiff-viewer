@@ -101,14 +101,17 @@
     outline-offset: 2px;
   }
 
-  /* The list must not scroll behind the dialog. The space of the scroll bar
-     stays, so that the list does not jump. */
+  /* The space of the scroll bar stays, so that the list does not jump when it
+     grows. */
   html:not(:has(.image-page)) {
     scrollbar-gutter: stable;
   }
 
+  /* The list must not scroll behind the dialog. No space stays for the scroll
+     bar: the viewer covers the whole screen. */
   html:has(dialog[open]) {
     overflow: hidden;
+    scrollbar-gutter: auto;
   }
 
   /* Fingers need larger targets. */

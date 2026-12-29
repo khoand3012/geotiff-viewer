@@ -1,5 +1,5 @@
-// The map of the placed images. This file and its imports are loaded only when
-// an image is placed.
+// The map of the image layers, also without any. This file and its imports are
+// loaded only when a map is shown.
 import 'ol/ol.css'
 import type ImageTileSource from 'ol/source/ImageTile.js'
 import type XYZ from 'ol/source/XYZ.js'

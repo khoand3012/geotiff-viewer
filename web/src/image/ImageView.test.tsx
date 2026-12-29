@@ -557,6 +557,66 @@ describe('the viewer with layers', () => {
     expect(mapMounts).toBe(1)
   })
 
+  it('says "Loading…" while the clicked image waits for its first answer', async () => {
+    positions.abc = deferred().promise
+    const { user } = await view()
+    await add(user, 'def')
+    expect(await screen.findByTestId('map')).toBeInTheDocument()
+
+    await remove(user, 'def')
+
+    expect(loading()).toBeInTheDocument()
+    expect(map()).not.toBeInTheDocument()
+  })
+
+  it('keeps the badge and notes when a later request for the clicked image fails', async () => {
+    positions.abc = placed({ reason: 'no_crs', crs: null, approximate: true })
+    const { user } = await view()
+    await remove(user, 'abc')
+    positions.abc = Promise.resolve(Response.json({}, { status: 500 }))
+
+    await add(user, 'abc')
+
+    expect(screen.getByText('No CRS detected', note)).toBeInTheDocument()
+    expect(screen.getByText(approximateText)).toBeInTheDocument()
+  })
+
+  it('has the badge of a clicked image that is removed before the answer', async () => {
+    const first = deferred()
+    positions.abc = first.promise
+    const { user } = await view()
+    await remove(user, 'abc')
+
+    await act(async () =>
+      first.resolve(Response.json(placed({ reason: 'no_crs', crs: null }))),
+    )
+
+    expect(screen.getByText('No CRS detected', note)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { hidden: true })).not.toBeInTheDocument()
+    expect(ids()).toEqual([])
+  })
+
+  it('adds no layer for an upload that ends after the viewer is closed', async () => {
+    const add = vi.fn()
+    vi.doMock('./sidebar/layers.ts', async (importOriginal) => {
+      const real = await importOriginal<typeof import('./sidebar/layers.ts')>()
+      return { ...real, useLayers: (first: ImageRecord) => ({ ...real.useLayers(first), add }) }
+    })
+    try {
+      let end!: (image: ImageRecord) => void
+      const startUpload = () => new Promise<ImageRecord>((resolve) => (end = resolve))
+      const { unmount } = await view({ startUpload })
+      await drop(tiff())
+
+      unmount()
+      await act(async () => end(record('def')))
+
+      expect(add).not.toHaveBeenCalled()
+    } finally {
+      vi.doUnmock('./sidebar/layers.ts')
+    }
+  })
+
   it('keeps the map when layers are hidden and removed', async () => {
     const { user } = await view()
     await add(user, 'def')

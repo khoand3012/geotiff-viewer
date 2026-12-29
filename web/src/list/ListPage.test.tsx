@@ -663,6 +663,48 @@ describe('the viewer and the list', () => {
     expect(layerNames()).toEqual(['Show river.tif'])
   })
 
+  const title = () => screen.getByRole('heading', { name: 'GeoTIFF Viewer' })
+
+  async function deleteInViewer(user: ReturnType<typeof userEvent.setup>, name: string) {
+    vi.stubGlobal('confirm', () => true)
+    await user.click(viewer().getByRole('tab', { name: 'Images' }))
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await user.click(viewer().getByRole('button', { name: `Delete ${name}` }))
+  }
+
+  // Its card is gone, so the browser cannot give the focus back.
+  it('focuses the heading after closing the viewer of a deleted image', async () => {
+    const user = await open()
+    await deleteInViewer(user, 'river.tif')
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(title()).toHaveFocus()
+    expect(title()).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('leaves the focus to the browser when the clicked image is still there', async () => {
+    const user = await open()
+    await deleteInViewer(user, 'city.tif')
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(title()).not.toHaveFocus()
+  })
+
+  // The page is wider without its scroll bar, so the list can move.
+  it('puts the list back at its scroll position after closing', async () => {
+    const scrollTo = vi.fn()
+    vi.stubGlobal('scrollTo', scrollTo)
+    vi.stubGlobal('scrollY', 500)
+    const user = await open()
+    vi.stubGlobal('scrollY', 420)
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 500)
+  })
+
   it('removes the layer and the card of an image that is deleted in the viewer', async () => {
     const user = await open()
     vi.stubGlobal('confirm', () => true)

@@ -479,6 +479,7 @@ What the area next to the sidebar shows, first match wins:
 | --- | --- |
 | The code of the map cannot be loaded | The plain picture of the clicked image, `The map could not be loaded.` |
 | At least one layer is placed, or the clicked image is no longer a layer | The map |
+| The map is shown, and the clicked image had an answer, was added again and is `loading` | The map stays, so that the view is kept |
 | The clicked image is `loading` | `Loading…` |
 | It is `not found` | `Image not found` |
 | It is `failed` | The plain picture, `The map position could not be loaded.` |

@@ -13,22 +13,31 @@ interface Props {
 // Escape, keeps the focus inside, and gives it back to the clicked image.
 export default function ImageDialog({ image, images, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const scrolled = useRef(0) // of the page below, before the viewer opened
 
   // No clean-up: it would send a late "close" event in StrictMode, which
   // closes the dialog that has just opened.
   useEffect(() => {
-    if (!dialog.current!.open) dialog.current!.showModal()
+    if (dialog.current!.open) return
+    scrolled.current = window.scrollY
+    dialog.current!.showModal()
   }, [])
+
+  // While the viewer is open, the page is wider and its content can move.
+  function close() {
+    if (window.scrollY !== scrolled.current) window.scrollTo(0, scrolled.current)
+    onClose()
+  }
 
   return (
     <dialog
       ref={dialog}
-      // The whole screen. `w-full`, not `w-screen`: the page keeps the room of
-      // its scroll bar. The keyframes of `appear` are in styles.css.
+      // The whole screen: styles.css takes the scroll bar of the page away while
+      // a dialog is open. The keyframes of `appear` are in styles.css.
       className="m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-surface p-0 text-inherit
         motion-safe:open:[animation:appear_0.2s_ease-out]"
       aria-label={image.original_name}
-      onClose={onClose}
+      onClose={close}
     >
       <ImageView image={image} images={images}>
         <button

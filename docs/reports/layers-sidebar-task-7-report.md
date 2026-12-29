@@ -56,3 +56,23 @@ Not checked: Go tests (no backend change). No server and no browser (Task 8).
 - The dialog covers the whole window, with no strip at the right for the scroll bar of the list.
 - Drop files on the map, the sidebar and the Properties window.
 - The layer menu is at the pointer. A narrow window: the open sidebar lies over the map and its buttons.
+
+## Fixes after review
+
+Tests first: `Tests 8 failed | 348 passed (356)` before the code.
+
+- **I1.** The map now stays for a `loading` clicked image only when it had an answer before. The table of the plan has the row.
+- **I2.** `useLayers` gives `firstPlacement`: the last real answer for the clicked image. A failure does not replace it. Removing the clicked layer no longer aborts its running request; the answer changes only the header. A layer added again during the request gets that answer. Closing the viewer still aborts it. `ImageView` no longer keeps its own copy.
+  A test found a fault in my first version: a request that ended without its layer stopped the next one, and the new layer stayed `Loading…`. `add` now forgets an ended request.
+- **M1.** New test with a spy on `add`. Checked: it fails when `mounted.current` is taken out of `ImageView`.
+- **M2.** `ListPage` focuses its heading (`tabIndex -1`) when the clicked image is gone at closing.
+- **M3.** Comment of `MapView.tsx` corrected.
+- **M4.** `html:has(dialog[open])` now has `scrollbar-gutter: auto`. `ImageDialog` puts the list back at its scroll position after closing. Comments corrected.
+
+Changed old tests: three tests in `layers.test.tsx` removed the **first** image and expected an abort. I2b changes that for the first image. They now do the same with a second layer, with the same assertions. New tests cover the first image.
+
+After the code: `npm test`: `Test Files 16 passed (16)`, `Tests 356 passed (356)`. `npm run lint`: no findings. `npm run build`: built; no map or drag code in `index-*.js`.
+
+Not checked: the look in the browser (M4: no strip, same scroll position; jsdom loads no styles). No Go tests.
+
+This closes two of the "Known gaps" above: the header of a removed clicked layer, and the test of the "still mounted" check.

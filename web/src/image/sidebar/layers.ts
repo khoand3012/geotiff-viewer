@@ -1,5 +1,5 @@
 import { arrayMove } from '@dnd-kit/sortable'
-import { useEffect, useReducer, useRef } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { ApiError, getPlacement, type ImageRecord, type Placed, type Placement } from '../../shared/api.ts'
 import { BADGES } from '../../shared/imageText.ts'
 
@@ -60,43 +60,61 @@ function reduce(layers: Layer[], action: Action): Layer[] {
 }
 
 // The layers of one viewer, and the request for the position of each.
-export function useLayers(first: ImageRecord): Layers {
+// firstPlacement is the last answer for the first image, also without its layer.
+export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placement | null } {
   const [layers, dispatch] = useReducer(reduce, first, (image) => [newLayer(image)])
+  const [firstPlacement, setFirstPlacement] = useState<Placement | null>(null)
   // One for each image that was asked for.
-  const requests = useRef(new Map<string, AbortController>())
+  const requests = useRef(new Map<string, { controller: AbortController; done: boolean }>())
 
   useEffect(() => {
     for (const { image, placement } of layers) {
       const { id } = image
       if (placement !== 'loading' || requests.current.has(id)) continue
       const controller = new AbortController()
-      requests.current.set(id, controller)
+      const request = { controller, done: false }
+      requests.current.set(id, request)
       const answer = (placement: Layer['placement']) => {
-        if (!controller.signal.aborted) dispatch({ type: 'answer', id, placement })
+        if (controller.signal.aborted) return
+        request.done = true
+        // A failure does not take away an earlier answer.
+        if (id === first.id && typeof placement !== 'string') setFirstPlacement(placement)
+        // Changes nothing when the layer is gone.
+        dispatch({ type: 'answer', id, placement })
       }
       getPlacement(id, controller.signal).then(answer, (error) => {
         // 404 means that someone has removed the image from the list.
         answer(error instanceof ApiError && error.status === 404 ? 'not found' : 'failed')
       })
     }
-  }, [layers])
+  }, [layers, first.id])
 
   // Cleared, so that the second start of StrictMode asks again.
   useEffect(() => {
     const running = requests.current
     return () => {
-      for (const controller of running.values()) controller.abort()
+      for (const { controller } of running.values()) controller.abort()
       running.clear()
     }
   }, [])
 
   return {
     layers,
-    add: (image) => dispatch({ type: 'add', image }),
+    firstPlacement,
+    add(image) {
+      // A request that ended without its layer must not stop a new one.
+      if (requests.current.get(image.id)?.done) requests.current.delete(image.id)
+      dispatch({ type: 'add', image })
+    },
     remove(id) {
       // At once: the same image can be added again before the next render.
-      requests.current.get(id)?.abort()
-      requests.current.delete(id)
+      // The running request of the first image goes on, for the header. A layer
+      // that is added again gets its answer.
+      const request = requests.current.get(id)
+      if (id !== first.id || request?.done) {
+        request?.controller.abort()
+        requests.current.delete(id)
+      }
       dispatch({ type: 'remove', id })
     },
     setVisible: (id, visible) => dispatch({ type: 'show', id, visible }),
