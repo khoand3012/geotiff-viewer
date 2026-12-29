@@ -1,8 +1,8 @@
 # GEO-33: Give the numbers of a band (task 1)
 
-29 December 2026. Status: **NEEDS_CONTEXT**, for one case only ("Open: a mask and a NoData value", at the end). Steps 1, 2, 3, 5, 6, 7 and 8 are done; step 4 is done except for that case. GDAL 3.13.4.
+29 December 2026. Status: **DONE_WITH_CONCERNS**: all steps are done. The concerns are the known limits under "Third round". GDAL 3.13.4.
 
-The sections up to "Checks" below the first part are the first round. The work after the decisions is under "Second round".
+The sections up to "Checks" below the first part are the first round. The work after the decisions is under "Second round", and the last case under "Third round". Earlier sections say what was true at that time.
 
 ## Probe of `gdalinfo -stats` (before any code)
 
@@ -148,7 +148,7 @@ multispectral_4band.tif  {"min":54,"max":5843,"mean":914.77312483666,"stddev":68
 3000 x 2000 with inf     {"min":4,"max":4,"mean":4,"stddev":0,"low":4,"high":4,"codes":[4]}                                     200, 0.68 s, again 0.01 s
 ```
 
-## Open: a mask and a NoData value
+## Open after the second round: a mask and a NoData value (solved in the third round)
 
 **The brief is wrong here.** It says that GDAL leaves both out. That is true only for `Float32`, which was the only type that the coordinator and I had tested. For a file with **both** an internal mask and a NoData value, `gdalinfo -stats` uses only the NoData value and **counts the masked pixels**:
 
@@ -175,3 +175,35 @@ Not checked for A: infinite values together with it, `Int64` and `UInt64`, an al
 
 - The calculation holds the lock of the image, as the brief says. Map tiles of the same image also take that lock for a moment, so they wait while the numbers are calculated for the first time (some seconds for a large file). Task 2 uses the same lock.
 - Not measured: the time of the whole request for a very large file.
+
+# Third round: a mask and a NoData value
+
+The coordinator accepted option A on 29 December 2026 and changed step 4 of the plan.
+
+## Tests first
+
+`statistics_test.go`: mask and NoData for `Byte`, `UInt16`, `Int16`, `Float32` and `Float64`; the same with infinite values (`Float64`); an almost empty band (one value in 4096); NoData 0.1 and `-3.4e+38` (the mapping needs the exact number of the pixels). Cases with a declared NoData value now expect 2 commands, not 3. `bands_test.go`: the `t.Skip` is removed, and `TestBandNumbersAlmostEmpty` (one value in 3000 x 3000) is new. Before the code:
+
+```
+mask and NoData, Byte / UInt16 / Int16 / Float64:  {Min:1 Max:100 Mean:27 ...}, want max 5
+almost empty:                                      ok false, want ok true
+TestBandNumbersAlmostEmpty:                        the band has no values
+infinite and NoData, and others with NoData:       3 commands, want 2
+```
+
+## Code
+
+`setVRTFinite` is now `reclassifyVRT` in `vrt.go`, for both cases: the declared NoData value, `-inf` and `inf` to `nan`, the rest `PASS_THROUGH`, `Float64` with `SourceTransferType` `Float64`, and no NoData value on the band. A band with a declared NoData value gets it at once (one `gdalinfo`). A band without one gets it only when a number is not finite (a second `gdalinfo`). The value of a `Float32` band is rounded to `Float32` before it goes into the mapping.
+
+## Checks
+
+With `CGO_ENABLED=0`: `go test ./...` all packages ok, `go vet ./...` no output, `gofmt -l cmd internal` no output. No test is skipped by us. `commands.golden` did not change.
+
+Real server (port 8099, new data folder, stopped by its process id), all 200 with the right numbers: a colour table with NoData, a band with scale and offset, `Int64` with its lowest number as NoData, `Byte` with 255 as NoData.
+
+## Known limits
+
+- **Alpha band and NoData:** GDAL's `mask,N` is then only the NoData, so the transparent pixels are counted. The automatic picture does the same. Left as decided. This is as the coordinator described it; I did not test it.
+- **`Int64` and `UInt64`** values above 2^53 lose precision in `Float64`. Accepted.
+- A band with NoData takes about 2x as long: 2.8 s instead of 1.5 s for 10,980 x 10,980 `Float32` (measured in the probe).
+- **Almost empty band hidden only by a mask** (no NoData): still wrong. Tested: 3000 x 3000 with one visible pixel and an internal mask. The file gives 7, the plain VRT finds no value, so the answer is 422 `This band has no values.` (500 if the small version has the pixel). Possible fix, not built: reclassify and read again also when no value is found, not only when a number is not finite. The `reclassify` VRT gave 7 for this file. Cost: an empty band without NoData is read twice. It changes the condition in step 4 of the plan, so it waits for a decision.

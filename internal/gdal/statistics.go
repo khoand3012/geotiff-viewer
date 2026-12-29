@@ -25,7 +25,7 @@ func (c Client) Statistics(ctx context.Context, in Input, band int) (s Statistic
 	defer os.RemoveAll(tmp)
 
 	// A VRT of one band, so that the other bands are not read. It keeps the
-	// declared NoData: without it GDAL counts those pixels, also with the mask.
+	// declared NoData, which reclassifyVRT needs.
 	vrt := filepath.Join(tmp, "band.vrt")
 	err = c.Translate(ctx, in, vrt, TranslateOptions{
 		Format: VRT, Bands: []Band{{Number: band}}, Mask: &Band{Number: band, Mask: true},
@@ -38,16 +38,28 @@ func (c Client) Statistics(ctx context.Context, in Input, band int) (s Statistic
 		return Statistics{}, false, err
 	}
 	own := Input{Path: vrt, Upload: in.Upload}
+	// For most types GDAL uses only one of the mask and NoData, so a band with
+	// NoData is reclassified at once. GDAL also counts infinite values. A band
+	// without NoData is reclassified, and read a second time, only when it has them.
+	declared, err := vrtHasNoData(vrt)
+	if err != nil {
+		return Statistics{}, false, err
+	}
+	if declared {
+		if err := reclassifyVRT(vrt); err != nil {
+			return Statistics{}, false, err
+		}
+	}
 	s, ok, finite, err := c.statistics(ctx, own)
 	if err != nil || !ok || finite {
 		return s, ok, err
 	}
-
-	// GDAL counts infinite values. Only such a band is read a second time.
-	if err := setVRTFinite(vrt); err != nil {
-		return Statistics{}, false, err
+	if !declared {
+		if err := reclassifyVRT(vrt); err != nil {
+			return Statistics{}, false, err
+		}
+		s, ok, finite, err = c.statistics(ctx, own)
 	}
-	s, ok, finite, err = c.statistics(ctx, own)
 	if err == nil && ok && !finite {
 		return Statistics{}, false, errors.New("gdalinfo: the statistics are not finite numbers")
 	}

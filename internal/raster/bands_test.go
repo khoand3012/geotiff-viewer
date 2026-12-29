@@ -102,8 +102,7 @@ func TestBandNumbers(t *testing.T) {
 		checkNumbers(t, bandNumbers(t, src, dir), 1, 5, 1, 2, []int{1, 2, 5})
 	})
 
-	// The mask of such a file holds only the internal mask. Min and Max are not
-	// checked here: see the skipped test below.
+	// The mask of such a file holds only the internal mask.
 	t.Run("internal mask and NoData", func(t *testing.T) {
 		src, dir := bandImage(t, 5, [][]uint16{{1, 100, 9, 2, 5}, {255, 0, 255, 255, 255}},
 			append([]string{"-a_nodata", "9"}, maskOption...)...)
@@ -114,7 +113,6 @@ func TestBandNumbers(t *testing.T) {
 	})
 
 	t.Run("internal mask and NoData, range of whole numbers", func(t *testing.T) {
-		t.Skip("GEO-33, open: GDAL counts the masked pixels of such a file when its values are not Float32")
 		src, dir := bandImage(t, 5, [][]uint16{{1, 100, 9, 2, 5}, {255, 0, 255, 255, 255}},
 			append([]string{"-a_nodata", "9"}, maskOption...)...)
 		checkNumbers(t, bandNumbers(t, src, dir), 1, 5, 1, 2, []int{1, 2, 5})
@@ -227,4 +225,14 @@ func TestBandNumbersFailures(t *testing.T) {
 		}
 		check(t, testRenderer, original, dir, domain.ErrUnreadable)
 	})
+}
+
+// Almost every pixel of this large image is NoData, and the small version misses
+// the only value.
+func TestBandNumbersAlmostEmpty(t *testing.T) {
+	const side = 3000
+	values := make([]uint8, side*side)
+	values[side+1] = 7
+	src, dir := bandImage(t, side, [][]uint8{values}, "-a_nodata", "0")
+	checkNumbers(t, bandNumbers(t, src, dir), 7, 7, 7, 7, nil)
 }

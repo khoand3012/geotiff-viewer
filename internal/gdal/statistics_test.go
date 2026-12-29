@@ -48,6 +48,11 @@ func TestStatistics(t *testing.T) {
 	// 1 and 5.
 	oneFive := gdal.Statistics{Min: 1, Max: 5, Mean: 3, StdDev: 2}
 
+	maskAndNoData := func() [][]float32 { return [][]float32{{1, 100, 9, 2, 5}, {255, 0, 255, 255, 255}} }
+	typed := func(dataType string) []string {
+		return append([]string{"-ot", dataType, "-a_nodata", "9"}, mask...)
+	}
+
 	tests := []struct {
 		name     string
 		bands    [][]float32
@@ -71,14 +76,30 @@ func TestStatistics(t *testing.T) {
 		{"wrong numbers in the file", one(1, 2, nan, 5), nil, 1, oneTwoFive, true, 2},
 
 		{"infinite", one(1, inf, -inf, 5), nil, 1, oneFive, true, 3},
-		{"infinite and NoData", one(1, inf, -9999, 5), []string{"-a_nodata", "-9999"}, 1, oneFive, true, 3},
+		{"infinite and NoData", one(1, inf, -9999, 5), []string{"-a_nodata", "-9999"}, 1, oneFive, true, 2},
 		{"infinite and mask", [][]float32{{1, inf, 100, 5}, {255, 255, 0, 255}}, mask, 1, oneFive, true, 3},
 		{"infinite, NoData and mask", [][]float32{{1, inf, 100, -9999, -inf, 5}, {255, 255, 0, 255, 255, 255}},
-			append([]string{"-a_nodata", "-9999"}, mask...), 1, oneFive, true, 3},
-		{"infinite and NaN as NoData", one(1, inf, nan, 5), []string{"-a_nodata", "nan"}, 1, oneFive, true, 3},
-		{"infinite as NoData", one(1, inf, -inf, 5), []string{"-a_nodata", "inf"}, 1, oneFive, true, 3},
+			append([]string{"-a_nodata", "-9999"}, mask...), 1, oneFive, true, 2},
+		{"infinite and NaN as NoData", one(1, inf, nan, 5), []string{"-a_nodata", "nan"}, 1, oneFive, true, 2},
+		{"infinite as NoData", one(1, inf, -inf, 5), []string{"-a_nodata", "inf"}, 1, oneFive, true, 2},
 		{"infinite and the lowest number as NoData", one(1, inf, -math.MaxFloat32, 5),
-			[]string{"-a_nodata", "-3.4028234663852886e+38"}, 1, oneFive, true, 3},
+			[]string{"-a_nodata", "-3.4028234663852886e+38"}, 1, oneFive, true, 2},
+
+		// GDAL matches this value only when the mapping has the number of the pixel.
+		{"NoData with a fraction", one(0.1, 1, 2, 5), []string{"-a_nodata", "0.1"}, 1, oneTwoFive, true, 2},
+		{"rounded lowest number as NoData", one(-math.MaxFloat32, 1, 2, 5), []string{"-a_nodata", "-3.4e+38"}, 1,
+			oneTwoFive, true, 2},
+		// GDAL uses only one of the mask and NoData, for most types.
+		{"mask and NoData, Byte", maskAndNoData(), typed("Byte"), 1, oneTwoFive, true, 2},
+		{"mask and NoData, UInt16", maskAndNoData(), typed("UInt16"), 1, oneTwoFive, true, 2},
+		{"mask and NoData, Int16", maskAndNoData(), typed("Int16"), 1, oneTwoFive, true, 2},
+		{"mask and NoData, Float32", maskAndNoData(), typed("Float32"), 1, oneTwoFive, true, 2},
+		{"mask and NoData, Float64", maskAndNoData(), typed("Float64"), 1, oneTwoFive, true, 2},
+		{"infinite, NoData and mask, Float64", [][]float32{{1, inf, 100, -9999, -inf, 5}, {255, 255, 0, 255, 255, 255}},
+			append([]string{"-ot", "Float64", "-a_nodata", "-9999"}, mask...), 1, oneFive, true, 2},
+		// Through a plain VRT GDAL finds no value here.
+		{"almost empty", one(oneValue(4096)...), []string{"-a_nodata", "0"}, 1,
+			gdal.Statistics{Min: 7, Max: 7, Mean: 7}, true, 2},
 
 		{"only NoData", one(-9999, -9999), []string{"-a_nodata", "-9999"}, 1, gdal.Statistics{}, false, 2},
 		{"only NaN", one(nan, nan), nil, 1, gdal.Statistics{}, false, 2},
@@ -116,6 +137,13 @@ func TestStatistics(t *testing.T) {
 			}
 		})
 	}
+}
+
+// oneValue returns n values of which only the first is not 0.
+func oneValue(n int) []float32 {
+	values := make([]float32, n)
+	values[0] = 7
+	return values
 }
 
 // withStatistics makes a copy of src that holds wrong statistics.

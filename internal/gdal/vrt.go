@@ -119,8 +119,9 @@ func vrtParts(vrt []byte) (rootEnd int64, elements []byte, err error) {
 
 var (
 	statisticsItem = regexp.MustCompile(`\s*<MDI key="STATISTICS_[^"]*">[^<]*</MDI>`)
-	firstBand      = regexp.MustCompile(`(<VRTRasterBand\s[^>]*band="1"[^>]*)>`)
-	noDataElement  = regexp.MustCompile(`<NoDataValue>([^<]*)</NoDataValue>`)
+	firstBand      = regexp.MustCompile(`<VRTRasterBand\s[^>]*band="1"[^>]*>`)
+	bandType       = regexp.MustCompile(`\sdataType="([^"]*)"`)
+	noDataElement  = regexp.MustCompile(`\s*<NoDataValue>([^<]*)</NoDataValue>`)
 )
 
 // removeVRTStatistics takes the saved statistics out of the VRT file, so that
@@ -133,9 +134,11 @@ func removeVRTStatistics(file string) error {
 	return os.WriteFile(file, statisticsItem.ReplaceAllLiteral(data, nil), 0o644)
 }
 
-// setVRTFinite makes the only band of the VRT file give its infinite values, and
-// its NoData, as NoData. It also removes the statistics of an earlier look.
-func setVRTFinite(file string) error {
+// reclassifyVRT makes the only band of the VRT file give NaN for its declared
+// NoData value and for infinite values. The band has no NoData value of its own,
+// so that GDAL leaves out both NaN and the masked pixels. It also removes the
+// statistics of an earlier look.
+func reclassifyVRT(file string) error {
 	if err := removeVRTStatistics(file); err != nil {
 		return err
 	}
@@ -143,19 +146,38 @@ func setVRTFinite(file string) error {
 	if err != nil {
 		return err
 	}
-	if !firstBand.Match(data) {
+	tag := firstBand.Find(data)
+	if tag == nil {
 		return fmt.Errorf("%s has no band", filepath.Base(file))
 	}
-	mapping := "-inf=NO_DATA; inf=NO_DATA; "
-	added := ""
-	if m := noDataElement.FindSubmatch(data); m == nil {
-		// A large negative number does not fit in a Float32 band.
-		added = "<NoDataValue>nan</NoDataValue>"
-	} else if v, err := strconv.ParseFloat(string(m[1]), 64); err == nil && !math.IsInf(v, 0) {
-		mapping += string(m[1]) + "=NO_DATA; "
+	mapping := "-inf=nan; inf=nan; "
+	if m := noDataElement.FindSubmatch(data); m != nil {
+		v, err := strconv.ParseFloat(string(m[1]), 64)
+		// NaN stays as it is, and the infinite values are in the mapping.
+		if err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
+			// The mapping needs the exact number of the pixels.
+			if kind := bandType.FindSubmatch(tag); kind != nil && DataType(kind[1]) == Float32 {
+				v = float64(float32(v))
+			}
+			mapping += formatFloat(v) + "=nan; "
+		}
 	}
-	added += `<PixelFunctionType>reclassify</PixelFunctionType>` +
-		`<PixelFunctionArguments mapping="` + mapping + `default=PASS_THROUGH"/>`
-	data = firstBand.ReplaceAll(data, []byte(`$1 subClass="VRTDerivedRasterBand">`+added))
-	return os.WriteFile(file, data, 0o644)
+	// Float64 holds the values of every type, also NaN. Without the transfer type
+	// GDAL reads the source in the type of the band.
+	changed := bandType.ReplaceAll(tag, []byte(` dataType="Float64"`))
+	changed = append(bytes.TrimSuffix(changed, []byte(">")), ` subClass="VRTDerivedRasterBand">`+
+		`<PixelFunctionType>reclassify</PixelFunctionType>`+
+		`<PixelFunctionArguments mapping="`+mapping+`default=PASS_THROUGH"/>`+
+		`<SourceTransferType>Float64</SourceTransferType>`...)
+	data = bytes.Replace(data, tag, changed, 1)
+	return os.WriteFile(file, noDataElement.ReplaceAll(data, nil), 0o644)
+}
+
+// vrtHasNoData reports whether the band of the VRT file declares a NoData value.
+func vrtHasNoData(file string) (bool, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return false, err
+	}
+	return noDataElement.Match(data), nil
 }
