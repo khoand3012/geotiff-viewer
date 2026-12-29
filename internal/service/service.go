@@ -32,6 +32,8 @@ type Renderer interface {
 	// PrepareMap is quick when the image is already prepared.
 	PrepareMap(ctx context.Context, src, dir string) (domain.Placement, error)
 	Tile(ctx context.Context, dir string, p domain.Placement, z, x, y int, dst string) error
+	// BandNumbers saves the numbers in dir, and is quick the next time.
+	BandNumbers(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error)
 }
 
 // Config holds the settings of the service.

@@ -110,13 +110,13 @@ func (s *Service) BandNumbers(ctx context.Context, img domain.Image, band int) (
 
 - [x] **Step 1: Failing tests of `domain.Codes`:** sorted without repeats; skips mask 0, NaN and infinite; nil for `1.5`; 256 values give a list, 257 give nil; negative codes work.
 - [x] **Step 2: Run** `go test ./internal/domain`. Expected: FAIL, `Codes` is undefined. **Implement, run again:** PASS.
-- [ ] **Step 3: Failing test of `gdal.Statistics`** on a small Float32 file with known values and NoData: exact min, max and mean. `ok` is false for a file with only NoData. There `gdalinfo` succeeds with exit code 0 and leaves the numbers out, so decide from the output, not from the code.
+- [x] **Step 3: Failing test of `gdal.Statistics`** on a small Float32 file with known values and NoData: exact min, max and mean. `ok` is false for a file with only NoData. There `gdalinfo` succeeds with exit code 0 and leaves the numbers out, so decide from the output, not from the code.
 - [ ] **Step 4: Implement.** First make a VRT of one band with its mask: `gdal_translate -of VRT -b N -mask mask,N`, without `-a_nodata none`, because that counts the NoData pixels. Then `gdalinfo -json -stats` on it, so that the other bands are not read. Read the metadata `STATISTICS_MINIMUM`, `_MAXIMUM`, `_MEAN` and `_STDDEV`, because the JSON fields are rounded to 3 decimals. GDAL counts infinite values. So only when a number is not finite, change the band of the VRT to the pixel function `reclassify` (`-inf=NO_DATA; inf=NO_DATA;` the declared NoData value `=NO_DATA; default=PASS_THROUGH`), and run `gdalinfo` again. Without a declared NoData value, the band gets the NoData value `nan`.
-- [ ] **Step 5: Failing tests of `raster.BandNumbers`:** a 16-bit file, a file with an internal mask, a file with NaN; `codes` of a file with averaged overviews has only the real codes (make it with `gdaladdo -r average` through `gdaltest`); the second call runs no command (count with `trace`); a failure leaves no file in `bands/`.
-- [ ] **Step 6: Implement.** Read the small version as `stretch` does, for one band and its mask. Move the shared part of `stretch` into a function. Whole-number types get `NoOverviews`. Write the JSON file under a temporary name and rename it.
-- [ ] **Step 7: Failing tests of the service and the API:** 200 with the exact JSON; 404 for band 0, 99 and `x`; 404 for a hidden image; 422 without values; the lock of the image is used, and one of the tile places.
-- [ ] **Step 8: Implement. Run all Go checks.** Expected: PASS, and `commands.golden` has only additions.
-- [ ] **Step 9: Commit:** `feat: give the numbers of a band`
+- [x] **Step 5: Failing tests of `raster.BandNumbers`:** a 16-bit file, a file with an internal mask, a file with NaN; `codes` of a file with averaged overviews has only the real codes (make it with `gdaladdo -r average` through `gdaltest`); the second call runs no command (count with `trace`); a failure leaves no file in `bands/`.
+- [x] **Step 6: Implement.** Read the small version as `stretch` does, for one band and its mask. Move the shared part of `stretch` into a function. Whole-number types get `NoOverviews`. Write the JSON file under a temporary name and rename it.
+- [x] **Step 7: Failing tests of the service and the API:** 200 with the exact JSON; 404 for band 0, 99 and `x`; 404 for a hidden image; 422 without values; the lock of the image is used, and one of the tile places.
+- [x] **Step 8: Implement. Run all Go checks.** Expected: PASS, and `commands.golden` has only additions.
+- [x] **Step 9: Commit:** `feat: give the numbers of a band`
 
 ### Task 2 (GEO-34): Make tiles with chosen bands and range
 

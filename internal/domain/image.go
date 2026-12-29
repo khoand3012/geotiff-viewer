@@ -14,6 +14,9 @@ var (
 	ErrComplex    = errors.New("complex-number data is not supported")
 	ErrUnreadable = errors.New("the image data cannot be read")
 	ErrTimeout    = errors.New("GDAL took too long")
+	// ErrNoValues means that every pixel of a band is NoData, masked, NaN or
+	// infinite.
+	ErrNoValues = errors.New("the band has no values")
 )
 
 // The pictures that rendering writes into the folder of an image.

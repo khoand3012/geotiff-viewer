@@ -1,0 +1,167 @@
+package raster
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal"
+)
+
+// bandsFolder holds the numbers of each band, inside the folder of the image.
+const bandsFolder = "bands"
+
+// mostCodes is the largest number of different values that still are codes.
+const mostCodes = 256
+
+// bandRecord has the fields of domain.BandNumbers. It is the content of
+// bands/{band}.json.
+type bandRecord struct {
+	Min    float64 `json:"min"`
+	Max    float64 `json:"max"`
+	Mean   float64 `json:"mean"`
+	StdDev float64 `json:"stddev"`
+	Low    float64 `json:"low"`
+	High   float64 `json:"high"`
+	Codes  []int   `json:"codes"`
+}
+
+// BandNumbers returns the numbers of one band of the TIFF file at src. It saves
+// them in dir, and reads them from there the next time. band must be a band of
+// the file.
+func (r Renderer) BandNumbers(ctx context.Context, src, dir string, band int) (_ domain.BandNumbers, err error) {
+	defer func() { err = domainError(err) }()
+	folder := filepath.Join(dir, bandsFolder)
+	file := filepath.Join(folder, strconv.Itoa(band)+".json")
+	data, err := os.ReadFile(file)
+	if err == nil {
+		var saved bandRecord
+		if err := json.Unmarshal(data, &saved); err != nil {
+			return domain.BandNumbers{}, fmt.Errorf("read %s: %w", filepath.Base(file), err)
+		}
+		return domain.BandNumbers(saved), nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return domain.BandNumbers{}, err
+	}
+
+	numbers, err := r.measure(ctx, src, dir, band)
+	if err != nil {
+		return domain.BandNumbers{}, err
+	}
+	data, err = json.Marshal(bandRecord(numbers))
+	if err != nil {
+		return domain.BandNumbers{}, err
+	}
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return domain.BandNumbers{}, err
+	}
+	if err := writeFile(file, data); err != nil {
+		return domain.BandNumbers{}, err
+	}
+	return numbers, nil
+}
+
+// measure calculates the numbers of one band.
+func (r Renderer) measure(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error) {
+	meta, info, err := r.inspect(ctx, src)
+	if err != nil {
+		return domain.BandNumbers{}, err
+	}
+	// The small version comes first: it fails on damaged data, and the
+	// statistics do not.
+	values, mask, err := r.smallBand(ctx, src, dir, info, meta.Bands[band-1], band)
+	if err != nil {
+		return domain.BandNumbers{}, err
+	}
+	all, ok, err := r.gdal().Statistics(ctx, upload(src), band)
+	if err != nil {
+		return domain.BandNumbers{}, markFailure(err, domain.ErrUnreadable)
+	}
+	low, high, some := domain.Percentiles(values, mask, lowFraction, highFraction)
+	if !ok {
+		if some {
+			return domain.BandNumbers{}, fmt.Errorf("%w: no statistics for a band with values", domain.ErrUnreadable)
+		}
+		return domain.BandNumbers{}, domain.ErrNoValues
+	}
+	if !some {
+		// The small version of a large image can miss every value.
+		low, high = all.Min, all.Max
+	}
+	return domain.BandNumbers{
+		Min: all.Min, Max: all.Max, Mean: all.Mean, StdDev: all.StdDev,
+		Low: low, High: high, Codes: domain.Codes(values, mask, mostCodes),
+	}, nil
+}
+
+// smallBand returns the values and the mask of the small version of one band.
+// The mask is 0 also for the declared NoData value: in a file with an internal
+// mask, the mask of the file does not have it.
+func (r Renderer) smallBand(ctx context.Context, src, dir string, info domain.Info, meta gdal.BandInfo,
+	band int) (values, mask []float64, err error) {
+	tmp, err := os.MkdirTemp(dir, "band-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	defer os.RemoveAll(tmp)
+
+	width, height := domain.FitSize(info.Width, info.Height, previewSide)
+	small := filepath.Join(tmp, "small.tif")
+	options := gdal.TranslateOptions{
+		Format: gdal.GTiff, DataType: gdal.Float64, Bands: []gdal.Band{{Number: band}, {Number: band, Mask: true}},
+		// The small copies of a file can be averages: codes that do not exist.
+		NoOverviews: meta.Type.Whole(),
+	}
+	if width != info.Width || height != info.Height {
+		options.Size = &gdal.Size{Width: width, Height: height}
+	}
+	if err := r.gdal().Translate(ctx, upload(src), small, options); err != nil {
+		return nil, nil, markFailure(err, domain.ErrUnreadable)
+	}
+	pixels := width * height
+	both, err := r.readValues(ctx, small, filepath.Join(tmp, "small.raw"), 2*pixels)
+	if err != nil {
+		return nil, nil, err
+	}
+	values, mask = both[:pixels], both[pixels:]
+	skipNoData(values, mask, meta)
+	return values, mask, nil
+}
+
+// skipNoData sets the mask to 0 where a value is the declared NoData value.
+func skipNoData(values, mask []float64, band gdal.BandInfo) {
+	if band.NoData == nil {
+		return
+	}
+	noData, err := strconv.ParseFloat(*band.NoData, 64)
+	if err != nil {
+		return
+	}
+	for i, v := range values {
+		// GDAL writes the value of a Float32 band with more digits than it has.
+		if v == noData || (band.Type == gdal.Float32 && float32(v) == float32(noData)) {
+			mask[i] = 0
+		}
+	}
+}
+
+// writeFile writes data under a temporary name and renames it, so that a reader
+// never sees a part of the file.
+func writeFile(path string, data []byte) (err error) {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "new-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // fails after the rename
+	_, err = tmp.Write(data)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}

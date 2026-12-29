@@ -25,13 +25,13 @@ var update = flag.Bool("update", false, "write testdata/commands.golden")
 // optionValues is the number of values of each option that the program uses.
 var optionValues = map[string]int{
 	"--config": 2, "-a_nodata": 1, "-a_srs": 1, "-a_ullr": 4, "-b": 1, "-co": 1, "-colorinterp": 1,
-	"-dstalpha": 0, "-expand": 1, "-if": 1, "-json": 0, "-mask": 1, "-of": 1,
+	"-dstalpha": 0, "-expand": 1, "-if": 1, "-json": 0, "-mask": 1, "-of": 1, "-oo": 1,
 	"-ot": 1, "-output_xy": 0, "-outsize": 2, "-q": 0, "-r": 1,
 	"-scale_1": 4, "-scale_2": 4, "-scale_3": 4, "-srcwin": 4, "-t_srs": 1,
-	"-te": 4, "-to": 1, "-tps": 0, "-ts": 2,
+	"-stats": 0, "-te": 4, "-to": 1, "-tps": 0, "-ts": 2,
 }
 
-var randomPart = regexp.MustCompile(`\b(render|map|region)-[0-9]+`)
+var randomPart = regexp.MustCompile(`\b(render|map|region|band|stats)-[0-9]+`)
 
 // commandText writes one command in a form that does not change between runs.
 // GDAL does not use the order of different options, so they are sorted. A
@@ -274,6 +274,19 @@ func TestCommands(t *testing.T) {
 	r.setUp()
 	p = r.prepareMap()
 	r.tile("from a level", p, p.MaxZoom)
+
+	// The numbers of a band: whole numbers, and infinite values.
+	bandNumbers := func(r *recorder) {
+		r.t.Helper()
+		r.call("BandNumbers", func() error {
+			_, err := r.renderer.BandNumbers(context.Background(), r.src, r.dir, 1)
+			return err
+		})
+	}
+	bandNumbers(record("numbers of a large band", translate(t, "scene_c_utm.tif", "-outsize", "3000", "100")))
+	inf := float32(math.Inf(1))
+	src, _ := bandImage(t, 4, [][]float32{{1, inf, 2, 3}})
+	bandNumbers(record("numbers of a band with infinite values", src))
 
 	got := text.String()
 	golden := filepath.Join("testdata", "commands.golden")

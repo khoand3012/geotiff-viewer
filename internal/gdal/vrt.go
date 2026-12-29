@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 )
 
 var sourceFilename = regexp.MustCompile(`(?s)<SourceFilename[^>]*>.*?</SourceFilename>`)
@@ -113,4 +115,47 @@ func vrtParts(vrt []byte) (rootEnd int64, elements []byte, err error) {
 			elements = append(elements, vrt[start:decoder.InputOffset()]...)
 		}
 	}
+}
+
+var (
+	statisticsItem = regexp.MustCompile(`\s*<MDI key="STATISTICS_[^"]*">[^<]*</MDI>`)
+	firstBand      = regexp.MustCompile(`(<VRTRasterBand\s[^>]*band="1"[^>]*)>`)
+	noDataElement  = regexp.MustCompile(`<NoDataValue>([^<]*)</NoDataValue>`)
+)
+
+// removeVRTStatistics takes the saved statistics out of the VRT file, so that
+// GDAL reads the pixels.
+func removeVRTStatistics(file string) error {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file, statisticsItem.ReplaceAllLiteral(data, nil), 0o644)
+}
+
+// setVRTFinite makes the only band of the VRT file give its infinite values, and
+// its NoData, as NoData. It also removes the statistics of an earlier look.
+func setVRTFinite(file string) error {
+	if err := removeVRTStatistics(file); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	if !firstBand.Match(data) {
+		return fmt.Errorf("%s has no band", filepath.Base(file))
+	}
+	mapping := "-inf=NO_DATA; inf=NO_DATA; "
+	added := ""
+	if m := noDataElement.FindSubmatch(data); m == nil {
+		// A large negative number does not fit in a Float32 band.
+		added = "<NoDataValue>nan</NoDataValue>"
+	} else if v, err := strconv.ParseFloat(string(m[1]), 64); err == nil && !math.IsInf(v, 0) {
+		mapping += string(m[1]) + "=NO_DATA; "
+	}
+	added += `<PixelFunctionType>reclassify</PixelFunctionType>` +
+		`<PixelFunctionArguments mapping="` + mapping + `default=PASS_THROUGH"/>`
+	data = firstBand.ReplaceAll(data, []byte(`$1 subClass="VRTDerivedRasterBand">`+added))
+	return os.WriteFile(file, data, 0o644)
 }

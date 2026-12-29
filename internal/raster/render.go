@@ -156,27 +156,37 @@ func (r Renderer) Render(ctx context.Context, src string, info domain.Info, dir 
 	return sel, nil
 }
 
+// readValues returns the count values of small, band after band. small must hold
+// Float64 values. It writes the raw values to raw.
+func (r Renderer) readValues(ctx context.Context, small, raw string, count int) ([]float64, error) {
+	err := r.gdal().Translate(ctx, gdal.Input{Path: small}, raw,
+		gdal.TranslateOptions{Format: gdal.ENVI, BandAfterBand: true})
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(raw)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) != count*8 {
+		return nil, fmt.Errorf("raw file has %d bytes, want %d", len(data), count*8)
+	}
+	values := make([]float64, count)
+	for i := range values {
+		values[i] = math.Float64frombits(binary.LittleEndian.Uint64(data[i*8:]))
+	}
+	return values, nil
+}
+
 // stretch returns the values that stretch the three picture bands of small. An
 // entry is nil when the band has no value to measure. It writes the raw values
 // to raw. pixels is the number of pixels in one band.
 func (r Renderer) stretch(ctx context.Context, small, raw string, pixels int) ([3]*[2]float64, error) {
 	var scale [3]*[2]float64
-	err := r.gdal().Translate(ctx, gdal.Input{Path: small}, raw,
-		gdal.TranslateOptions{Format: gdal.ENVI, BandAfterBand: true})
-	if err != nil {
-		return scale, err
-	}
-	data, err := os.ReadFile(raw)
-	if err != nil {
-		return scale, err
-	}
 	// Three picture bands, then the mask.
-	if len(data) != 4*pixels*8 {
-		return scale, fmt.Errorf("raw file has %d bytes, want %d", len(data), 4*pixels*8)
-	}
-	values := make([]float64, 4*pixels)
-	for i := range values {
-		values[i] = math.Float64frombits(binary.LittleEndian.Uint64(data[i*8:]))
+	values, err := r.readValues(ctx, small, raw, 4*pixels)
+	if err != nil {
+		return scale, err
 	}
 
 	mask := values[3*pixels:]

@@ -29,3 +29,10 @@ func Codes(values, mask []float64, most int) []int {
 	}
 	return slices.Sorted(maps.Keys(seen))
 }
+
+// BandNumbers are the numbers of one band.
+type BandNumbers struct {
+	Min, Max, Mean, StdDev float64 // of all pixels
+	Low, High              float64 // 2nd and 98th percentile, of the small version
+	Codes                  []int   // sorted; nil when the band has no codes
+}

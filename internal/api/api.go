@@ -23,6 +23,7 @@ const (
 	msgOutsideImage  = "The area is not inside the image."
 	msgNoTile        = "This map tile does not exist."
 	msgTimeout       = "The image took too long to process."
+	msgNoValues      = "This band has no values."
 )
 
 // Config holds the settings of the API.
@@ -53,6 +54,7 @@ func New(svc *service.Service, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/images/{id}/file", h.download)
 	mux.HandleFunc("GET /api/images/{id}/region", h.region)
 	mux.HandleFunc("GET /api/images/{id}/map", h.mapInfo)
+	mux.HandleFunc("GET /api/images/{id}/bands/{band}", h.band)
 	mux.HandleFunc("GET /api/images/{id}/tiles/{z}/{x}/{y}", h.tile)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, msgNotFound)
@@ -210,6 +212,10 @@ func failure(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, msgOutsideImage)
 	case errors.Is(err, service.ErrInvalidTile):
 		writeError(w, http.StatusBadRequest, msgNoTile)
+	case errors.Is(err, service.ErrNoBand):
+		writeError(w, http.StatusNotFound, msgNotFound)
+	case errors.Is(err, domain.ErrNoValues):
+		writeError(w, http.StatusUnprocessableEntity, msgNoValues)
 	case errors.Is(err, service.ErrNoTile):
 		writeError(w, http.StatusNotFound, msgNoTile)
 	case errors.Is(err, domain.ErrTimeout):

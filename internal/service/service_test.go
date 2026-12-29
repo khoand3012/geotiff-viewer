@@ -62,6 +62,8 @@ type fakeRenderer struct {
 	region     func(ctx context.Context, win domain.Window, dst string) error
 	prepareMap func(ctx context.Context, dir string) (domain.Placement, error)
 	tile       func(ctx context.Context, dst string) error
+	// bandNumbers answers BandNumbers.
+	bandNumbers func(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error)
 
 	mu    sync.Mutex
 	calls int // of Region and Tile
@@ -98,6 +100,10 @@ func (f *fakeRenderer) PrepareMap(ctx context.Context, _, dir string) (domain.Pl
 func (f *fakeRenderer) Tile(ctx context.Context, _ string, _ domain.Placement, _, _, _ int, dst string) error {
 	f.count()
 	return f.tile(ctx, dst)
+}
+
+func (f *fakeRenderer) BandNumbers(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error) {
+	return f.bandNumbers(ctx, src, dir, band)
 }
 
 func text(s string) *string { return &s }

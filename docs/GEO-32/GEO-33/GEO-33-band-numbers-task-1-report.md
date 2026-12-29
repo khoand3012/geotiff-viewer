@@ -1,6 +1,8 @@
 # GEO-33: Give the numbers of a band (task 1)
 
-29 December 2026. Status: **NEEDS_CONTEXT**. Steps 1, 2 and a part of step 6 are built. Steps 3 to 8 wait for the owner's decision on the points below. GDAL 3.13.4.
+29 December 2026. Status: **NEEDS_CONTEXT**, for one case only ("Open: a mask and a NoData value", at the end). Steps 1, 2, 3, 5, 6, 7 and 8 are done; step 4 is done except for that case. GDAL 3.13.4.
+
+The sections up to "Checks" below the first part are the first round. The work after the decisions is under "Second round".
 
 ## Probe of `gdalinfo -stats` (before any code)
 
@@ -40,7 +42,9 @@ All pixels 0.000123456: `"minimum":0.0`, `"maximum":0.0`, `"mean":0.0`, `"stdDev
 
 No `.aux.xml` appeared next to any input. GDAL writes the statistics into the VRT itself, which is our temporary file.
 
-## Decisions needed
+## Decisions needed in the first round (now decided)
+
+Decided on 29 December 2026: 1 as suggested, 2 option A, 3 as suggested, and the declared NoData value is skipped in Go.
 
 ### 1. NoData (B)
 
@@ -90,3 +94,84 @@ With `CGO_ENABLED=0`: `go test ./...` all packages ok, `go vet ./...` no output,
 ## Not built
 
 Steps 3, 4, 5, 7, 8 and the rest of step 6 (`gdal.Statistics`, `raster.BandNumbers`, service, API). `BandNumbers` and `ErrNoValues` are not added, as nothing uses them yet.
+
+# Second round: after the decisions
+
+## Step 3: failing test of `gdal.Statistics`
+
+`internal/gdal/statistics_test.go`. First run: `undefined: gdal.Statistics`. It has the four cases that the decision asked for (infinite with NoData, with a mask, alone, all three), NaN and infinite declared NoData, `-FLT_MAX` as NoData, only NoData, only NaN, only infinite, small values, and stored statistics in the file.
+
+## Step 4: `gdal.Statistics`
+
+New `internal/gdal/statistics.go`; `removeVRTStatistics` and `setVRTFinite` in `vrt.go`. `ok` is false when the metadata has no `STATISTICS_MINIMUM`.
+
+Two things that the brief does not have:
+
+- **Stored statistics.** A file can hold its own `STATISTICS_*` values. `gdal_translate` copies them into the VRT, and `gdalinfo` then returns them without reading the pixels (probe: pixels 1 to 5, answer 100 to 200). They are now removed from our VRT before `gdalinfo`, and before the second run, because the first run writes its own into the VRT.
+- **Wide images.** GDAL writes `blockXSize` after `band="1"` for images wider than 128 pixels. My first pattern did not match there, and my small test files did not show it. `TestStatisticsWideImage` failed with `band.vrt has no band`, then the pattern was fixed. **For task 2:** the opening tag of a VRT band can have more attributes.
+
+`go test ./internal/gdal`: ok.
+
+## Step 5: failing tests of `raster.BandNumbers`
+
+`internal/raster/bands_test.go`. First run: `undefined: domain.BandNumbers` and others. With `NoOverviews` switched off, the averaged-overviews test fails as it should:
+
+```
+BandNumbers() = {Min:1 Max:9 Mean:5 StdDev:4 Low:5 High:5 Codes:[5]}, want min 1, max 9, low 1, high 9, codes [1 9]
+```
+
+## Step 6: `raster.BandNumbers`
+
+New `internal/raster/bands.go`. The shared part of `stretch` is now `readValues`. `DataType.Whole()` and `Float32` are new in `gdal`. All `BandNumbers` tests pass; one is skipped (see the open case).
+
+Choices:
+
+- The small version is read **before** the statistics. On damaged data `gdalinfo` succeeds with exit code 0 and leaves the numbers out, as for an empty band. The read of the small version fails. If GDAL gives no statistics but the small version has values, the error is `ErrUnreadable`, not "no values".
+- If the small version of a large image misses every value, `low` and `high` are `min` and `max`, and `codes` is null.
+- A declared NoData value of a `Float32` band is compared as `Float32`.
+- A float band does not get `NoOverviews` (as the brief says). So a float file with averaged overviews could list codes that are averages.
+
+## Step 7: failing tests of the service and the API
+
+`internal/service/displays_test.go`, `internal/api/display_test.go`. First run: `s.BandNumbers undefined`, and the API answered 404 `Not found.` for all cases.
+
+## Step 8: service and API, all checks
+
+New `service/displays.go` and `api/display.go`. An unknown band answers 404 `Not found.` (the design gives no text). The call holds the lock of the image and one of the tile places.
+
+With `CGO_ENABLED=0`: `go test ./...` all packages ok, `go vet ./...` no output, `gofmt -l cmd internal` no output. `commands.golden`: 92 lines added, **0 removed**. It records `BandNumbers` for a large whole-number file and for a file with infinite values (`optionValues` has `-oo` and `-stats`; `randomPart` has `band` and `stats`). No frontend file changed, so no web checks.
+
+The real server (port 8099, new data folder, stopped by its process id):
+
+```
+multispectral_4band.tif  {"min":54,"max":5843,"mean":914.77312483666,"stddev":682.77068028081,"low":240,"high":1597,"codes":null}  200, 0.40 s, again 0.01 s
+3000 x 2000 with inf     {"min":4,"max":4,"mean":4,"stddev":0,"low":4,"high":4,"codes":[4]}                                     200, 0.68 s, again 0.01 s
+```
+
+## Open: a mask and a NoData value
+
+**The brief is wrong here.** It says that GDAL leaves both out. That is true only for `Float32`, which was the only type that the coordinator and I had tested. For a file with **both** an internal mask and a NoData value, `gdalinfo -stats` uses only the NoData value and **counts the masked pixels**:
+
+| Values 1, 100 (masked), 9 (NoData), 2, 5; want max 5, mean 2.67 | max | mean |
+| --- | --- | --- |
+| `Float32` | 5 | 2.67 |
+| `Byte`, `UInt16`, `Int16`, `Float64` (also read directly, without VRT) | **100** | **27** |
+
+So for such a file `min`, `max`, `mean` and `stddev` are wrong today. `low`, `high` and `codes` are right. The test `internal_mask_and_NoData,_range_of_whole_numbers` has the right values and is **skipped**.
+
+A related case: when a band has almost no value (one valid pixel in 3000 x 3000, or in 4096 x 1), GDAL finds none through a VRT, although it finds it in the file itself. The answer is then 422 `This band has no values.`, or 500 if the small version has the value. Large NoData areas are not a problem (tested up to 97%).
+
+**Options.** `reclassify` with `NoData value=nan` and no NoData value on the band (so GDAL uses the mask) gave the right numbers for all the types above, for a 1000 x 1000 file and for the sparse 4096 x 1 file. `UInt32` 16777217 kept all its digits (a file with NoData only).
+
+| Option | What it is | Cost and risk |
+| --- | --- | --- |
+| **A (suggested)** | Use that VRT for every band with a declared NoData value, with `-inf` and `inf` also mapped to `nan`. One run; the second run is only for files without NoData | No interface change. It also fixes the sparse case. 2.8 s instead of 1.5 s for 10,980 x 10,980 `Float32` with NoData |
+| B | The same, only for files with both a NoData value and a mask of their own | No extra time for other files. `Statistics` must know the mask flags of the file: a new field or parameter. The sparse case stays |
+| C | Known limit | No work. A wrong range for a rare kind of file |
+
+Not checked for A: infinite values together with it, `Int64` and `UInt64`, an alpha band with NoData.
+
+## Other points
+
+- The calculation holds the lock of the image, as the brief says. Map tiles of the same image also take that lock for a moment, so they wait while the numbers are calculated for the first time (some seconds for a large file). Task 2 uses the same lock.
+- Not measured: the time of the whole request for a very large file.
