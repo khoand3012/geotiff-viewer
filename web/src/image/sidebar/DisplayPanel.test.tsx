@@ -625,3 +625,170 @@ describe('the panel', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 })
+
+// A panel that shows band 1 with a ramp, from 2 to 500.
+async function ramp(more: Partial<BandNumbers> = {}) {
+  const shown = show()
+  choose('Type', 'ramp')
+  choose('Band', '1')
+  await giveNumbers(more)
+  await last().answer(answer)
+  requests = []
+  answered = 0
+  onChange.mockClear()
+  return shown
+}
+
+const lastDisplay = async () => {
+  await giveNumbers()
+  return displayed().at(-1)
+}
+
+describe('the panel with a colour ramp', () => {
+  it('starts with viridis, smooth', async () => {
+    show()
+
+    choose('Type', 'ramp')
+    await giveNumbers()
+
+    expect(select('Ramp')).toHaveValue('viridis')
+    expect(screen.getByRole('checkbox', { name: 'Reverse' })).not.toBeChecked()
+    expect(select('Steps')).toHaveValue('0')
+    expect(screen.queryByRole('combobox', { name: 'Method' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Middle value' })).not.toBeInTheDocument()
+    expect(displayed()).toEqual(['type=ramp&band=3&min=6&max=1500&ramp=viridis'])
+
+    await last().answer(answer)
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'ramp', band: 3 }),
+      answer,
+    )
+  })
+
+  it('offers the six ramps, and shows the colours of the chosen one', async () => {
+    await ramp()
+
+    const names = [...select('Ramp').querySelectorAll('option')].map((option) => option.value)
+    expect(names).toEqual(['grey', 'viridis', 'magma', 'cividis', 'RdBu', 'BrBG'])
+    const strip = screen.getByTestId('ramp-strip')
+    // jsdom writes the colours as rgb().
+    expect(strip.style.backgroundImage).toMatch(/rgb\(68, 1, 84\).*rgb\(253, 231, 37\)/)
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Reverse' }))
+
+    expect(screen.getByTestId('ramp-strip').style.backgroundImage).toMatch(
+      /rgb\(253, 231, 37\).*rgb\(68, 1, 84\)/,
+    )
+    expect(await lastDisplay()).toBe('type=ramp&band=1&min=2&max=500&ramp=viridis&reverse=1')
+  })
+
+  it('has classes with equal intervals or quantiles', async () => {
+    await ramp()
+
+    choose('Steps', '5')
+
+    expect(select('Method')).toHaveValue('equal')
+    const steps = [...select('Steps').querySelectorAll('option')].map((option) => option.value)
+    expect(steps).toEqual(['0', '3', '4', '5', '6', '7', '8', '9'])
+    expect(await lastDisplay()).toBe(
+      'type=ramp&band=1&min=2&max=500&ramp=viridis&classes=5&mode=equal',
+    )
+
+    choose('Method', 'quantile')
+    expect(await lastDisplay()).toBe(
+      'type=ramp&band=1&min=2&max=500&ramp=viridis&classes=5&mode=quantile',
+    )
+
+    choose('Steps', '0')
+    expect(await lastDisplay()).toBe('type=ramp&band=1&min=2&max=500&ramp=viridis')
+  })
+
+  it.each(['RdBu', 'BrBG'])('has a middle value for %s, with the same distance on both sides', async (name) => {
+    await ramp({ low: -40, high: 90, min: -50, max: 100 })
+
+    choose('Ramp', name)
+
+    expect(await lastDisplay()).toBe(`type=ramp&band=1&min=-90&max=90&ramp=${name}`)
+    expect(field('Min')).toHaveValue('-90')
+    expect(field('Max')).toHaveValue('90')
+    expect(field('Middle value')).toHaveValue('0')
+
+    type('Middle value', '10')
+    expect(displayed()).toHaveLength(1)
+    enter('Middle value')
+
+    expect(await lastDisplay()).toBe(`type=ramp&band=1&min=-70&max=90&ramp=${name}`)
+    expect(select('Range')).toHaveValue('percent')
+
+    // A sequential ramp has the range of the band again.
+    choose('Ramp', 'magma')
+    expect(await lastDisplay()).toBe('type=ramp&band=1&min=-40&max=90&ramp=magma')
+  })
+
+  it('takes the typed numbers of a fixed range as they are', async () => {
+    await ramp({ low: -40, high: 90 })
+    choose('Ramp', 'RdBu')
+    await giveNumbers()
+
+    type('Min', '-20')
+    leave('Min')
+
+    expect(await lastDisplay()).toBe('type=ramp&band=1&min=-20&max=90&ramp=RdBu')
+    expect(field('Middle value')).toBeDisabled()
+  })
+
+  it.each(['', 'ten'])('does not send "%s" as the middle value', async (text) => {
+    await ramp()
+    choose('Ramp', 'RdBu')
+    await giveNumbers()
+    requests = []
+
+    type('Middle value', text)
+    leave('Middle value')
+
+    expect(field('Middle value')).toHaveValue('0')
+    expect(requests).toEqual([])
+  })
+
+  it('keeps the band and the range between grey and ramp', async () => {
+    await grey()
+    type('Max', '40')
+    enter('Max')
+    await giveNumbers()
+
+    choose('Type', 'ramp')
+
+    expect(await lastDisplay()).toBe('type=ramp&band=1&min=2&max=40&ramp=viridis')
+    expect(select('Range')).toHaveValue('fixed')
+
+    choose('Type', 'grey')
+    expect(await lastDisplay()).toBe('type=grey&band=1&min=2&max=40')
+
+    choose('Range', 'minmax')
+    choose('Type', 'ramp')
+    expect(await lastDisplay()).toBe('type=ramp&band=1&min=1&max=1000&ramp=viridis')
+  })
+
+  it('keeps the ramp and the steps for another band', async () => {
+    await ramp()
+    choose('Ramp', 'magma')
+    choose('Steps', '3')
+    await giveNumbers()
+
+    choose('Band', '2')
+
+    expect(await lastDisplay()).toBe(
+      'type=ramp&band=2&min=4&max=1000&ramp=magma&classes=3&mode=equal',
+    )
+  })
+
+  it('says when a band has only one value, also with a diverging ramp', async () => {
+    await ramp({ min: 7, max: 7, low: 7, high: 7 })
+
+    choose('Ramp', 'RdBu')
+
+    expect(screen.getByText('This band has only one value.')).toBeInTheDocument()
+    expect(await lastDisplay()).toBe('type=ramp&band=1&min=7&max=7&ramp=RdBu')
+  })
+})

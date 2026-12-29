@@ -324,6 +324,7 @@ func TestCommands(t *testing.T) {
 		"-gcp", "0", "0", "120", "15", "-gcp", "600", "0", "121", "15",
 		"-gcp", "0", "300", "120", "14.5", "-gcp", "600", "300", "121", "14.5",
 		"-gcp", "300", "150", "120.5", "14.75"), greyDisplay(1, 0, 2))
+	shown("display of classes", testdata("scene_c_utm.tif"), rampDisplay("viridis", 0, 255, 100, 200))
 
 	got := text.String()
 	golden := filepath.Join("testdata", "commands.golden")

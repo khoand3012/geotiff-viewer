@@ -52,6 +52,32 @@ func (s *Service) BandNumbers(ctx context.Context, img domain.Image, band int) (
 	return s.renderer.BandNumbers(ctx, filepath.Join(dir, originalFile), dir, band)
 }
 
+// Classes returns the ramp display d, which has no limits, with those of c.
+// Quantiles read the small version of the band.
+func (s *Service) Classes(ctx context.Context, img domain.Image, d domain.Display,
+	c domain.ClassRequest) (domain.Display, error) {
+	if d.Type != domain.DisplayRamp || len(d.Limits) > 0 {
+		return d, domain.ErrDisplay
+	}
+	if err := cmp.Or(c.Check(), checkDisplay(img, d)); err != nil {
+		return d, err
+	}
+	var values []float64
+	if c.Mode == domain.ClassesQuantile {
+		if err := take(ctx, s.jobs); err != nil {
+			return d, err
+		}
+		defer func() { <-s.jobs }()
+		dir := s.imageDir(img.ID)
+		var err error
+		values, err = s.renderer.BandValues(ctx, filepath.Join(dir, originalFile), dir, d.Bands[0])
+		if err != nil {
+			return d, err
+		}
+	}
+	return d.InClasses(c, values), nil
+}
+
 // Display makes the files of a display of an image, unless they are there.
 func (s *Service) Display(ctx context.Context, img domain.Image, d domain.Display) error {
 	if err := checkDisplay(img, d); err != nil {

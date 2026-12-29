@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"geotiff-viewer/internal/domain"
 )
@@ -51,8 +52,8 @@ type legendAnswer struct {
 }
 
 type legendEntry struct {
-	Value float64 `json:"value"`
-	Color string  `json:"color"`
+	Value *float64 `json:"value"` // null for the highest class
+	Color string   `json:"color"`
 }
 
 // display makes a display of an image, and says where its tiles are.
@@ -62,10 +63,17 @@ func (h *handler) display(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query, err := url.ParseQuery(r.URL.RawQuery)
+	classes, okClasses := takeClasses(query)
 	d, ok := parseDisplay(query)
-	if err != nil || !ok {
+	if err != nil || !okClasses || !ok {
 		writeError(w, http.StatusBadRequest, msgDisplay)
 		return
+	}
+	if classes != nil {
+		if d, err = h.service.Classes(r.Context(), img, d, *classes); err != nil {
+			failure(w, err)
+			return
+		}
 	}
 	if err := h.service.Display(r.Context(), img, d); err != nil {
 		failure(w, err)
@@ -75,10 +83,31 @@ func (h *handler) display(w http.ResponseWriter, r *http.Request) {
 	if legend := d.Legend(); legend != nil {
 		answer.Legend = &legendAnswer{Kind: legend.Kind}
 		for _, e := range legend.Entries {
-			answer.Legend.Entries = append(answer.Legend.Entries, legendEntry(e))
+			entry := legendEntry{Color: e.Color}
+			if !e.Highest {
+				entry.Value = &e.Value
+			}
+			answer.Legend.Entries = append(answer.Legend.Entries, entry)
 		}
 	}
 	writeJSON(w, http.StatusOK, answer)
+}
+
+// takeClasses takes classes and mode out of query: only /display has them, and
+// the address of a tile has the limits. It returns nil when neither is there, and
+// false when they are wrong.
+func takeClasses(query url.Values) (*domain.ClassRequest, bool) {
+	counts, modes := query["classes"], query["mode"]
+	query.Del("classes")
+	query.Del("mode")
+	if len(counts) == 0 && len(modes) == 0 {
+		return nil, true
+	}
+	if len(counts) != 1 || len(modes) != 1 {
+		return nil, false
+	}
+	count, err := strconv.Atoi(counts[0])
+	return &domain.ClassRequest{Count: count, Mode: domain.ClassMode(modes[0])}, err == nil
 }
 
 // parseDisplay reads the settings of a display, for /display and for tiles. It
@@ -89,6 +118,11 @@ func parseDisplay(query url.Values) (domain.Display, bool) {
 	for name := range query {
 		switch name {
 		case "type", "band", "min", "max":
+		case "ramp", "reverse", "limits":
+			// Once, and with a value.
+			if len(query[name]) != 1 || query.Get(name) == "" {
+				return d, false
+			}
 		default:
 			return d, false
 		}
@@ -113,6 +147,22 @@ func parseDisplay(query url.Values) (domain.Display, bool) {
 			return d, false
 		}
 		d.Ranges = append(d.Ranges, [2]float64{low, high})
+	}
+	d.Ramp = query.Get("ramp")
+	if query.Has("reverse") {
+		if query.Get("reverse") != "1" {
+			return d, false
+		}
+		d.Reverse = true
+	}
+	if query.Has("limits") {
+		for _, text := range strings.Split(query.Get("limits"), ",") {
+			limit, err := strconv.ParseFloat(text, 64)
+			if err != nil {
+				return d, false
+			}
+			d.Limits = append(d.Limits, limit)
+		}
 	}
 	return d, true
 }

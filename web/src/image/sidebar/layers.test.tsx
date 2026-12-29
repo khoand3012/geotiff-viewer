@@ -366,6 +366,29 @@ describe('the display of a layer', () => {
     expect(layerOf(result, 'b').failure).toBeNull()
   })
 
+  it('gets both displays of two layers whose requests run at the same time', async () => {
+    const { result } = showThree()
+    act(() => result.current.requestDisplay('b', grey))
+    const first = requests.at(-1)!
+    act(() => result.current.requestDisplay('c', grey))
+    const second = requests.at(-1)!
+
+    expect(first.signal.aborted).toBe(false)
+    await second.answer(Response.json(numbers))
+    const displayOfC = requests.at(-1)!
+    await first.answer(Response.json(numbers))
+    const displayOfB = requests.at(-1)!
+    await displayOfB.answer(Response.json(drawn))
+    await displayOfC.answer(Response.json({ ...drawn, tiles: '/c' }))
+
+    expect(layerOf(result, 'b')).toMatchObject({ settings, display: drawn, pending: null })
+    expect(layerOf(result, 'c')).toMatchObject({
+      settings,
+      display: { ...drawn, tiles: '/c' },
+      pending: null,
+    })
+  })
+
   it('never gives an old answer to a layer that is removed and added again', async () => {
     abortFails = false
     const { result } = showThree()

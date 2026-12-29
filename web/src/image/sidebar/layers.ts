@@ -12,7 +12,7 @@ import {
   type Placement,
 } from '../../shared/api.ts'
 import { BADGES } from '../../shared/imageText.ts'
-import { queryOf, rangeOf, type Draft, type Settings } from './display.ts'
+import { firstColours, queryOf, rangeFor, type Draft, type Settings } from './display.ts'
 
 export interface Layer {
   image: ImageRecord
@@ -149,6 +149,7 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
 
   async function loadDisplay(id: string, draft: Draft, signal: AbortSignal) {
     const { type, bands, range } = draft
+    const colours = type === 'ramp' ? (draft.colours ?? firstColours) : undefined
     try {
       const have = layers.find((layer) => layer.image.id === id)?.numbers ?? {}
       const unique = [...new Set(bands)]
@@ -156,16 +157,14 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
       if (signal.aborted) return
       const numbers = Object.fromEntries(unique.map((band, i) => [band, got[i]]))
       dispatch({ type: 'numbers', id, numbers })
-      const ranges = bands.map((band, i) =>
-        range === 'fixed'
-          ? (draft.ranges[i] ?? rangeOf('percent', numbers[band]))
-          : rangeOf(range, numbers[band]),
-      )
+      const ranges = bands.map((band, i) => rangeFor({ ...draft, colours }, i, numbers[band]))
       dispatch({ type: 'pending', id, draft: { ...draft, ranges } })
       const settings: Settings =
         type === 'rgb'
           ? { type, bands: bands as [number, number, number], range, ranges }
-          : { type: 'grey', band: bands[0], range, ranges }
+          : colours
+            ? { type: 'ramp', band: bands[0], range, ranges, colours }
+            : { type: 'grey', band: bands[0], range, ranges }
       const display = await getDisplay(id, queryOf(settings), signal)
       if (signal.aborted) return
       dispatch({ type: 'display', id, settings, display })

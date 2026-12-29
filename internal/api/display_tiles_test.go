@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -137,5 +138,107 @@ func TestDisplay(t *testing.T) {
 			checkError(t, a.get(path+"/display?type=grey&band=1&min=0&max=10"), http.StatusNotFound, "Image not found.")
 			checkError(t, a.get(path+"/tiles/1/0/0?v=1&type=heat"), http.StatusNotFound, "Image not found.")
 		}
+	})
+}
+
+func TestDisplayRamp(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	img := a.uploadImage(t)
+	base := "/api/images/" + img.ID
+	tile := base + "/tiles/" + a.tileOfCentre(t, img)
+	const prefix = "type=ramp&band=1&min=0&max=3000&ramp="
+	get := func(t *testing.T, query string) displayAnswer {
+		t.Helper()
+		return decode[displayAnswer](t, a.get(base+"/display?"+query), http.StatusOK)
+	}
+	address := func(query string) string { return tileAddress(img.ID) + "&" + query }
+
+	t.Run("smooth", func(t *testing.T) {
+		got := get(t, "reverse=1&ramp=RdBu&max=3000&min=0&band=1&type=ramp")
+		if got.Tiles != address(prefix+"RdBu&reverse=1") || got.Legend == nil || got.Legend.Kind != "ramp" ||
+			len(got.Legend.Entries) != 9 || *got.Legend.Entries[0].Value != 0 || got.Legend.Entries[0].Color != "#2166ac" {
+			t.Errorf("answer = %+v", got)
+		}
+		rec := a.get(tile + "?v=1&" + prefix + "RdBu&reverse=1")
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/webp" {
+			t.Errorf("tile = %d %s", rec.Code, rec.Body)
+		}
+	})
+
+	t.Run("equal intervals", func(t *testing.T) {
+		rec := a.get(base + "/display?" + prefix + "grey&classes=3&mode=equal")
+		want := `{"tiles":"` + base + `/tiles/{z}/{x}/{y}?v=1\u0026type=ramp\u0026band=1\u0026min=0\u0026max=3000` +
+			`\u0026ramp=grey\u0026limits=1000,2000","legend":{"kind":"classes","entries":[` +
+			`{"value":1000,"color":"#000000"},{"value":2000,"color":"#808080"},{"value":null,"color":"#ffffff"}]}}`
+		if rec.Code != http.StatusOK || rec.Body.String() != want+"\n" {
+			t.Errorf("answer = %d %s\nwant %s", rec.Code, rec.Body, want)
+		}
+	})
+
+	// The limits are in the address, so it gives the same picture for ever.
+	t.Run("quantiles", func(t *testing.T) {
+		got := get(t, prefix+"viridis&classes=5&mode=quantile")
+		query := strings.TrimPrefix(got.Tiles, tileAddress(img.ID)+"&")
+		if !strings.HasPrefix(query, prefix+"viridis&limits=") || strings.Contains(query, "classes") ||
+			strings.Count(query, ",") != 3 || len(got.Legend.Entries) != 5 || got.Legend.Entries[4].Value != nil {
+			t.Fatalf("answer = %+v", got)
+		}
+		if again := get(t, query); !reflect.DeepEqual(again, got) {
+			t.Errorf("the address gives %+v, want %+v", again, got)
+		}
+		if rec := a.get(tile + "?v=1&" + query); rec.Code != http.StatusOK {
+			t.Errorf("tile = %d %s", rec.Code, rec.Body)
+		}
+	})
+
+	t.Run("one value has no classes", func(t *testing.T) {
+		got := get(t, "type=ramp&band=1&min=7&max=7&ramp=viridis&classes=5&mode=equal")
+		if got.Tiles != address("type=ramp&band=1&min=7&max=7&ramp=viridis") || got.Legend.Kind != "ramp" ||
+			len(got.Legend.Entries) != 1 || got.Legend.Entries[0].Color != "#21918c" {
+			t.Errorf("answer = %+v", got)
+		}
+	})
+
+	t.Run("wrong settings", func(t *testing.T) {
+		const good = prefix + "viridis"
+		for _, query := range []string{
+			prefix + "rainbow",
+			prefix,
+			"type=ramp&band=1&min=0&max=3000",
+			good + "&ramp=magma",
+			good + "&reverse=0",
+			good + "&reverse=",
+			good + "&reverse=1&reverse=1",
+			good + "&limits=",
+			good + "&limits=2,1",
+			good + "&limits=1,1",
+			good + "&limits=1,,2",
+			good + "&limits=NaN",
+			good + "&limits=1,2,3,4,5,6,7,8,9",
+			good + "&limits=1&limits=2",
+			good + "&classes=5",
+			good + "&mode=equal",
+			good + "&classes=2&mode=equal",
+			good + "&classes=10&mode=equal",
+			good + "&classes=x&mode=equal",
+			good + "&classes=5&mode=jenks",
+			good + "&classes=5&classes=5&mode=equal",
+			good + "&classes=5&mode=equal&mode=equal",
+			good + "&classes=5&mode=equal&limits=1",
+			"type=grey&band=1&min=0&max=3000&classes=5&mode=equal",
+			"type=grey&band=1&min=0&max=3000&limits=1",
+			"type=grey&band=1&min=0&max=3000&reverse=1",
+		} {
+			checkError(t, a.get(base+"/display?"+query), http.StatusBadRequest, msgWrongDisplay)
+			checkError(t, a.get(tile+"?v=1&"+query), http.StatusBadRequest, msgWrongDisplay)
+		}
+		// Classes are only for /display: a tile has the limits themselves.
+		checkError(t, a.get(tile+"?v=1&"+good+"&classes=5&mode=equal"), http.StatusBadRequest, msgWrongDisplay)
+	})
+
+	t.Run("not on the map", func(t *testing.T) {
+		other := a.uploadNotPlaced(t)
+		checkError(t, a.get("/api/images/"+other.ID+"/display?"+prefix+"viridis&classes=5&mode=quantile"),
+			http.StatusNotFound, "Not found.")
 	})
 }

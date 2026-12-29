@@ -1,0 +1,72 @@
+import { roundedLimit } from './display.ts'
+import type { Layer } from './layers.ts'
+import { gradient } from './ramps.ts'
+
+function Swatch({ color }: { color: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="size-3 flex-none rounded-sm border border-line"
+      style={{ backgroundColor: color }}
+    />
+  )
+}
+
+// Which colour a value of a layer has on the map, below its row.
+export default function Legend({ layer }: { layer: Layer }) {
+  const { settings, display, image } = layer
+  const legend = display?.legend
+  if (!legend || settings.type === 'automatic' || settings.type === 'rgb') return null
+  const range = settings.ranges[0]
+  const name = image.band_names[settings.band - 1]
+  const { entries } = legend
+  const limit = (i: number) => roundedLimit(entries[i].value!, range)
+
+  return (
+    <div
+      role="group"
+      aria-label={`Legend of ${image.original_name}`}
+      className="basis-full pl-10 text-[0.75rem] tabular-nums wrap-anywhere"
+    >
+      {name && <span className="block text-muted">{name}</span>}
+      {legend.kind === 'classes' ? (
+        <ul className="m-0 list-none p-0">
+          {entries.map(({ value, color }, i) => (
+            <li key={i} className="flex items-center gap-2">
+              <Swatch color={color} />
+              {i === 0
+                ? `≤ ${limit(i)}`
+                : value === null
+                  ? `> ${limit(i - 1)}`
+                  : `${limit(i - 1)} – ${limit(i)}`}
+            </li>
+          ))}
+        </ul>
+      ) : entries.length === 1 ? (
+        <span className="flex items-center gap-2">
+          <Swatch color={entries[0].color} />
+          {entries[0].value}
+        </span>
+      ) : (
+        <>
+          <span
+            aria-hidden="true"
+            data-testid="strip"
+            className="block h-3 rounded-sm"
+            style={{ backgroundImage: gradient(entries.map((entry) => entry.color)) }}
+          />
+          <span className="flex justify-between gap-2">
+            <span>
+              <span className="sr-only">Lowest value: </span>
+              {entries[0].value}
+            </span>
+            <span>
+              <span className="sr-only">Highest value: </span>
+              {entries.at(-1)!.value}
+            </span>
+          </span>
+        </>
+      )}
+    </div>
+  )
+}

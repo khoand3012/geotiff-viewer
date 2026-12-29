@@ -1,8 +1,18 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import IconButton from '../../shared/IconButton.tsx'
-import { automatic, draftOf, startBands, type Draft, type RangeMode } from './display.ts'
+import {
+  automatic,
+  draftOf,
+  firstColours,
+  isDiverging,
+  startBands,
+  type Colours,
+  type Draft,
+  type RangeMode,
+} from './display.ts'
 import type { Layer } from './layers.ts'
+import { gradient, RAMPS, type RampName } from './ramps.ts'
 
 interface Props {
   layer: Layer
@@ -16,6 +26,8 @@ const ENDS = [
   ['Min', 'minimum'],
   ['Max', 'maximum'],
 ] as const
+
+const CLASSES = [3, 4, 5, 6, 7, 8, 9]
 
 const WRONG_ORDER = 'The minimum must be lower than the maximum.'
 
@@ -63,11 +75,46 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
     onChange(next)
   }
 
+  // The number of a typed text, or null when it is none.
+  const numberOf = (text: string | undefined) =>
+    text?.trim() && Number.isFinite(Number(text)) ? Number(text) : null
+
+  const colours = draft.colours ?? firstColours
+
+  // Only a fixed range stays when what it was calculated from changes.
+  const keptRanges = () => (draft.range === 'fixed' ? draft.ranges : draft.ranges.map(() => null))
+
   function chooseType(type: Draft['type']) {
     if (type === 'automatic') return apply(automatic)
+    const next = type === 'ramp' ? firstColours : undefined
+    // Grey and a colour ramp show one band, which stays with its range.
+    if (type !== 'rgb' && (draft.type === 'grey' || draft.type === 'ramp')) {
+      return apply({ ...draft, type, ranges: keptRanges(), colours: next })
+    }
     const start = startBands(layer.image)
     const bands = type === 'rgb' ? start : [start[0]]
-    apply({ type, bands, range: 'percent', ranges: bands.map(() => null) })
+    apply({ type, bands, range: 'percent', ranges: bands.map(() => null), colours: next })
+  }
+
+  function chooseColours(part: Partial<Colours>) {
+    const next = { ...colours, ...part }
+    // A diverging ramp has its own range around the middle value.
+    const moved =
+      isDiverging(next.ramp) !== isDiverging(colours.ramp) || next.middle !== colours.middle
+    apply(
+      { ...draft, colours: next, ranges: moved ? keptRanges() : draft.ranges },
+      part.middle !== undefined,
+    )
+  }
+
+  // The field of the middle value was left, or got Enter or Escape.
+  function commitMiddle(enter = false) {
+    // Enter also sends the same number again after a failure.
+    const again = enter && layer.failure !== null
+    if (typed.middle === undefined && !again) return
+    const middle = numberOf(typed.middle) ?? colours.middle
+    if (middle !== colours.middle || again) return chooseColours({ middle })
+    setTyped((old) => Object.fromEntries(Object.entries(old).filter(([k]) => k !== 'middle')))
   }
 
   function chooseRange(range: RangeMode) {
@@ -91,8 +138,6 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
     // Enter also sends the same numbers again after a failure.
     const again = enter && layer.failure !== null
     if (!range || (typed[key] === undefined && !again)) return
-    const numberOf = (text: string | undefined) =>
-      text?.trim() && Number.isFinite(Number(text)) ? Number(text) : null
     const pair = range.map((old, i) => numberOf(typed[`${channel}-${i}`]) ?? old) as [
       number,
       number,
@@ -166,6 +211,78 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
     </Choice>
   )
 
+  const strip = RAMPS[colours.ramp].split(' ')
+  const rampControls = (
+    <>
+      <Choice
+        label="Ramp"
+        value={colours.ramp}
+        onValue={(v) => chooseColours({ ramp: v as RampName })}
+      >
+        {Object.keys(RAMPS).map((ramp) => (
+          <option key={ramp}>{ramp}</option>
+        ))}
+      </Choice>
+      {/* A list of the browser cannot show colours. */}
+      <span
+        aria-hidden="true"
+        data-testid="ramp-strip"
+        className="ml-14 h-3 rounded-sm"
+        style={{ backgroundImage: gradient(colours.reverse ? strip.toReversed() : strip) }}
+      />
+      <label className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
+        <input
+          type="checkbox"
+          className="size-4 flex-none accent-accent"
+          checked={colours.reverse}
+          onChange={(event) => chooseColours({ reverse: event.target.checked })}
+        />
+        Reverse
+      </label>
+      <Choice
+        label="Steps"
+        value={colours.classes}
+        onValue={(v) => chooseColours({ classes: Number(v) })}
+      >
+        <option value={0}>Smooth</option>
+        {CLASSES.map((count) => (
+          <option key={count} value={count}>
+            {count} classes
+          </option>
+        ))}
+      </Choice>
+      {colours.classes > 0 && (
+        <Choice
+          label="Method"
+          value={colours.mode}
+          onValue={(v) => chooseColours({ mode: v as Colours['mode'] })}
+        >
+          <option value="equal">Equal intervals</option>
+          <option value="quantile">Quantiles</option>
+        </Choice>
+      )}
+      {isDiverging(colours.ramp) && (
+        <label className={row}>
+          <span className={caption}>Middle</span>
+          <input
+            type="text"
+            className={`${control} tabular-nums disabled:text-muted`}
+            aria-label="Middle value"
+            value={typed.middle ?? String(colours.middle)}
+            // The numbers of a fixed range are used as they are.
+            disabled={draft.range === 'fixed'}
+            onChange={(event) => setTyped((old) => ({ ...old, middle: event.target.value }))}
+            onBlur={() => commitMiddle()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') commitMiddle(true)
+              if (event.key === 'Escape') commitMiddle()
+            }}
+          />
+        </label>
+      )}
+    </>
+  )
+
   const oneValue = draft.bands.some(
     (band) => layer.numbers[band] && layer.numbers[band].min === layer.numbers[band].max,
   )
@@ -211,14 +328,16 @@ export default function DisplayPanel({ layer, hidden, onChange, onClose }: Props
             Colour
           </option>
           <option value="grey">Grey</option>
+          <option value="ramp">Colour ramp</option>
         </Choice>
-        {draft.type === 'grey' && (
+        {(draft.type === 'grey' || draft.type === 'ramp') && (
           <>
             {bandSelect(0, 'Band')}
             {rangeSelect}
             {fields(0)}
           </>
         )}
+        {draft.type === 'ramp' && rampControls}
         {draft.type === 'rgb' && (
           <>
             {rangeSelect}

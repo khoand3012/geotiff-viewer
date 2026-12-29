@@ -771,6 +771,23 @@ describe('the panel "Display"', () => {
     expect(list()).toBeInTheDocument()
   })
 
+  it('has the legend of a layer in its row', () => {
+    const entries = [
+      { value: 2, color: '#000000' },
+      { value: 500, color: '#ffffff' },
+    ]
+    show(
+      layer('river', {
+        settings: { type: 'grey', band: 1, range: 'percent', ranges: [[2, 500]] },
+        display: { tiles: '', legend: { kind: 'ramp', entries } },
+      }),
+      layer('b'),
+    )
+
+    expect(within(row('river.tif')).getByRole('group')).toHaveAccessibleName('Legend of river.tif')
+    expect(within(row('b.tif')).queryByRole('group')).not.toBeInTheDocument()
+  })
+
   it('shows below the name why the display of a layer could not be made', () => {
     const failure = 'This display could not be made. Please try again.'
     show(layer('river', { failure }), layer('b'))

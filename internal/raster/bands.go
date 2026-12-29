@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -72,6 +73,29 @@ func (r Renderer) BandNumbers(ctx context.Context, src, dir string, band int) (_
 		return domain.BandNumbers{}, err
 	}
 	return numbers, nil
+}
+
+// BandValues returns the values of the small version of one band, sorted, without
+// NoData, masked pixels, NaN and infinite values. It reads them as BandNumbers
+// does, and saves nothing. band must be a band of the file.
+func (r Renderer) BandValues(ctx context.Context, src, dir string, band int) (_ []float64, err error) {
+	defer func() { err = domainError(err) }()
+	meta, info, err := r.inspect(ctx, src)
+	if err != nil {
+		return nil, err
+	}
+	values, mask, err := r.smallBand(ctx, src, dir, info, meta.Bands[band-1], band, alphaFor(meta.Bands, band))
+	if err != nil {
+		return nil, err
+	}
+	kept := values[:0]
+	for i, v := range values {
+		if mask[i] != 0 && !math.IsNaN(v) && !math.IsInf(v, 0) {
+			kept = append(kept, v)
+		}
+	}
+	slices.Sort(kept)
+	return kept, nil
 }
 
 // measure calculates the numbers of one band.

@@ -15,6 +15,7 @@ type WarpOptions struct {
 	Alpha         bool // add a band that says where the image has no data
 	Resampling    Resampling
 	Quality       int  // of WebP; 0: not set
+	Lossless      bool // WebP with the exact colours
 	BestOnly      bool // fail when only a less exact method is there
 }
 
@@ -57,6 +58,9 @@ func (c Client) warp(ctx context.Context, in Input, dst string, o WarpOptions) (
 	}
 	if o.Quality != 0 {
 		args = append(args, "-co", "QUALITY="+strconv.Itoa(o.Quality))
+	}
+	if o.Lossless {
+		args = append(args, "-co", "LOSSLESS=YES")
 	}
 	if o.ControlPoints {
 		args = append(args, "-tps")

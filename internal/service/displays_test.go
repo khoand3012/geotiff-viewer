@@ -134,3 +134,74 @@ func TestBandNumbersDoesNotBlockTheMap(t *testing.T) {
 		}
 	}
 }
+
+func TestClasses(t *testing.T) {
+	d := domain.Display{Type: domain.DisplayRamp, Bands: []int{2}, Ranges: [][2]float64{{0, 4}}, Ramp: "viridis"}
+	quantile := domain.ClassRequest{Count: 4, Mode: domain.ClassesQuantile}
+	r := &fakeRenderer{}
+	s := newService(t, r)
+	dir := filepath.Join(s.cfg.DataDir, "images", "one")
+	r.bandValues = func(_ context.Context, src, gotDir string, band int) ([]float64, error) {
+		if src != filepath.Join(dir, "original.tif") || gotDir != dir || band != 2 {
+			t.Errorf("renderer got %q, %q, %d", src, gotDir, band)
+		}
+		// Reading takes one of the places, and not the lock of the image.
+		if len(s.lock("one")) != 0 || len(s.jobs) != 1 {
+			t.Errorf("lock %d, places %d, want 0 and 1", len(s.lock("one")), len(s.jobs))
+		}
+		return []float64{1, 2, 3, 4}, nil
+	}
+	got, err := s.Classes(context.Background(), image3Bands, d, quantile)
+	if err != nil || !reflect.DeepEqual(got.Limits, []float64{1, 2, 3}) || len(s.jobs) != 0 {
+		t.Errorf("Classes() = %+v, %v; places %d", got, err, len(s.jobs))
+	}
+
+	t.Run("equal intervals read nothing", func(t *testing.T) {
+		s := newService(t, &fakeRenderer{}) // without a function: a call would stop the test
+		got, err := s.Classes(context.Background(), image3Bands, d, domain.ClassRequest{Count: 4, Mode: domain.ClassesEqual})
+		if err != nil || !reflect.DeepEqual(got.Limits, []float64{1, 2, 3}) {
+			t.Errorf("Classes() = %+v, %v", got, err)
+		}
+	})
+
+	t.Run("wrong settings read nothing", func(t *testing.T) {
+		s := newService(t, &fakeRenderer{})
+		noBand, grey, limits := d, d, d
+		noBand.Bands = []int{4}
+		grey.Type, grey.Ramp = domain.DisplayGrey, ""
+		limits.Limits = []float64{1}
+		for name, tt := range map[string]struct {
+			d domain.Display
+			c domain.ClassRequest
+		}{
+			"no such band": {noBand, quantile},
+			"grey":         {grey, quantile},
+			"with limits":  {limits, quantile},
+			"2 classes":    {d, domain.ClassRequest{Count: 2, Mode: domain.ClassesQuantile}},
+		} {
+			if _, err := s.Classes(context.Background(), image3Bands, tt.d, tt.c); !errors.Is(err, domain.ErrDisplay) {
+				t.Errorf("%s: error = %v, want ErrDisplay", name, err)
+			}
+		}
+	})
+
+	t.Run("a failure", func(t *testing.T) {
+		s := newService(t, &fakeRenderer{bandValues: func(context.Context, string, string, int) ([]float64, error) {
+			return nil, errFake
+		}})
+		if _, err := s.Classes(context.Background(), image3Bands, d, quantile); !errors.Is(err, errFake) || len(s.jobs) != 0 {
+			t.Errorf("error = %v, places %d", err, len(s.jobs))
+		}
+	})
+
+	t.Run("waits for a place", func(t *testing.T) {
+		s := newService(t, &fakeRenderer{})
+		for range cap(s.jobs) {
+			s.jobs <- struct{}{}
+		}
+		waitsUntilCancelled(t, func(ctx context.Context) error {
+			_, err := s.Classes(ctx, image3Bands, d, quantile)
+			return err
+		})
+	})
+}

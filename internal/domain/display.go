@@ -19,6 +19,7 @@ type DisplayType string
 const (
 	DisplayRGB  DisplayType = "rgb"
 	DisplayGrey DisplayType = "grey"
+	DisplayRamp DisplayType = "ramp"
 )
 
 // Display holds the settings that the user chose for an image.
@@ -26,6 +27,11 @@ type Display struct {
 	Type   DisplayType
 	Bands  []int        // from 1: three for rgb, else one
 	Ranges [][2]float64 // for each band; low may equal high
+
+	// Only for ramp.
+	Ramp    string    // a name of ramps
+	Reverse bool      // the ramp from high to low
+	Limits  []float64 // between the classes, rising; none: a smooth ramp
 }
 
 // ErrDisplay means that the settings are wrong, or do not fit the image.
@@ -37,7 +43,7 @@ func (d Display) Check(bands []Band) error {
 	switch d.Type {
 	case DisplayRGB:
 		count = 3
-	case DisplayGrey:
+	case DisplayGrey, DisplayRamp:
 		count = 1
 	}
 	if count == 0 || len(d.Bands) != count || len(d.Ranges) != count {
@@ -54,6 +60,20 @@ func (d Display) Check(bands []Band) error {
 			return ErrDisplay
 		}
 	}
+	if d.Type != DisplayRamp {
+		if d.Ramp != "" || d.Reverse || len(d.Limits) > 0 {
+			return ErrDisplay
+		}
+		return nil
+	}
+	if _, ok := ramps[d.Ramp]; !ok || len(d.Limits) >= maxClasses {
+		return ErrDisplay
+	}
+	for i, limit := range d.Limits {
+		if math.IsNaN(limit) || math.IsInf(limit, 0) || (i > 0 && !(limit > d.Limits[i-1])) {
+			return ErrDisplay
+		}
+	}
 	return nil
 }
 
@@ -65,9 +85,21 @@ func (d Display) Query() string {
 		q.WriteString("&band=" + strconv.Itoa(band))
 	}
 	for _, r := range d.Ranges {
-		// Without an exponent, whose "+" means a space in an address.
-		q.WriteString("&min=" + strconv.FormatFloat(r[0], 'f', -1, 64))
-		q.WriteString("&max=" + strconv.FormatFloat(r[1], 'f', -1, 64))
+		q.WriteString("&min=" + number(r[0]))
+		q.WriteString("&max=" + number(r[1]))
+	}
+	if d.Ramp != "" {
+		q.WriteString("&ramp=" + d.Ramp)
+	}
+	if d.Reverse {
+		q.WriteString("&reverse=1")
+	}
+	for i, limit := range d.Limits {
+		separator := ","
+		if i == 0 {
+			separator = "&limits="
+		}
+		q.WriteString(separator + number(limit))
 	}
 	return q.String()
 }
@@ -77,3 +109,7 @@ func (d Display) Key() string {
 	sum := sha256.Sum256([]byte(d.Query()))
 	return hex.EncodeToString(sum[:16])
 }
+
+// number writes v for an address: without an exponent, whose "+" means a space
+// there.
+func number(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

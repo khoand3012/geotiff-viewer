@@ -124,7 +124,7 @@ func renameRetry(ctx context.Context, from, to string, rename func(from, to stri
 func (r Renderer) DisplayTile(ctx context.Context, dir string, p domain.Placement, d domain.Display,
 	z, x, y int, dst string) (err error) {
 	defer func() { err = domainError(err) }()
-	return r.tile(ctx, displayFolder(dir, d), p, z, x, y, dst)
+	return r.tile(ctx, displayFolder(dir, d), p, z, x, y, dst, len(d.Limits) > 0)
 }
 
 // displayFolder is the folder of d in the folder of the image.

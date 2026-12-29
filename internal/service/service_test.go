@@ -64,6 +64,7 @@ type fakeRenderer struct {
 	tile       func(ctx context.Context, dst string) error
 	// bandNumbers answers BandNumbers.
 	bandNumbers func(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error)
+	bandValues  func(ctx context.Context, src, dir string, band int) ([]float64, error)
 
 	// prepareDisplay is called in place of the default, which only makes the
 	// folder of the display. displayTile answers DisplayTile.
@@ -110,6 +111,10 @@ func (f *fakeRenderer) Tile(ctx context.Context, _ string, _ domain.Placement, _
 
 func (f *fakeRenderer) BandNumbers(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error) {
 	return f.bandNumbers(ctx, src, dir, band)
+}
+
+func (f *fakeRenderer) BandValues(ctx context.Context, src, dir string, band int) ([]float64, error) {
+	return f.bandValues(ctx, src, dir, band)
 }
 
 func (f *fakeRenderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.Placement, d domain.Display) error {

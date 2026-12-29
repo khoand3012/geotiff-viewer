@@ -14,19 +14,26 @@ import (
 // hold the folder that PrepareMap made, and p is what it returned.
 func (r Renderer) Tile(ctx context.Context, dir string, p domain.Placement, z, x, y int, dst string) (err error) {
 	defer func() { err = domainError(err) }()
-	return r.tile(ctx, filepath.Join(dir, mapFolder), p, z, x, y, dst)
+	return r.tile(ctx, filepath.Join(dir, mapFolder), p, z, x, y, dst, false)
 }
 
-// tile makes a tile from the level files and base.vrt of folder.
-func (r Renderer) tile(ctx context.Context, folder string, p domain.Placement, z, x, y int, dst string) error {
+// tile makes a tile from the level files and base.vrt of folder. exact keeps
+// each colour as it is in those files: classes must not be mixed.
+func (r Renderer) tile(ctx context.Context, folder string, p domain.Placement, z, x, y int, dst string,
+	exact bool) error {
 	file, resampling := tileSource(p, z)
 	bounds := domain.TileBounds(z, x, y)
 	in := gdal.Input{Path: filepath.Join(folder, file), Upload: true}
-	return r.gdal().Warp(ctx, in, dst, gdal.WarpOptions{
+	options := gdal.WarpOptions{
 		Format: gdal.WebP, Quality: webpQuality, To: gdal.WebMercator, Extent: &bounds,
 		Size: &gdal.Size{Width: domain.TileSize, Height: domain.TileSize}, Alpha: true,
 		Resampling: resampling, ControlPoints: p.Source == domain.SourceControlPoints,
-	})
+	}
+	if exact {
+		// Lossy WebP makes new colours.
+		options.Resampling, options.Quality, options.Lossless = gdal.Nearest, 0, true
+	}
+	return r.gdal().Warp(ctx, in, dst, options)
 }
 
 // tileSource chooses the file of the map folder or of a display for the tiles of

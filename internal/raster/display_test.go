@@ -149,6 +149,12 @@ func TestDisplayTransparent(t *testing.T) {
 		{"NoData, rgb", [][]uint8{values, values, values}, []string{"-a_nodata", "40"},
 			rgbDisplay([3]int{1, 2, 3}, [2]float64{0, 100}, [2]float64{100, 200}, [2]float64{0, 200}),
 			[]int{255, 0, 128}},
+		{"internal mask, ramp", [][]uint8{values, hidden}, maskOption, rampDisplay("viridis", 0, 200),
+			[]int{33, 145, 140}},
+		{"internal mask, classes", [][]uint8{values, hidden}, maskOption, rampDisplay("grey", 0, 200, 50),
+			[]int{255, 255, 255}},
+		{"NoData, classes", [][]uint8{values}, []string{"-a_nodata", "40"}, rampDisplay("grey", 0, 200, 50),
+			[]int{255, 255, 255}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -162,6 +168,35 @@ func TestDisplayTransparent(t *testing.T) {
 				path, col, row = displayAt(t, dir, p, tt.d, z, 3*side/4, side/2)
 				checkColour(t, path, col, row, tt.want)
 			}
+		})
+	}
+}
+
+// A level above 0 has fewer pixels than the image, and its own mask.
+func TestDisplayTransparentLevel(t *testing.T) {
+	t.Parallel()
+	const width, height = 5000, 1000
+	values := halves[uint8](width, height, 40, 100)
+	hidden := halves[uint8](width, height, 0, 255)
+	for _, tt := range []struct {
+		name    string
+		bands   [][]uint8
+		options []string
+	}{
+		{"internal mask", [][]uint8{values, hidden}, maskOption},
+		{"alpha band", [][]uint8{values, hidden}, []string{"-colorinterp", "gray,alpha"}},
+		{"NoData", [][]uint8{values}, []string{"-a_nodata", "40"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			src, _ := bandImage(t, width, tt.bands, append(utm(width, height), tt.options...)...)
+			d := greyDisplay(1, 0, 200)
+			p, dir := showOn(t, src, d)
+			z := zoomFor(t, p, "level-1.vrt")
+			path, col, row := displayAt(t, dir, p, d, z, width/4, height/2)
+			checkColour(t, path, col, row, nil)
+			path, col, row = displayAt(t, dir, p, d, z, 3*width/4, height/2)
+			checkColour(t, path, col, row, []int{128, 128, 128})
 		})
 	}
 }

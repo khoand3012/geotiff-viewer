@@ -12,6 +12,9 @@ type LookupEntry struct {
 
 // Lookup returns the entries for red, green and blue. d must pass Check.
 func (d Display) Lookup() [3][]LookupEntry {
+	if d.Type == DisplayRamp {
+		return d.rampLookup()
+	}
 	var out [3][]LookupEntry
 	for c := range out {
 		// A display with one band has one range, for all three colours.
@@ -30,8 +33,9 @@ func brightness(r [2]float64) []LookupEntry {
 
 // LegendEntry is one value of a legend and its colour, "#rrggbb".
 type LegendEntry struct {
-	Value float64
-	Color string
+	Value   float64
+	Color   string
+	Highest bool // the highest class, which has no upper limit and so no Value
 }
 
 // Legend says which colour a value has on the map.
@@ -43,6 +47,9 @@ type Legend struct {
 // Legend returns the legend of d, or nil for a display that has none. d must
 // pass Check.
 func (d Display) Legend() *Legend {
+	if d.Type == DisplayRamp {
+		return d.rampLegend()
+	}
 	if d.Type != DisplayGrey {
 		return nil
 	}

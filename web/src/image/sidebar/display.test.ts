@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { BandNumbers, ImageRecord } from '../../shared/api.ts'
-import { queryOf, rangeOf, startBands } from './display.ts'
+import {
+  aroundMiddle,
+  firstColours,
+  queryOf,
+  rangeOf,
+  startBands,
+} from './display.ts'
 
 const numbers: BandNumbers = {
   min: 3,
@@ -29,11 +35,23 @@ describe('rangeOf rounds the automatic ranges', () => {
     ['to a thousandth of the span', 201.12431056543, 743.1808970777499, [201.1, 743.2]],
     ['without a tail of the floating point', 0.1 + 0.2, 0.7000000000000001, [0.3, 0.7]],
     ['and keeps whole numbers whole', 80, 716, [80, 716]],
-    ['also to tens for a wide span', 3.2, 65535, [0, 65540]],
+    ['but never more than to whole numbers', 3.2, 65535, [3, 65535]],
     ['also below zero', -12.3456789, -2.3456789, [-12.35, -2.35]],
     ['but not without a span', 7.123456789, 7.123456789, [7.123456789, 7.123456789]],
   ])('%s', (_, low, high, rounded) => {
     expect(range(low, high)).toEqual(rounded)
+  })
+})
+
+describe('aroundMiddle', () => {
+  it.each([
+    ['the larger distance on both sides', [-40, 90], 0, [-90, 90]],
+    ['also below the middle', [-90, 40], 0, [-90, 90]],
+    ['a middle that is not 0', [6, 1500], 100, [-1300, 1500]],
+    ['a middle outside the range', [80, 716], 0, [-716, 716]],
+    ['without a tail of the floating point', [0.1, 0.2], 0.3, [0.1, 0.5]],
+  ] as const)('gives %s', (_, range, middle, around) => {
+    expect(aroundMiddle([...range], middle)).toEqual(around)
   })
 })
 
@@ -62,6 +80,23 @@ describe('queryOf', () => {
 
     expect(query).toBe(
       'type=rgb&band=4&band=3&band=2&min=1&max=2&min=3&max=4&min=5&max=5',
+    )
+  })
+
+  it('has the ramp after the range, and asks for classes', () => {
+    const settings = { type: 'ramp', band: 2, range: 'fixed', ranges: [[0, 10]] } as const
+    const smooth = queryOf({ ...settings, ranges: [[0, 10]], colours: firstColours })
+
+    expect(smooth).toBe('type=ramp&band=2&min=0&max=10&ramp=viridis')
+
+    const classes = queryOf({
+      ...settings,
+      ranges: [[0, 10]],
+      colours: { ramp: 'RdBu', reverse: true, classes: 5, mode: 'quantile', middle: 0 },
+    })
+
+    expect(classes).toBe(
+      'type=ramp&band=2&min=0&max=10&ramp=RdBu&reverse=1&classes=5&mode=quantile',
     )
   })
 

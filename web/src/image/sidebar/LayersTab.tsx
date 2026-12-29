@@ -23,6 +23,7 @@ import IconButton from '../../shared/IconButton.tsx'
 import { BADGES } from '../../shared/imageText.ts'
 import DisplayPanel from './DisplayPanel.tsx'
 import LayerMenu from './LayerMenu.tsx'
+import Legend from './Legend.tsx'
 import { placedOf, statusText, type Layer, type Layers } from './layers.ts'
 import PropertiesDialog from './PropertiesDialog.tsx'
 
@@ -254,7 +255,7 @@ function Row({ layer, onMenu, onZoom, onVisible, onRemove, onDisplay }: RowProps
       style={{ transform: CSS.Translate.toString(transform && { ...transform, x: 0 }), transition }}
       // With the focus, the menu key and Shift+F10 open the menu.
       tabIndex={0}
-      className={`flex items-center gap-2 select-none border-b border-b-line bg-surface px-2 py-1 ${isDragging ? 'relative z-10' : ''}`}
+      className={`flex flex-wrap items-center gap-2 select-none border-b border-b-line bg-surface px-2 py-1 ${isDragging ? 'relative z-10' : ''}`}
       onContextMenu={onMenu}
       onDoubleClick={(event) => {
         // Two fast clicks on the checkbox or a button are only for them.
@@ -316,6 +317,7 @@ function Row({ layer, onMenu, onZoom, onVisible, onRemove, onDisplay }: RowProps
       >
         <X size={16} />
       </IconButton>
+      <Legend layer={layer} />
     </li>
   )
 }
