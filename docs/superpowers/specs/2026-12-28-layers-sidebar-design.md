@@ -94,7 +94,8 @@ In [REQUIREMENTS.md](../../../REQUIREMENTS.md), to be updated with the build:
 
 | Approach | For and against |
 | --- | --- |
-| **The browser's "Save as" window, and a normal download where it is missing (proposed)** | Always asks in Chrome and Edge on this computer. See the limits below |
+| **Check that the file is available, then the browser's "Save as" window. A normal download where the window is missing (chosen by the owner on 29 December 2026)** | Always asks in Chrome and Edge on this computer. Each download makes one more small request. See the limits below |
+| The "Save as" window without the check | Any failure, such as a stopped server, loses a file that the user replaces |
 | Only a normal download | Simple, but the browser's settings decide if it asks |
 
 ## For the builder
@@ -112,12 +113,14 @@ In [REQUIREMENTS.md](../../../REQUIREMENTS.md), to be updated with the build:
 - The map now holds many image layers. Its closest zoom is the largest `max_zoom` of its layers.
 - Order, visibility and removal change the present layers. They must not load tiles again.
 - The upload belongs to the page, not to the modal.
+- Before "Save as", the page sends a `HEAD` request to the download address. If it fails, or has no answer after 4 seconds, no window opens and the download has failed. The browser opens the window only for some seconds after a click.
 - A failed or cancelled "Save as" leaves no partial file. Cancelling shows no message.
 - `ol` still loads only with the viewer.
 
 ## Known limits
 
 - **"Save as":** a page can only force the question in Chrome and Edge, on this computer or over HTTPS. In Firefox and Safari, and for office computers that use plain HTTP, the browser's own setting decides.
+- **Replacing a file with "Save as":** the browser empties the old file when the user confirms, before the download starts. If the download then breaks partway, the old file is lost. A new name has no such risk.
 - Layers are not remembered after the viewer closes or the page reloads.
 - Many visible layers load more slowly: the server makes at most 8 tiles at a time.
 - On an iPhone or iPad, a long press may not open the menu.
