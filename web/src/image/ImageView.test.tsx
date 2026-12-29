@@ -617,6 +617,51 @@ describe('the viewer with layers', () => {
     }
   })
 
+  const failing = () => Promise.resolve(Response.json({}, { status: 500 }))
+
+  it('zooms to a failed layer when its position arrives after a second click', async () => {
+    positions.def = failing()
+    const { user } = await view()
+    await add(user, 'def')
+    const again = deferred()
+    positions.def = again.promise
+
+    await add(user, 'def')
+    const { zoom } = given()
+    expect(zoom).toEqual({ id: 'def' })
+    expect(ids()).toEqual(['abc'])
+    await act(async () => again.resolve(Response.json(at('def'))))
+
+    expect(ids()).toEqual(['def', 'abc'])
+    expect(given().zoom).toBe(zoom)
+  })
+
+  it('asks again for the clicked image after a failure, and shows its map', async () => {
+    positions.abc = failing()
+    const { user } = await view()
+    expect(screen.getByRole('alert')).toHaveTextContent(positionText)
+    const again = deferred()
+    positions.abc = again.promise
+
+    await add(user, 'abc')
+    expect(loading()).toBeInTheDocument()
+    await act(async () => again.resolve(Response.json(at('abc'))))
+
+    expect(await screen.findByTestId('map')).toBeInTheDocument()
+    expect(ids()).toEqual(['abc'])
+    expect(given().zoom).toEqual({ id: 'abc' })
+  })
+
+  it('has the badge, the band note and the position notes in this order', async () => {
+    positions.abc = placed({ reason: 'no_crs', source: 'control_points', approximate: true })
+    const ImageView = (await import('./ImageView.tsx')).default
+    render(<ImageView image={record('abc', { bands_assumed: true })} images={fakeImages()} />)
+    await screen.findByTestId('map')
+
+    const notes = [...document.querySelectorAll('header .note')].map((item) => item.textContent)
+    expect(notes).toEqual(['No CRS detected', 'Band order assumed', controlText, approximateText])
+  })
+
   it('keeps the map when layers are hidden and removed', async () => {
     const { user } = await view()
     await add(user, 'def')

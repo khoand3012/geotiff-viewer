@@ -1,13 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ImageRecord } from '../shared/api.ts'
-import {
-  APPROXIMATE_NOTE,
-  BADGES,
-  bandText,
-  CONTROL_POINTS_NOTE,
-  crsText,
-  pixelSizeText,
-} from '../shared/imageText.ts'
+import { bandText, crsText, pixelSizeText, positionNotes } from '../shared/imageText.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
 import type { Images } from '../shared/useImages.ts'
 import PictureViewer from './picture/PictureViewer.tsx'
@@ -74,6 +67,7 @@ function OneImage({ image, images, children }: Props) {
   const own = layers.layers.find((layer) => layer.image.id === image.id)
   const answer = layers.firstPlacement
   const placed = answer?.placed ? answer : null
+  const position = answer && positionNotes(answer)
 
   // The same list until a layer changes, as the map needs.
   const mapLayers = useMemo(
@@ -149,12 +143,13 @@ function OneImage({ image, images, children }: Props) {
       <header className="flex items-start gap-4 border-b border-b-line bg-surface px-5 py-3 max-sm:px-4">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-10 gap-y-3">
           <h1 className="text-[1.125rem] wrap-anywhere">{image.original_name}</h1>
-          {answer?.reason && <p className={note}>{BADGES[answer.reason]}</p>}
+          {position?.badge && <p className={note}>{position.badge}</p>}
           {image.bands_assumed && <p className={note}>Band order assumed</p>}
-          {placed?.source === 'control_points' && (
-            <p className={note}>{CONTROL_POINTS_NOTE}</p>
-          )}
-          {placed?.approximate && <p className={note}>{APPROXIMATE_NOTE}</p>}
+          {position?.notes.map((text) => (
+            <p key={text} className={note}>
+              {text}
+            </p>
+          ))}
           <dl className="flex flex-wrap gap-x-7 gap-y-2 text-[0.875rem] leading-snug">
             <div>
               <dt className={label}>Size</dt>

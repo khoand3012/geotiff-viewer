@@ -1,4 +1,4 @@
-import type { ImageRecord, NotPlacedReason, Placed } from './api.ts'
+import type { ImageRecord, NotPlacedReason, Placed, Placement } from './api.ts'
 import { bandCount } from './bandCount.ts'
 
 // Why an image has no real position, or is not on the map at all.
@@ -23,8 +23,16 @@ export const NO_IMAGES_TEXT = 'No images yet. Upload a GeoTIFF to start.'
 export const LOAD_FAILED_TEXT = 'The images could not be loaded. Is the server running?'
 export const REMOVE_FAILED_TEXT = 'The image could not be removed. Please try again.'
 
-export const CONTROL_POINTS_NOTE = 'Position from control points'
-export const APPROXIMATE_NOTE = 'Approximate position'
+// What is said about a position: the badge of its reason, and the notes of a
+// placed image. The header and "Properties" show them.
+export function positionNotes(placement: Placement): { badge: string | null; notes: string[] } {
+  const notes = []
+  if (placement.placed && placement.source === 'control_points') {
+    notes.push('Position from control points')
+  }
+  if (placement.placed && placement.approximate) notes.push('Approximate position')
+  return { badge: placement.reason ? BADGES[placement.reason] : null, notes }
+}
 
 // The CRS of the placement comes first: the record can have none.
 export function crsText(image: ImageRecord, placed: Placed | null): string {

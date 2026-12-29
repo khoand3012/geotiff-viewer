@@ -1,24 +1,15 @@
 import { useEffect, useRef } from 'react'
-import {
-  APPROXIMATE_NOTE,
-  BADGES,
-  bandText,
-  CONTROL_POINTS_NOTE,
-  crsText,
-  pixelSizeText,
-} from '../../shared/imageText.ts'
+import { bandText, crsText, pixelSizeText, positionNotes } from '../../shared/imageText.ts'
 import { fileSize } from '../../shared/uploadRules.ts'
 import { placedOf, statusText, type Layer } from './layers.ts'
 
 // All that applies to the position of a layer.
-function positionNotes(layer: Layer): string[] {
+function positionLines(layer: Layer): string[] {
   const placed = placedOf(layer)
   if (!placed) return [statusText(layer)!]
-  const notes = []
-  if (placed.reason) notes.push(BADGES[placed.reason])
-  if (placed.source === 'control_points') notes.push(CONTROL_POINTS_NOTE)
-  if (placed.approximate) notes.push(APPROXIMATE_NOTE)
-  return notes.length > 0 ? notes : ['From the file']
+  const { badge, notes } = positionNotes(placed)
+  const lines = badge ? [badge, ...notes] : notes
+  return lines.length > 0 ? lines : ['From the file']
 }
 
 // The data of one layer, in a small window over the viewer.
@@ -66,7 +57,7 @@ export default function PropertiesDialog({ layer, onClose }: { layer: Layer; onC
         <div className="contents">
           <dt className="text-muted">Position</dt>
           <dd className="m-0">
-            {positionNotes(layer).map((note) => (
+            {positionLines(layer).map((note) => (
               <span key={note} className="block">
                 {note}
               </span>

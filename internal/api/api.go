@@ -161,7 +161,9 @@ func (h *handler) download(w http.ResponseWriter, r *http.Request) {
 }
 
 // sendImageFile sends a file of an image in parts, and answers ranges. header is
-// set only when the file is open, so that an error answer does not have it.
+// set only when the file is open, so that the 500 of a file that cannot be read
+// does not have it. The 416 and 412 answers of ServeContent still have the
+// Content-Disposition of a download.
 func sendImageFile(w http.ResponseWriter, r *http.Request, img domain.Image,
 	open func(domain.Image) (*os.File, error), header http.Header) {
 	file, err := open(img)

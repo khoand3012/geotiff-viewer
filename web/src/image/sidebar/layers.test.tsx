@@ -222,6 +222,48 @@ describe('useLayers', () => {
     expect(requests).toHaveLength(3)
   })
 
+  it('keeps the request of the first image when it is removed and added in one go', async () => {
+    const { result } = show()
+
+    act(() => {
+      result.current.remove('a')
+      result.current.add(record('a'))
+    })
+    expect(requests).toHaveLength(1)
+    expect(requests[0].signal.aborted).toBe(false)
+    await requests[0].answer(answer())
+
+    expect(result.current.layers[0].placement).toEqual(notPlaced)
+    expect(result.current.firstPlacement).toEqual(notPlaced)
+  })
+
+  it.each(['a', 'b'])('asks again for the failed layer %s when it is added again', async (id) => {
+    const { result } = showThree()
+    const at = () => result.current.layers.find((layer) => layer.image.id === id)!
+    const request = requests.find((request) => request.url === `/api/images/${id}/map`)!
+    await request.fail()
+    expect(at().placement).toBe('failed')
+
+    act(() => result.current.add(record(id)))
+
+    expect(ids(result)).toEqual(['a', 'b', 'c'])
+    expect(at().placement).toBe('loading')
+    expect(requests).toHaveLength(4)
+    expect(requests[3].url).toBe(`/api/images/${id}/map`)
+    await requests[3].answer(answer())
+    expect(at().placement).toEqual(notPlaced)
+  })
+
+  it('does not ask again for a layer that was not found', async () => {
+    const { result } = show()
+    await requests[0].answer(Response.json({}, { status: 404 }))
+
+    act(() => result.current.add(record('a')))
+
+    expect(result.current.layers[0].placement).toBe('not found')
+    expect(requests).toHaveLength(1)
+  })
+
   it('aborts the request of the removed first image with the viewer', () => {
     const { result, unmount } = show()
     act(() => result.current.remove('a'))

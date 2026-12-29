@@ -409,6 +409,21 @@ func TestDownload(t *testing.T) {
 		}
 	})
 
+	t.Run("file gone", func(t *testing.T) {
+		path := upload(t, "gone.tif")
+		id := strings.TrimSuffix(strings.TrimPrefix(path, "/api/images/"), "/file")
+		if err := os.Remove(filepath.Join(a.dataDir, "images", id, "original.tif")); err != nil {
+			t.Fatal(err)
+		}
+		rec := a.get(path)
+		if rec.Code != http.StatusInternalServerError {
+			t.Errorf("status = %d, want 500", rec.Code)
+		}
+		if got := rec.Header().Get("Content-Disposition"); got != "" {
+			t.Errorf("Content-Disposition = %q, want none", got)
+		}
+	})
+
 	t.Run("not found", func(t *testing.T) {
 		hidden := upload(t, "hidden.tif")
 		if rec := a.delete(strings.TrimSuffix(hidden, "/file")); rec.Code != http.StatusNoContent {

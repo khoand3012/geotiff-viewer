@@ -11,7 +11,8 @@ export interface Layer {
 
 export interface Layers {
   layers: Layer[] // top first
-  add(image: ImageRecord): void // on top; does nothing when it is a layer
+  // On top. A layer stays at its place; a failed one asks for its position again.
+  add(image: ImageRecord): void
   remove(id: string): void
   setVisible(id: string, visible: boolean): void
   move(id: string, overId: string): void // id takes the place of overId
@@ -43,8 +44,12 @@ function reduce(layers: Layer[], action: Action): Layer[] {
   const change = (id: string, part: Partial<Layer>) =>
     layers.map((layer) => (layer.image.id === id ? { ...layer, ...part } : layer))
   switch (action.type) {
-    case 'add':
-      return at(action.image.id) < 0 ? [newLayer(action.image), ...layers] : layers
+    case 'add': {
+      const old = layers[at(action.image.id)]
+      if (!old) return [newLayer(action.image), ...layers]
+      // Again 'loading', so that it is asked for again.
+      return old.placement === 'failed' ? change(action.image.id, { placement: 'loading' }) : layers
+    }
     case 'remove':
       return layers.filter((layer) => layer.image.id !== action.id)
     case 'show':
