@@ -1,0 +1,219 @@
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { BADGES } from '../../shared/imageText.ts'
+import LayerMenu from './LayerMenu.tsx'
+import { placedOf, statusText, type Layer, type Layers } from './layers.ts'
+import PropertiesDialog from './PropertiesDialog.tsx'
+
+interface Props {
+  layers: Layers
+  onZoom(id: string): void
+}
+
+interface Menu {
+  id: string
+  x: number
+  y: number
+  row: HTMLElement // gets the focus back
+}
+
+export default function LayersTab({ layers: { layers, remove, setVisible, move }, onZoom }: Props) {
+  const [dragging, setDragging] = useState(false)
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const [shownId, setShownId] = useState<string | null>(null) // its properties are open
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+
+  // Escape only stops the drag, and the viewer stays open. A drag with the
+  // pointer leaves that to us.
+  useEffect(() => {
+    if (!dragging) return
+    const keep = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') event.preventDefault()
+    }
+    document.addEventListener('keydown', keep)
+    return () => document.removeEventListener('keydown', keep)
+  }, [dragging])
+
+  function drop({ active, over }: DragEndEvent) {
+    setDragging(false)
+    if (over && over.id !== active.id) move(String(active.id), String(over.id))
+  }
+
+  function openMenu(event: MouseEvent<HTMLElement>, id: string) {
+    event.preventDefault()
+    // A long press on the handle also asks for a menu.
+    if (dragging) return
+    const row = event.currentTarget
+    const rect = row.getBoundingClientRect()
+    let { clientX: x, clientY: y } = event
+    // From the keyboard, the browser may give a point that is not on the row.
+    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
+      x = rect.left
+      y = rect.bottom
+    }
+    setMenu({ id, x, y, row })
+  }
+
+  // The layer can be gone, for example when its image was deleted.
+  const layerOf = (id: string | null | undefined) => layers.find((layer) => layer.image.id === id)
+  const menuLayer = layerOf(menu?.id)
+  const shown = layerOf(shownId)
+
+  function closeMenu(returnFocus: boolean) {
+    if (returnFocus) menu?.row.focus({ preventScroll: true })
+    setMenu(null)
+  }
+
+  return (
+    // Everything stays inside the viewer's dialog: nothing outside it can be used.
+    <div>
+      {layers.length === 0 ? (
+        <p className="px-3 text-[0.875rem] text-muted">
+          No layers. Add an image from the tab Images.
+        </p>
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={() => setDragging(true)}
+          onDragEnd={drop}
+          onDragCancel={() => setDragging(false)}
+        >
+          <SortableContext
+            items={layers.map((layer) => layer.image.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <ul className="m-0 list-none p-0">
+              {layers.map((layer) => (
+                <Row
+                  key={layer.image.id}
+                  layer={layer}
+                  onMenu={(event) => openMenu(event, layer.image.id)}
+                  onVisible={(visible) => setVisible(layer.image.id, visible)}
+                  onRemove={() => remove(layer.image.id)}
+                />
+              ))}
+            </ul>
+          </SortableContext>
+        </DndContext>
+      )}
+      {menu && menuLayer && (
+        <LayerMenu
+          x={menu.x}
+          y={menu.y}
+          canZoom={placedOf(menuLayer) !== null}
+          onZoom={() => {
+            closeMenu(true)
+            onZoom(menu.id)
+          }}
+          onProperties={() => {
+            // The focus is on the row first, so the window gives it back there.
+            closeMenu(true)
+            setShownId(menu.id)
+          }}
+          onClose={closeMenu}
+        />
+      )}
+      {shown && <PropertiesDialog layer={shown} onClose={() => setShownId(null)} />}
+    </div>
+  )
+}
+
+interface RowProps {
+  layer: Layer
+  onMenu(event: MouseEvent<HTMLElement>): void
+  onVisible(visible: boolean): void
+  onRemove(): void
+}
+
+const rowButton =
+  'inline-flex min-w-8 flex-none items-center justify-center border-transparent bg-transparent p-0 text-muted pointer-coarse:min-w-11'
+
+function Row({ layer, onMenu, onVisible, onRemove }: RowProps) {
+  const { id, original_name: name } = layer.image
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id })
+  const placed = placedOf(layer)
+  const status = statusText(layer)
+
+  return (
+    <li
+      ref={setNodeRef}
+      // Only up and down: sideways, the sidebar would scroll.
+      style={{ transform: CSS.Translate.toString(transform && { ...transform, x: 0 }), transition }}
+      // With the focus, the menu key and Shift+F10 open the menu.
+      tabIndex={0}
+      className={`flex items-center gap-2 border-b border-b-line bg-surface px-2 py-1 ${isDragging ? 'relative z-10' : ''}`}
+      onContextMenu={onMenu}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        className={`${rowButton} cursor-grab touch-none`}
+        aria-label={`Move ${name}`}
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M5 9h14M5 15h14" />
+        </svg>
+      </button>
+      <input
+        type="checkbox"
+        className="size-4 flex-none accent-accent"
+        aria-label={`Show ${name}`}
+        checked={placed !== null && layer.visible}
+        disabled={placed === null}
+        onChange={(event) => onVisible(event.target.checked)}
+      />
+      <div className="min-w-0 flex-1 text-[0.875rem] wrap-anywhere">
+        <span>{name}</span>
+        {status && <span className="block text-[0.75rem] text-muted">{status}</span>}
+      </div>
+      {placed?.reason && (
+        // As in QGIS: the place of this layer is not real.
+        <span
+          role="img"
+          className="flex-none rounded-full border border-current px-1.5 text-[0.75rem] text-warning"
+          aria-label={BADGES[placed.reason]}
+          title={BADGES[placed.reason]}
+        >
+          ?
+        </span>
+      )}
+      <button
+        type="button"
+        className={`${rowButton} text-[1.125rem]`}
+        aria-label={`Remove ${name} from the layers`}
+        onClick={onRemove}
+      >
+        ×
+      </button>
+    </li>
+  )
+}

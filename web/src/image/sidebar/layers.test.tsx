@@ -1,0 +1,188 @@
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import type { ImageRecord, Placement } from '../../shared/api.ts'
+import { useLayers } from './layers.ts'
+
+function record(id: string): ImageRecord {
+  return {
+    id,
+    original_name: `${id}.tif`,
+    uploaded_at: '2026-12-25T08:30:15Z',
+    file_size: 1000,
+    width: 480,
+    height: 480,
+    band_count: 1,
+    band_names: [],
+    data_type: 'uint8',
+    nodata: null,
+    crs: null,
+    pixel_size: null,
+    bands_assumed: false,
+  }
+}
+
+const notPlaced: Placement = { placed: false, reason: 'outside_map' }
+const answer = () => Response.json(notPlaced)
+
+interface Request {
+  url: string
+  signal: AbortSignal
+  answer(response: Response): Promise<void>
+  fail(): Promise<void>
+}
+
+let requests: Request[]
+let fetchMock: Mock<typeof fetch>
+
+beforeEach(() => {
+  requests = []
+  // Like fetch: an aborted request fails. A test can also answer it late.
+  fetchMock = vi.fn<typeof fetch>(
+    (url, init) =>
+      new Promise<Response>((resolve, reject) => {
+        const signal = init!.signal!
+        signal.addEventListener('abort', () => reject(signal.reason))
+        requests.push({
+          url: String(url),
+          signal,
+          answer: (response) => act(async () => resolve(response)),
+          fail: () => act(async () => reject(new TypeError('Failed to fetch'))),
+        })
+      }),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const show = () => renderHook(() => useLayers(record('a')))
+const ids = (result: ReturnType<typeof show>['result']) =>
+  result.current.layers.map((layer) => layer.image.id)
+const urls = () => requests.map((request) => request.url)
+
+// The layers [a, b, c], top first.
+function showThree() {
+  const hook = show()
+  act(() => hook.result.current.add(record('c')))
+  act(() => hook.result.current.add(record('b')))
+  act(() => hook.result.current.move('a', 'b'))
+  expect(ids(hook.result)).toEqual(['a', 'b', 'c'])
+  return hook
+}
+
+describe('useLayers', () => {
+  it('starts with the first image and asks for its position once', () => {
+    const { result, rerender } = show()
+    rerender()
+
+    expect(result.current.layers).toEqual([
+      { image: record('a'), visible: true, placement: 'loading' },
+    ])
+    expect(urls()).toEqual(['/api/images/a/map'])
+  })
+
+  it('keeps the answer of the server', async () => {
+    const { result } = show()
+    await requests[0].answer(answer())
+
+    expect(result.current.layers[0].placement).toEqual(notPlaced)
+  })
+
+  it('adds a new image on top, only once', () => {
+    const { result } = show()
+    act(() => result.current.add(record('b')))
+    expect(ids(result)).toEqual(['b', 'a'])
+    const before = result.current.layers
+
+    act(() => result.current.add(record('b')))
+    act(() => result.current.add(record('a')))
+
+    expect(result.current.layers).toBe(before)
+    expect(urls()).toEqual(['/api/images/a/map', '/api/images/b/map'])
+  })
+
+  it('moves a layer to the place of another one', () => {
+    const { result } = showThree()
+
+    act(() => result.current.move('c', 'a'))
+    expect(ids(result)).toEqual(['c', 'a', 'b'])
+
+    act(() => result.current.move('c', 'b'))
+    expect(ids(result)).toEqual(['a', 'b', 'c'])
+
+    act(() => result.current.move('a', 'c'))
+    expect(ids(result)).toEqual(['b', 'c', 'a'])
+    expect(requests).toHaveLength(3)
+  })
+
+  it('hides and shows a layer', () => {
+    const { result } = show()
+
+    act(() => result.current.setVisible('a', false))
+    expect(result.current.layers[0].visible).toBe(false)
+
+    act(() => result.current.setVisible('a', true))
+    expect(result.current.layers[0].visible).toBe(true)
+  })
+
+  it('aborts the request of a removed layer, and ignores a late answer', async () => {
+    const { result } = show()
+    act(() => result.current.add(record('b')))
+
+    act(() => result.current.remove('a'))
+    expect(requests[0].signal.aborted).toBe(true)
+    expect(requests[1].signal.aborted).toBe(false)
+    expect(ids(result)).toEqual(['b'])
+    await requests[0].answer(answer())
+    expect(ids(result)).toEqual(['b'])
+
+    // Added again, it waits for the new request and not for the old one.
+    act(() => result.current.add(record('a')))
+    expect(urls()).toEqual(['/api/images/a/map', '/api/images/b/map', '/api/images/a/map'])
+    expect(result.current.layers[0].placement).toBe('loading')
+  })
+
+  it.each([
+    [404, 'not found'],
+    [500, 'failed'],
+  ])('reads status %i as "%s"', async (status, placement) => {
+    const { result } = show()
+    await requests[0].answer(Response.json({ error: 'x' }, { status }))
+
+    expect(result.current.layers[0].placement).toBe(placement)
+  })
+
+  it('reads a failed request as "failed"', async () => {
+    const { result } = show()
+    await requests[0].fail()
+
+    expect(result.current.layers[0].placement).toBe('failed')
+  })
+
+  it('aborts all requests when it is removed, without a word on the console', async () => {
+    const error = vi.spyOn(console, 'error')
+    const warn = vi.spyOn(console, 'warn')
+    const { result, unmount } = show()
+    act(() => result.current.add(record('b')))
+
+    unmount()
+    await act(async () => {})
+
+    expect(requests.map((request) => request.signal.aborted)).toEqual([true, true])
+    expect(error).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('asks again after the double start of StrictMode', async () => {
+    const { result } = renderHook(() => useLayers(record('a')), { reactStrictMode: true })
+    const running = requests.filter((request) => !request.signal.aborted)
+    expect(running).toHaveLength(1)
+
+    await running[0].answer(answer())
+    expect(result.current.layers[0].placement).toEqual(notPlaced)
+  })
+})

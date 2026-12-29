@@ -1,28 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ApiError, getPlacement, type ImageRecord, type NotPlacedReason, type Placement } from '../shared/api.ts'
-import { bandCount } from '../shared/bandCount.ts'
+import { ApiError, getPlacement, type ImageRecord, type Placement } from '../shared/api.ts'
+import { BADGES, bandText } from '../shared/imageText.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
 import PictureViewer from './picture/PictureViewer.tsx'
 
 // The map and OpenLayers are loaded only when an image is placed.
 const MapView = lazy(() => import('./map/MapView.tsx'))
-
-// Why an image is not on the map.
-const BADGES: Record<NotPlacedReason, string> = {
-  no_crs: 'No CRS detected',
-  no_position: 'No position in the file',
-  local_crs: 'Local coordinate system',
-  not_convertible: 'CRS not supported',
-  outside_map: 'Outside the map area',
-  crosses_180: 'Crosses the 180° line',
-}
-
-// "4 bands (blue, unnamed, red, nir)". A file without names gives an empty list.
-function bandText({ band_count, band_names }: ImageRecord): string {
-  const count = bandCount(band_count)
-  if (band_names.length === 0) return count
-  return `${count} (${band_names.map((name) => name || 'unnamed').join(', ')})`
-}
 
 const centred = 'absolute inset-0 m-0 grid place-content-center' // a text in the empty frame
 const note = 'note m-0 rounded-[999px] border border-current px-2.5 py-0.5 text-[0.8125rem] text-warning'

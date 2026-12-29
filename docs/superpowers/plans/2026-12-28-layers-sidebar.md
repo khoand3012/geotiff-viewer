@@ -345,13 +345,13 @@ export function bandText(image: ImageRecord): string
 interface Props { layers: Layers; onZoom(id: string): void }
 ```
 
-- [ ] **Step 1: Add the packages and the import rule**
+- [x] **Step 1: Add the packages and the import rule**
 
 Run in `web/`: `npm install @dnd-kit/core@^6.3.1 @dnd-kit/sortable@^10.0.0 @dnd-kit/utilities`
 
 Add an override for `src/image/sidebar/**`, and block `sidebar` for `map` and `picture`.
 
-- [ ] **Step 2: Write the failing tests for `useLayers`**
+- [x] **Step 2: Write the failing tests for `useLayers`**
 
 - It starts with the first image, visible, `loading`, and asks for its position once.
 - `add` puts a new image at index 0. A second `add` of the same image changes nothing and sends nothing.
@@ -360,7 +360,7 @@ Add an override for `src/image/sidebar/**`, and block `sidebar` for `map` and `p
 - 404 gives `not found`, any other failure `failed`.
 - Removing the component aborts all requests, and nothing is written to the console.
 
-- [ ] **Step 3: Write the failing tests for the tab**
+- [x] **Step 3: Write the failing tests for the tab**
 
 - Rows are in the order of `layers`. Each has a drag handle `Move {name}`, a checkbox `Show {name}` and a button `Remove {name} from the layers`.
 - A placed layer with a `reason` has a "?" with the badge text as its accessible name and tooltip.
@@ -373,16 +373,16 @@ Add an override for `src/image/sidebar/**`, and block `sidebar` for `map` and `p
 
 The menu must also open with the keyboard: a row can have the focus, and the browser sends `contextmenu` for the menu key and Shift+F10. Then the menu is at the row, not at 0,0.
 
-- [ ] **Step 4: Implement**
+- [x] **Step 4: Implement**
 
 Use a reducer for the layers and `arrayMove` of `@dnd-kit/sortable`. Sensors: `PointerSensor` and `KeyboardSensor` with `sortableKeyboardCoordinates`. Only the handle starts a drag, and it has `touch-action: none`. `PropertiesDialog` uses the browser's `<dialog>` with `showModal()`, as `ImageDialog` does. Its `close` and `cancel` events must not reach the viewer's dialog.
 
-- [ ] **Step 5: Run everything**
+- [x] **Step 5: Run everything**
 
 Run in `web/`: `npm test`, `npm run lint`, `npm run build`
 Expected: all pass
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add web
