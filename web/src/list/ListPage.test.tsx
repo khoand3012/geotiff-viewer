@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { ApiError, getImage, type ImageRecord } from '../shared/api.ts'
 import { saveImage } from '../shared/saveImage.ts'
+import type { Images } from '../shared/useImages.ts'
 import ListPage from './ListPage.tsx'
 
 vi.mock('../shared/saveImage.ts', () => ({ saveImage: vi.fn() }))
@@ -266,6 +267,44 @@ describe('the whole image', () => {
       expect(screen.getByRole('progressbar')).toBeInTheDocument()
       upload.resolve(json(201, record('2', 'new.tif')))
       expect(await screen.findByRole('link', { name: 'new.tif' })).toBeInTheDocument()
+    } finally {
+      vi.doUnmock('../image/ImageDialog.tsx')
+      vi.resetModules()
+    }
+  })
+
+  // The code of the dialog has loaded, and it fails later. So a stand-in starts a
+  // download for one image, and throws for another.
+  it('still shows a failed download when the viewer cannot be shown', async () => {
+    vi.resetModules()
+    vi.doMock('../image/ImageDialog.tsx', () => ({
+      default: ({ image, images }: { image: ImageRecord; images: Images }) => {
+        if (image.id === 'def') throw new Error('broken')
+        return <button onClick={() => images.download(image)}>Start the download</button>
+      },
+    }))
+    vi.spyOn(console, 'error').mockImplementation(() => {}) // React logs the error
+    try {
+      const FreshListPage = (await import('./ListPage.tsx')).default
+      // The fresh page has its own mock of saveImage.
+      const { saveImage: freshSaveImage } = await import('../shared/saveImage.ts')
+      let end!: (result: 'failed') => void
+      vi.mocked(freshSaveImage).mockReturnValue(new Promise((resolve) => (end = resolve)))
+      fetchMock.mockResolvedValueOnce(json(200, [record('abc', 'river.tif'), record('def', 'city.tif')]))
+      const user = userEvent.setup()
+      render(<FreshListPage />)
+      await user.click(await screen.findByRole('link', { name: 'river.tif' }))
+      await user.click(await screen.findByRole('button', { name: 'Start the download' }))
+      await user.click(screen.getByRole('link', { name: 'city.tif' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The image could not be opened. Reload the page to try again.',
+      )
+
+      await act(async () => end('failed'))
+
+      expect(
+        screen.getByText('river.tif could not be downloaded. Please try again.'),
+      ).toHaveRole('alert')
     } finally {
       vi.doUnmock('../image/ImageDialog.tsx')
       vi.resetModules()

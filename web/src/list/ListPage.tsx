@@ -42,8 +42,9 @@ export default function ListPage() {
   }, [loaded])
 
   // The form says why an upload failed. So without the viewer, it counts as seen.
+  // After every render, because a failure can arrive at any time.
   useEffect(() => {
-    if (!opened) dismissFailures('upload')
+    if (!opened && failures.some((failure) => failure.kind === 'upload')) dismissFailures('upload')
   })
 
   // For the page without a viewer. The viewer has its own notice.

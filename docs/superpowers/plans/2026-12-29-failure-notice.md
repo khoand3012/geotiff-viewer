@@ -30,7 +30,7 @@ Status: **approved by the owner**, 29 December 2026.
 1. An upload fails on the list page, then the user opens an image: no notice, because the form already showed the message (task 4).
 2. "Download" is pressed twice before React renders again: one download (task 1).
 3. An image is deleted while it is saved, and the save then fails: no message and no notice (tasks 1 and 2).
-4. A download fails while the code of the dialog cannot be loaded: the list page still shows the notice (task 4).
+4. A download fails while the viewer cannot be shown: the list page still shows the notice (task 4).
 5. Two failures at once, one with a very long name: both can be read and closed, and nothing is wider than the window (tasks 2 and 5).
 
 ## File Structure
@@ -170,13 +170,13 @@ export default function FailureNotice(props: { failures: Failure[]; onClose(fail
 **Interfaces:**
 - Consumes: everything from tasks 1 to 3.
 
-- [ ] **Step 1: Write the failing tests**, with the real `useImages` and `saveImage` mocked:
+- [x] **Step 1: Write the failing tests**, with the real `useImages` and `saveImage` mocked:
   - `says that a download failed after the viewer is closed`: start it in the viewer, close, then end it with `'failed'`. One alert has the text `river.tif could not be downloaded. Please try again.` Its close button removes it.
   - `says it only once while the viewer is open`: with the tab Layers open, the text is in the document once, and inside the dialog.
   - `shows an upload that failed after the viewer is closed only in the form`: exactly one alert, in the form.
   - `does not repeat a failed upload of the form in the viewer`: the upload fails on the list page, then an image is opened. There is no alert in the dialog.
   - `shows a failed upload over the tab Layers`: drop a file in the viewer, choose the tab Layers, answer 422. The alert is in the dialog and has the name and the reason.
-  - `still shows a failed download when the code of the dialog cannot be loaded`: use the setup of the present test for that case.
+  - `still shows a failed download when the viewer cannot be shown`: a stand-in dialog that starts a download for one image and throws for another.
 - [x] **Step 2: Run them.** `npm --prefix web test -- src/list/ListPage.test.tsx`. Expected: FAIL. The two tests about the viewer with the tab Layers can already pass.
 - [x] **Step 3: Implement it.** The list page shows only failures of the kind `download`, while `opened` is null and also in the fallback of the dialog's `LoadBoundary`. While `opened` is null, an effect calls `dismissFailures('upload')`, because the form shows that message.
 - [x] **Step 4: Run all checks.** Expected: PASS.

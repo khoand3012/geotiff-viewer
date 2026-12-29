@@ -1,6 +1,6 @@
 # Failure notice, task 4: the notice on the list page
 
-Status: **NEEDS_CONTEXT** for one test. All other work of the task is done.
+Status: **done**. The open point below was decided, see the last section.
 
 This report was written after the last step, not one section after each step.
 
@@ -72,3 +72,27 @@ npm run build   built
 ```
 
 Not checked: the Go part (not changed), and the browser (task 5).
+
+## The sixth test, and one change of the effect
+
+Decided by the coordinator: option 1. The setup in the plan was wrong. Review Focus 4 keeps its intent: a failed download is shown when the viewer itself cannot be shown.
+
+- `still shows a failed download when the viewer cannot be shown` in `ListPage.test.tsx`. The stand-in dialog is local to the test (`vi.doMock`, fresh `ListPage`, cleaned up in `finally`). It uses the `saveImage` mock of the fresh page. It also checks the message "The image could not be opened."
+- The plan: the line of this test, Review Focus 4 and the tick of step 1.
+- `ListPage.tsx`: the effect calls `dismissFailures('upload')` only when there is a failed upload, so it does not ask for a state change after every render. No new test: what the user sees is the same.
+
+Proof that the test checks the notice, with `{notice}` removed from the fallback and then restored:
+
+```
+× still shows a failed download when the viewer cannot be shown
+  Unable to find an element with the text: river.tif could not be downloaded. Please try again.
+Tests  1 failed | 60 passed (61)
+```
+
+Checks with the final code:
+
+```
+npm test        Test Files  19 passed (19), Tests  421 passed (421)
+npm run lint    no findings
+npm run build   built
+```
