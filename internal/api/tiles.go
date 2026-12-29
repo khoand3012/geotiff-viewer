@@ -2,7 +2,10 @@ package api
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
+
+	"geotiff-viewer/internal/domain"
 )
 
 // tileVersion changes when the drawing rules change, so that browsers do not
@@ -56,8 +59,14 @@ func (h *handler) mapInfo(w http.ResponseWriter, r *http.Request) {
 		Extent:      p.Extent,
 		MinZoom:     p.MinZoom,
 		MaxZoom:     p.MaxZoom,
-		Tiles:       "/api/images/" + img.ID + "/tiles/{z}/{x}/{y}?v=" + tileVersion,
+		Tiles:       tileAddress(img.ID),
 	})
+}
+
+// tileAddress is the address of the automatic tiles of an image. The settings of
+// a display follow it.
+func tileAddress(id string) string {
+	return "/api/images/" + id + "/tiles/{z}/{x}/{y}?v=" + tileVersion
 }
 
 // tile serves one map tile of an image.
@@ -74,7 +83,21 @@ func (h *handler) tile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msgNoTile)
 		return
 	}
-	data, err := h.service.Tile(r.Context(), img, z, x, y)
+	// A tile with more than the version in its address has display settings.
+	query, errQuery := url.ParseQuery(r.URL.RawQuery)
+	query.Del("v")
+	var data []byte
+	var err error
+	if errQuery == nil && len(query) == 0 {
+		data, err = h.service.Tile(r.Context(), img, z, x, y)
+	} else {
+		var d domain.Display
+		if d, ok = parseDisplay(query); errQuery != nil || !ok {
+			writeError(w, http.StatusBadRequest, msgDisplay)
+			return
+		}
+		data, err = h.service.DisplayTile(r.Context(), img, d, z, x, y)
+	}
 	if err != nil {
 		failure(w, err)
 		return

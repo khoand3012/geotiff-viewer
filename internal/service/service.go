@@ -34,6 +34,10 @@ type Renderer interface {
 	Tile(ctx context.Context, dir string, p domain.Placement, z, x, y int, dst string) error
 	// BandNumbers saves the numbers in dir, and is quick the next time.
 	BandNumbers(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error)
+	// PrepareDisplay makes the folder of the display in dir. It does nothing
+	// when the folder is there.
+	PrepareDisplay(ctx context.Context, src, dir string, p domain.Placement, d domain.Display) error
+	DisplayTile(ctx context.Context, dir string, p domain.Placement, d domain.Display, z, x, y int, dst string) error
 }
 
 // Config holds the settings of the service.

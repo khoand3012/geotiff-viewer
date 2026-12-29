@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 var sourceFilename = regexp.MustCompile(`(?s)<SourceFilename[^>]*>.*?</SourceFilename>`)
@@ -180,4 +181,63 @@ func vrtHasNoData(file string) (bool, error) {
 		return false, err
 	}
 	return noDataElement.Match(data), nil
+}
+
+// LookupPoint says which output an input value gets. Between two points GDAL
+// mixes linearly, and outside them it keeps the end.
+type LookupPoint struct {
+	In  float64
+	Out uint8
+}
+
+var (
+	bandTag    = regexp.MustCompile(`<VRTRasterBand\s(?:[^>]*\s)?band="([0-9]+)"[^>]*>`)
+	vrtScale   = regexp.MustCompile(`<ScaleOffset>[^<]*</ScaleOffset>\s*<ScaleRatio>[^<]*</ScaleRatio>`)
+	colorTable = regexp.MustCompile(`(?s)\s*<ColorTable\s*(/>|>.*?</ColorTable>)`)
+)
+
+// SetVRTLookup replaces the scale of the bands 1 to 3 of the VRT file, the
+// picture bands, with a lookup table for each. A band without a scale is an
+// error. So the VRT must be made with a scale that changes the values: GDAL
+// writes none for a range such as 0-255 to 0-255.
+//
+// It also removes the colour table of a picture band: the values are colours
+// now, and GeoTIFF cannot have a table in a picture of four bands.
+func SetVRTLookup(file string, bands [3][]LookupPoint) error {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	var out []byte
+	done := 0 // the part of data that is in out
+	changed := [3]bool{}
+	for _, at := range bandTag.FindAllSubmatchIndex(data, -1) {
+		number, err := strconv.Atoi(string(data[at[2]:at[3]]))
+		if err != nil || number < 1 || number > len(bands) {
+			continue
+		}
+		end := bytes.Index(data[at[1]:], []byte("</VRTRasterBand>"))
+		if end < 0 {
+			break
+		}
+		end += at[1]
+		band := data[at[1]:end]
+		if !vrtScale.Match(band) {
+			continue
+		}
+		points := make([]string, len(bands[number-1]))
+		for i, p := range bands[number-1] {
+			points[i] = formatFloat(p.In) + ":" + strconv.Itoa(int(p.Out))
+		}
+		band = vrtScale.ReplaceAllLiteral(band, []byte("<LUT>"+strings.Join(points, ",")+"</LUT>"))
+		out = append(append(out, data[done:at[1]]...), colorTable.ReplaceAllLiteral(band, nil)...)
+		done = end
+		changed[number-1] = true
+	}
+	for i, ok := range changed {
+		if !ok {
+			return fmt.Errorf("%s has no scale in band %d", filepath.Base(file), i+1)
+		}
+	}
+	return os.WriteFile(file, append(out, data[done:]...), 0o644)
 }

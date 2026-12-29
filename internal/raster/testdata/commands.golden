@@ -1139,3 +1139,215 @@ gdalinfo
   file <tmp>/numbers-of-a-band-with-an-alpha-band/image/stats-*/band.vrt
   env GDAL_PAM_ENABLED=NO
   env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== display of three bands: PrepareDisplay
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/display-of-three-bands/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 4
+  -b 3
+  -b 2
+  -b mask,4
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -q
+  -scale_1 0 1 0 255
+  -scale_2 0 1 0 255
+  -scale_3 0 1 0 255
+  file <tmp>/display-of-three-bands/image/original.tif
+  file <tmp>/display-of-three-bands/image/displays/display-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 4
+  -b 3
+  -b 2
+  -b mask,4
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -outsize 2500 500
+  -q
+  -scale_1 0 1 0 255
+  -scale_2 0 1 0 255
+  -scale_3 0 1 0 255
+  file <tmp>/display-of-three-bands/image/original.tif
+  file <tmp>/display-of-three-bands/image/displays/display-*/level-1.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 4
+  -b 3
+  -b 2
+  -b mask,4
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -outsize 2048 410
+  -q
+  -scale_1 0 1 0 255
+  -scale_2 0 1 0 255
+  -scale_3 0 1 0 255
+  file <tmp>/display-of-three-bands/image/original.tif
+  file <tmp>/display-of-three-bands/image/displays/display-*/small.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -co COMPRESS=DEFLATE
+  -co PROFILE=BASELINE
+  -of GTiff
+  -q
+  file <tmp>/display-of-three-bands/image/displays/display-*/small.vrt
+  file <tmp>/display-of-three-bands/image/displays/display-*/picture.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/display-of-three-bands/image/displays/display-*/picture.tif
+  file <tmp>/display-of-three-bands/image/displays/display-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -if GTiff
+  -of VRT
+  -outsize 2048 410
+  -q
+  file <tmp>/display-of-three-bands/image/original.tif
+  file <tmp>/display-of-three-bands/image/displays/display-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== display of three bands: DisplayTile, from a level
+gdalwarp
+  -co QUALITY=80
+  -dstalpha
+  -of WEBP
+  -q
+  -r near
+  -t_srs EPSG:3857
+  -te 1.3469885998470329e+07 1.665868594447132e+06 1.3470038872526899e+07 1.6660214685037024e+06
+  -ts 512 512
+  file <tmp>/display-of-three-bands/image/displays/c5c22680b01e24f517e03bedace3777d/level-0.vrt
+  file <tmp>/display-of-three-bands/out/tile-18.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== display of three bands: DisplayTile, from the base
+gdalwarp
+  -co QUALITY=80
+  -dstalpha
+  -of WEBP
+  -q
+  -r average
+  -t_srs EPSG:3857
+  -te 1.3467592887621775e+07 1.6632697354854343e+06 1.3472484857432026e+07 1.6681617052956857e+06
+  -ts 512 512
+  file <tmp>/display-of-three-bands/image/displays/c5c22680b01e24f517e03bedace3777d/base.vrt
+  file <tmp>/display-of-three-bands/out/tile-13.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== display of a colour table with control points: PrepareDisplay
+gdalinfo
+  -if GTiff
+  -json
+  file <tmp>/display-of-a-colour-table-with-control-points/image/original.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 1
+  -b 1
+  -b mask,1
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -q
+  -scale_1 0 1 0 255
+  -scale_2 0 1 0 255
+  -scale_3 0 1 0 255
+  file <tmp>/display-of-a-colour-table-with-control-points/image/original.tif
+  file <tmp>/display-of-a-colour-table-with-control-points/image/displays/display-*/level-0.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -a_nodata none
+  -b 1
+  -b 1
+  -b 1
+  -b mask,1
+  -colorinterp red,green,blue,alpha
+  -if GTiff
+  -of VRT
+  -ot Byte
+  -q
+  -scale_1 0 1 0 255
+  -scale_2 0 1 0 255
+  -scale_3 0 1 0 255
+  file <tmp>/display-of-a-colour-table-with-control-points/image/original.tif
+  file <tmp>/display-of-a-colour-table-with-control-points/image/displays/display-*/small.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -co COMPRESS=DEFLATE
+  -co PROFILE=BASELINE
+  -of GTiff
+  -q
+  file <tmp>/display-of-a-colour-table-with-control-points/image/displays/display-*/small.vrt
+  file <tmp>/display-of-a-colour-table-with-control-points/image/displays/display-*/picture.tif
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+gdal_translate
+  -of VRT
+  -q
+  file <tmp>/display-of-a-colour-table-with-control-points/image/displays/display-*/picture.tif
+  file <tmp>/display-of-a-colour-table-with-control-points/image/displays/display-*/base.vrt
+  env GDAL_PAM_ENABLED=NO
+gdal_translate
+  -if GTiff
+  -of VRT
+  -outsize 600 300
+  -q
+  file <tmp>/display-of-a-colour-table-with-control-points/image/original.tif
+  file <tmp>/display-of-a-colour-table-with-control-points/image/displays/display-*/position.vrt
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== display of a colour table with control points: DisplayTile, from a level
+gdalwarp
+  -co QUALITY=80
+  -dstalpha
+  -of WEBP
+  -q
+  -r near
+  -t_srs EPSG:3857
+  -te 1.3403997280088507e+07 1.6437018562444295e+06 1.3423565159329511e+07 1.6632697354854345e+06
+  -tps
+  -ts 512 512
+  file <tmp>/display-of-a-colour-table-with-control-points/image/displays/77bc6a2cd7ff479db2802504c629e9a6/level-0.vrt
+  file <tmp>/display-of-a-colour-table-with-control-points/out/tile-11.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR
+== display of a colour table with control points: DisplayTile, from the base
+gdalwarp
+  -co QUALITY=80
+  -dstalpha
+  -of WEBP
+  -q
+  -r average
+  -t_srs EPSG:3857
+  -te 1.314961484995544e+07 1.5654303392804104e+06 1.3462700917811522e+07 1.8785164071364924e+06
+  -tps
+  -ts 512 512
+  file <tmp>/display-of-a-colour-table-with-control-points/image/displays/77bc6a2cd7ff479db2802504c629e9a6/base.vrt
+  file <tmp>/display-of-a-colour-table-with-control-points/out/tile-7.webp
+  env GDAL_PAM_ENABLED=NO
+  env GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR

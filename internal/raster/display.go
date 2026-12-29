@@ -1,0 +1,141 @@
+package raster
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal"
+)
+
+// The small picture of a display, for zoomed-out tiles. preview.webp has the
+// automatic colours.
+const pictureFile = "picture.tif"
+
+// PrepareDisplay makes the folder displays/{key} of d in dir. When the folder
+// is there, it does nothing. dir must hold the files of Render, the image must
+// be placed, and d must pass Check. The display has the position of the map.
+func (r Renderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.Placement, d domain.Display) (err error) {
+	defer func() { err = domainError(err) }()
+	folder := displayFolder(dir, d)
+	if _, err := os.Stat(folder); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	meta, info, err := r.inspect(ctx, src)
+	if err != nil {
+		return err
+	}
+	mask, err := maskBand(dir, meta, d.Bands[0])
+	if err != nil {
+		return err
+	}
+
+	// The work is done in tmp, so that a failure leaves nothing behind. It is as
+	// deep as folder, so that the paths to the image are right in both.
+	parent := filepath.Dir(folder)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(parent, "display-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+
+	original, err := relativePath(folder, src)
+	if err != nil {
+		return err
+	}
+	// Scale from 0-1 only makes the element that the lookup table replaces.
+	options := gdal.TranslateOptions{Scale: ranges([3]*[2]float64{{0, 1}, {0, 1}, {0, 1}})}
+	for c := range 3 {
+		band := d.Bands[min(c, len(d.Bands)-1)]
+		options.Bands = append(options.Bands, gdal.Band{Number: band})
+	}
+	options.Bands = append(options.Bands, gdal.Band{Number: mask, Mask: true})
+	table := lookupPoints(d.Lookup())
+	setTable := func(file string) error { return gdal.SetVRTLookup(file, table) }
+
+	how := placingOf(meta, info)
+	_, err = r.writeLevels(ctx, tmp, info, how,
+		func(_ int, size *gdal.Size) (gdal.Input, string, gdal.TranslateOptions, error) {
+			level := options
+			level.Size = size
+			return upload(src), original, level, nil
+		}, setTable)
+	if err != nil {
+		return err
+	}
+
+	// The small picture, from a level of its size.
+	small := filepath.Join(tmp, "small.vrt")
+	width, height := domain.FitSize(info.Width, info.Height, previewSide)
+	level := options
+	if width != info.Width || height != info.Height {
+		level.Size = &gdal.Size{Width: width, Height: height}
+	}
+	if err := r.writeLevel(ctx, upload(src), small, original, level); err != nil {
+		return err
+	}
+	if err := setTable(small); err != nil {
+		return err
+	}
+	picture := filepath.Join(tmp, pictureFile)
+	err = r.gdal().Translate(ctx, gdal.Input{Path: small, Upload: true}, picture,
+		gdal.TranslateOptions{Format: gdal.GTiff, Compress: true, NoPosition: true})
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(small); err != nil {
+		return err
+	}
+	if err := r.writeBase(ctx, src, info, how, picture, pictureFile, tmp); err != nil {
+		return err
+	}
+	return os.Rename(tmp, folder)
+}
+
+// DisplayTile is Tile for the display d, which PrepareDisplay made in dir.
+func (r Renderer) DisplayTile(ctx context.Context, dir string, p domain.Placement, d domain.Display,
+	z, x, y int, dst string) (err error) {
+	defer func() { err = domainError(err) }()
+	return r.tile(ctx, displayFolder(dir, d), p, z, x, y, dst)
+}
+
+// displayFolder is the folder of d in the folder of the image.
+func displayFolder(dir string, d domain.Display) string {
+	return filepath.Join(dir, domain.DisplaysFolder, d.Key())
+}
+
+// maskBand returns the band whose mask a display takes: its first band, as the
+// automatic picture takes that of its first. The alpha band has no mask of its
+// own, so it gets the mask of the automatic picture.
+func maskBand(dir string, meta gdal.Info, first int) (int, error) {
+	if meta.Bands[first-1].ColorInterp != alphaBand {
+		return first, nil
+	}
+	data, err := os.ReadFile(filepath.Join(dir, displayFile))
+	if err != nil {
+		return 0, err
+	}
+	var automatic display
+	if err := json.Unmarshal(data, &automatic); err != nil {
+		return 0, fmt.Errorf("read %s: %w", displayFile, err)
+	}
+	return automatic.Bands[0], nil
+}
+
+// lookupPoints returns the lookup tables as GDAL takes them.
+func lookupPoints(entries [3][]domain.LookupEntry) [3][]gdal.LookupPoint {
+	var out [3][]gdal.LookupPoint
+	for c, band := range entries {
+		for _, e := range band {
+			out[c] = append(out[c], gdal.LookupPoint{In: e.Value, Out: e.Out})
+		}
+	}
+	return out
+}

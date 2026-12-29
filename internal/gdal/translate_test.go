@@ -39,6 +39,8 @@ func TestTranslateArgs(t *testing.T) {
 		{"RGBA", own, gdal.TranslateOptions{RGBA: true}, "-q -colorinterp red,green,blue,alpha src dst"},
 		{"quality", own, gdal.TranslateOptions{Quality: 80}, "-q -co QUALITY=80 src dst"},
 		{"band after band", own, gdal.TranslateOptions{BandAfterBand: true}, "-q -co INTERLEAVE=BSQ src dst"},
+		{"compress", own, gdal.TranslateOptions{Compress: true}, "-q -co COMPRESS=DEFLATE src dst"},
+		{"no position", own, gdal.TranslateOptions{NoPosition: true}, "-q -co PROFILE=BASELINE src dst"},
 		{"position", own, gdal.TranslateOptions{AssignCRS: gdal.WebMercator, Corners: &[4]float64{0, 0, 400, -400}},
 			"-q -a_srs EPSG:3857 -a_ullr 0 0 400 -400 src dst"},
 	}

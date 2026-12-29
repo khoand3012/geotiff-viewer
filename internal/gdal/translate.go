@@ -39,6 +39,8 @@ type TranslateOptions struct {
 	RGBA          bool // mark the four bands as red, green, blue and alpha
 	Quality       int  // of WebP; 0: not set
 	BandAfterBand bool // the layout of a raw file, for ENVI
+	Compress      bool // lossless, for GeoTIFF
+	NoPosition    bool // a GeoTIFF that does not say where it is
 }
 
 // Translate writes the image of in to the file dst.
@@ -97,6 +99,12 @@ func (c Client) Translate(ctx context.Context, in Input, dst string, o Translate
 	}
 	if o.BandAfterBand {
 		args = append(args, "-co", "INTERLEAVE=BSQ")
+	}
+	if o.Compress {
+		args = append(args, "-co", "COMPRESS=DEFLATE")
+	}
+	if o.NoPosition {
+		args = append(args, "-co", "PROFILE=BASELINE")
 	}
 	_, err := c.run(ctx, in, "", "gdal_translate", append(args, in.Path, dst)...)
 	return err

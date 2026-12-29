@@ -48,28 +48,41 @@ func (s *Service) Map(ctx context.Context, img domain.Image) (domain.Placement, 
 
 // Tile returns one map tile of an image as a WebP file.
 func (s *Service) Tile(ctx context.Context, img domain.Image, z, x, y int) ([]byte, error) {
-	p, err := s.Map(ctx, img)
+	p, err := s.tilePlacement(ctx, img, z, x, y)
 	if err != nil {
 		return nil, err
 	}
+	return s.makeTile(ctx, func(dst string) error {
+		return s.renderer.Tile(ctx, s.imageDir(img.ID), p, z, x, y, dst)
+	})
+}
+
+// tilePlacement returns the placement of an image that has the tile z, x, y.
+func (s *Service) tilePlacement(ctx context.Context, img domain.Image, z, x, y int) (domain.Placement, error) {
+	p, err := s.Map(ctx, img)
+	if err != nil {
+		return p, err
+	}
 	if !p.Placed {
-		return nil, ErrNoTile
+		return p, ErrNoTile
 	}
 	// The grid has 2^z tiles in each direction. A shift cannot overflow.
 	if z < p.MinZoom || z > p.MaxZoom || x < 0 || y < 0 || x>>z != 0 || y>>z != 0 {
-		return nil, ErrInvalidTile
+		return p, ErrInvalidTile
 	}
 	if !overlap(domain.TileBounds(z, x, y), p.Extent) {
-		return nil, ErrNoTile
+		return p, ErrNoTile
 	}
+	return p, nil
+}
 
+// makeTile is makePicture for a tile, in one of the places.
+func (s *Service) makeTile(ctx context.Context, write func(dst string) error) ([]byte, error) {
 	if err := take(ctx, s.jobs); err != nil {
 		return nil, err
 	}
 	defer func() { <-s.jobs }()
-	return makePicture("tile", func(dst string) error {
-		return s.renderer.Tile(ctx, s.imageDir(img.ID), p, z, x, y, dst)
-	})
+	return makePicture("tile", write)
 }
 
 // makePicture returns the WebP file that write makes. The file is made in the

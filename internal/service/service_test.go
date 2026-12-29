@@ -65,8 +65,14 @@ type fakeRenderer struct {
 	// bandNumbers answers BandNumbers.
 	bandNumbers func(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error)
 
-	mu    sync.Mutex
-	calls int // of Region and Tile
+	// prepareDisplay is called in place of the default, which only makes the
+	// folder of the display. displayTile answers DisplayTile.
+	prepareDisplay func(ctx context.Context, src, dir string, d domain.Display) error
+	displayTile    func(ctx context.Context, dir string, d domain.Display, dst string) error
+
+	mu       sync.Mutex
+	calls    int // of Region, Tile and DisplayTile
+	prepared int // calls of PrepareDisplay
 }
 
 func (f *fakeRenderer) count() {
@@ -104,6 +110,22 @@ func (f *fakeRenderer) Tile(ctx context.Context, _ string, _ domain.Placement, _
 
 func (f *fakeRenderer) BandNumbers(ctx context.Context, src, dir string, band int) (domain.BandNumbers, error) {
 	return f.bandNumbers(ctx, src, dir, band)
+}
+
+func (f *fakeRenderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.Placement, d domain.Display) error {
+	f.mu.Lock()
+	f.prepared++
+	f.mu.Unlock()
+	if f.prepareDisplay != nil {
+		return f.prepareDisplay(ctx, src, dir, d)
+	}
+	return os.MkdirAll(filepath.Join(dir, domain.DisplaysFolder, d.Key()), 0o755)
+}
+
+func (f *fakeRenderer) DisplayTile(ctx context.Context, dir string, _ domain.Placement, d domain.Display,
+	_, _, _ int, dst string) error {
+	f.count()
+	return f.displayTile(ctx, dir, d, dst)
 }
 
 func text(s string) *string { return &s }

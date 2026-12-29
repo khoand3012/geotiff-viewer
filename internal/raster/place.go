@@ -315,54 +315,78 @@ func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info doma
 		return 0, err
 	}
 
-	levels := 0
-	for k := 0; ; k++ {
-		width, height := levelSide(info.Width, k), levelSide(info.Height, k)
-		if k > 0 && max(width, height) <= previewSide {
-			break
-		}
-		var size *gdal.Size
-		if k > 0 {
-			size = &gdal.Size{Width: width, Height: height}
-		}
-
-		level := filepath.Join(tmp, fmt.Sprintf("level-%d.vrt", k))
-		var options gdal.TranslateOptions
-		var in gdal.Input
-		source := original // what level points to
-		if d.Palette {
-			source = fmt.Sprintf("expanded-%d.vrt", k)
+	levels, err := r.writeLevels(ctx, tmp, info, how,
+		func(k int, size *gdal.Size) (gdal.Input, string, gdal.TranslateOptions, error) {
+			if !d.Palette {
+				options := gdal.TranslateOptions{Bands: pictureBands(d.Bands), Scale: ranges(d.Scale), Size: size}
+				return upload(src), original, options, nil
+			}
+			source := fmt.Sprintf("expanded-%d.vrt", k)
 			from := filepath.Join(tmp, source)
 			expand := expanded(gdal.VRT, d.Bands[0])
 			expand.Size = size
 			// The position of this file does not count: the level file gets its own.
 			if err := r.gdal().Translate(ctx, upload(src), from, expand); err != nil {
-				return 0, err
+				return gdal.Input{}, "", gdal.TranslateOptions{}, err
 			}
 			if err := gdal.SetVRTSource(from, original); err != nil {
-				return 0, err
+				return gdal.Input{}, "", gdal.TranslateOptions{}, err
 			}
-			options = gdal.TranslateOptions{Bands: pictureBands(expandedBands)}
-			in = gdal.Input{Path: from, Upload: true}
-		} else {
-			options = gdal.TranslateOptions{Bands: pictureBands(d.Bands), Scale: ranges(d.Scale), Size: size}
-			in = upload(src)
+			options := gdal.TranslateOptions{Bands: pictureBands(expandedBands)}
+			return gdal.Input{Path: from, Upload: true}, source, options, nil
+		}, nil)
+	if err != nil {
+		return 0, err
+	}
+	return levels, r.writeBase(ctx, src, info, how, preview, fromMap, tmp)
+}
+
+// levelInput says what the level file k is made from: the input, the path from
+// the folder of the level file to what it points to, and the options.
+type levelInput func(k int, size *gdal.Size) (gdal.Input, string, gdal.TranslateOptions, error)
+
+// writeLevels writes level-K.vrt for each level in tmp and returns their number.
+// Each has the position of how. then changes a written file; it can be nil.
+func (r Renderer) writeLevels(ctx context.Context, tmp string, info domain.Info, how placing,
+	of levelInput, then func(file string) error) (int, error) {
+	levels := 0
+	for k := 0; ; k++ {
+		width, height := levelSide(info.Width, k), levelSide(info.Height, k)
+		if k > 0 && max(width, height) <= previewSide {
+			return levels, nil
 		}
-		options.Format, options.DataType = gdal.VRT, gdal.Byte
-		options.RemoveNoData, options.RGBA = true, true
-		if err := r.gdal().Translate(ctx, in, level, how.assign(options)); err != nil {
+		var size *gdal.Size
+		if k > 0 {
+			size = &gdal.Size{Width: width, Height: height}
+		}
+		level := filepath.Join(tmp, fmt.Sprintf("level-%d.vrt", k))
+		in, source, options, err := of(k, size)
+		if err != nil {
 			return 0, err
 		}
-		if err := gdal.SetVRTSource(level, source); err != nil {
+		if err := r.writeLevel(ctx, in, level, source, how.assign(options)); err != nil {
 			return 0, err
 		}
 		if err := how.setPoints(level); err != nil {
 			return 0, err
 		}
+		if then != nil {
+			if err := then(level); err != nil {
+				return 0, err
+			}
+		}
 		levels++
 	}
+}
 
-	return levels, r.writeBase(ctx, src, info, how, preview, fromMap, tmp)
+// writeLevel writes a VRT of picture bands and mask that points to source.
+func (r Renderer) writeLevel(ctx context.Context, in gdal.Input, dst, source string, o gdal.TranslateOptions) error {
+	o.Format, o.DataType = gdal.VRT, gdal.Byte
+	o.RemoveNoData, o.RGBA = true, true
+	if err := r.gdal().Translate(ctx, in, dst, o); err != nil {
+		return err
+	}
+	return gdal.SetVRTSource(dst, source)
 }
 
 // writeBase writes base.vrt in tmp: the preview with the position of src.

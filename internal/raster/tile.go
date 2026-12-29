@@ -14,9 +14,14 @@ import (
 // hold the folder that PrepareMap made, and p is what it returned.
 func (r Renderer) Tile(ctx context.Context, dir string, p domain.Placement, z, x, y int, dst string) (err error) {
 	defer func() { err = domainError(err) }()
+	return r.tile(ctx, filepath.Join(dir, mapFolder), p, z, x, y, dst)
+}
+
+// tile makes a tile from the level files and base.vrt of folder.
+func (r Renderer) tile(ctx context.Context, folder string, p domain.Placement, z, x, y int, dst string) error {
 	file, resampling := tileSource(p, z)
 	bounds := domain.TileBounds(z, x, y)
-	in := gdal.Input{Path: filepath.Join(dir, mapFolder, file), Upload: true}
+	in := gdal.Input{Path: filepath.Join(folder, file), Upload: true}
 	return r.gdal().Warp(ctx, in, dst, gdal.WarpOptions{
 		Format: gdal.WebP, Quality: webpQuality, To: gdal.WebMercator, Extent: &bounds,
 		Size: &gdal.Size{Width: domain.TileSize, Height: domain.TileSize}, Alpha: true,
@@ -24,7 +29,7 @@ func (r Renderer) Tile(ctx context.Context, dir string, p domain.Placement, z, x
 	})
 }
 
-// tileSource chooses the file of the map folder for the tiles of zoom z, and
+// tileSource chooses the file of the map folder or of a display for the tiles of zoom z, and
 // how to resample it. Level k is the largest level whose pixels are not larger
 // than the pixels of the tile. When it is not made, the small preview is used.
 func tileSource(p domain.Placement, z int) (file string, resampling gdal.Resampling) {

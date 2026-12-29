@@ -24,6 +24,7 @@ const (
 	msgNoTile        = "This map tile does not exist."
 	msgTimeout       = "The image took too long to process."
 	msgNoValues      = "This band has no values."
+	msgDisplay       = "These display settings are not valid."
 )
 
 // Config holds the settings of the API.
@@ -55,6 +56,7 @@ func New(svc *service.Service, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/images/{id}/region", h.region)
 	mux.HandleFunc("GET /api/images/{id}/map", h.mapInfo)
 	mux.HandleFunc("GET /api/images/{id}/bands/{band}", h.band)
+	mux.HandleFunc("GET /api/images/{id}/display", h.display)
 	mux.HandleFunc("GET /api/images/{id}/tiles/{z}/{x}/{y}", h.tile)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, msgNotFound)
@@ -212,7 +214,9 @@ func failure(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, msgOutsideImage)
 	case errors.Is(err, service.ErrInvalidTile):
 		writeError(w, http.StatusBadRequest, msgNoTile)
-	case errors.Is(err, service.ErrNoBand):
+	case errors.Is(err, domain.ErrDisplay):
+		writeError(w, http.StatusBadRequest, msgDisplay)
+	case errors.Is(err, service.ErrNoBand), errors.Is(err, service.ErrNotOnMap):
 		writeError(w, http.StatusNotFound, msgNotFound)
 	case errors.Is(err, domain.ErrNoValues):
 		writeError(w, http.StatusUnprocessableEntity, msgNoValues)

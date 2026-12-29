@@ -169,21 +169,21 @@ func (s *Service) Display(ctx context.Context, img domain.Image, d domain.Displa
 func (s *Service) DisplayTile(ctx context.Context, img domain.Image, d domain.Display, z, x, y int) ([]byte, error)
 ```
 
-- [ ] **Step 1: Failing tests of `domain`:**
+- [x] **Step 1: Failing tests of `domain`:**
   - `Check` refuses: an unknown type, 2 bands for `rgb`, band 0, a band that the image does not have, a missing range, low above high, NaN, infinite.
   - `Query` of the same settings is the same text. `Lookup` of the range 80–716 is `80→0, 716→255`. For low equal to high it is one entry with 128.
   - `Legend` of `grey` has the two ends, `#000000` and `#ffffff`.
-- [ ] **Step 2: Run, implement, run.** `go test ./internal/domain`
-- [ ] **Step 3: Failing tests of `gdal.SetVRTLookup`** with GDAL: known values give the known output; a value below and above the range keeps the end; **the range 0–255 works**; a VRT made without a scale gives an error; the alpha band is unchanged.
-- [ ] **Step 4: Implement.** Replace `<ScaleOffset>` and `<ScaleRatio>` in the first three bands with `<LUT>in:out,…</LUT>`. Write numbers with `strconv.FormatFloat(v, 'g', -1, 64)`. The VRT must have been made with `-scale_N 0 1 0 255`.
-- [ ] **Step 5: Move the loop over the levels** of `writeVRTs` into a function that gets the options of a level and what to do with the file. Run `go test ./internal/raster`. Expected: PASS with an unchanged `commands.golden`.
-- [ ] **Step 6: Failing tests of `PrepareDisplay` and `DisplayTile`** on `multispectral_4band.tif`-like files: the colour of a known place at level 0, at a level above 0 and from `base.vrt`; an internal mask, an alpha band and NoData are transparent; an image with control points; an image without a CRS; a file that has a colour table, shown with `grey`; a failure leaves no folder.
-- [ ] **Step 7: Implement.** `picture.tif` is made from a level VRT of at most 2048 pixels, as GeoTIFF with 4 Byte bands and DEFLATE. `base.vrt` gets the position with the code of `writeBase`. `tileSource` stays the only place that chooses the file.
-- [ ] **Step 8: Failing tests of the service:** two calls at the same time prepare once; the eleventh display removes the one that was used longest ago; a tile without its folder prepares it again; a folder that cannot be renamed stays and is no error; a hidden or not placed image.
-- [ ] **Step 9: Implement.** "Used" is the modification time of the folder. `Display` and a tile set it, at most once a minute. Delete under the lock of the image: rename to `old-*`, then remove.
-- [ ] **Step 10: Failing tests of the API:** the exact JSON; tiles with settings have `immutable`; each wrong parameter gives 400, also an unknown one and one that is given twice; `…/tiles/{z}/{x}/{y}?v=1` is as before.
-- [ ] **Step 11: Implement. Run all Go checks.**
-- [ ] **Step 12: Commit:** `feat: make tiles with chosen bands and range`
+- [x] **Step 2: Run, implement, run.** `go test ./internal/domain`
+- [x] **Step 3: Failing tests of `gdal.SetVRTLookup`** with GDAL: known values give the known output; a value below and above the range keeps the end; **the range 0–255 works**; a VRT made without a scale gives an error; the alpha band is unchanged.
+- [x] **Step 4: Implement.** Replace `<ScaleOffset>` and `<ScaleRatio>` in the first three bands with `<LUT>in:out,…</LUT>`. Write numbers with `strconv.FormatFloat(v, 'g', -1, 64)`. The VRT must have been made with `-scale_N 0 1 0 255`.
+- [x] **Step 5: Move the loop over the levels** of `writeVRTs` into a function that gets the options of a level and what to do with the file. Run `go test ./internal/raster`. Expected: PASS with an unchanged `commands.golden`.
+- [x] **Step 6: Failing tests of `PrepareDisplay` and `DisplayTile`** on `multispectral_4band.tif`-like files: the colour of a known place at level 0, at a level above 0 and from `base.vrt`; an internal mask, an alpha band and NoData are transparent; an image with control points; an image without a CRS; a file that has a colour table, shown with `grey`; a failure leaves no folder.
+- [x] **Step 7: Implement.** `picture.tif` is made from a level VRT of at most 2048 pixels, as GeoTIFF with 4 Byte bands and DEFLATE. `base.vrt` gets the position with the code of `writeBase`. `tileSource` stays the only place that chooses the file.
+- [x] **Step 8: Failing tests of the service:** two calls at the same time prepare once; the eleventh display removes the one that was used longest ago; a tile without its folder prepares it again; a folder that cannot be renamed stays and is no error; a hidden or not placed image.
+- [x] **Step 9: Implement.** "Used" is the modification time of the folder. `Display` and a tile set it, at most once a minute. Delete under the lock of the image: rename to `old-*`, then remove.
+- [x] **Step 10: Failing tests of the API:** the exact JSON; tiles with settings have `immutable`; each wrong parameter gives 400, also an unknown one and one that is given twice; `…/tiles/{z}/{x}/{y}?v=1` is as before.
+- [x] **Step 11: Implement. Run all Go checks.**
+- [x] **Step 12: Commit:** `feat: make tiles with chosen bands and range`
 
 ### Task 3 (GEO-35): Choose the bands and the range of a layer
 

@@ -31,7 +31,7 @@ var optionValues = map[string]int{
 	"-stats": 0, "-te": 4, "-to": 1, "-tps": 0, "-ts": 2,
 }
 
-var randomPart = regexp.MustCompile(`\b(render|map|region|band|stats)-[0-9]+`)
+var randomPart = regexp.MustCompile(`\b(render|map|region|band|stats|display)-[0-9]+`)
 
 // commandText writes one command in a form that does not change between runs.
 // GDAL does not use the order of different options, so they are sorted. A
@@ -291,6 +291,39 @@ func TestCommands(t *testing.T) {
 	src, _ = bandImage(t, 4, [][]uint16{{1, 100, 2, 3}, {255, 0, 255, 255}}, "-colorinterp", "gray,alpha",
 		"-a_nodata", "9")
 	bandNumbers(record("numbers of a band with an alpha band", src))
+
+	// A display: its level files, its small picture, and a tile of each.
+	shown := func(name, src string, d domain.Display) {
+		t.Helper()
+		r := record(name, src)
+		r.setUp()
+		p, err := testRenderer.PrepareMap(context.Background(), r.src, r.dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.call("PrepareDisplay", func() error {
+			return r.renderer.PrepareDisplay(context.Background(), r.src, r.dir, p, d)
+		})
+		for _, at := range []struct {
+			label string
+			z     int
+		}{{"from a level", p.MaxZoom}, {"from the base", zoomFor(t, p, baseFile)}} {
+			side := domain.TileSize * domain.PixelWidth(at.z)
+			x := int(math.Floor(((p.Extent[0]+p.Extent[2])/2 + domain.WorldHalf) / side))
+			y := int(math.Floor((domain.WorldHalf - (p.Extent[1]+p.Extent[3])/2) / side))
+			r.call("DisplayTile, "+at.label, func() error {
+				return r.renderer.DisplayTile(context.Background(), r.dir, p, d, at.z, x, y,
+					filepath.Join(r.out, fmt.Sprintf("tile-%d.webp", at.z)))
+			})
+		}
+	}
+	shown("display of three bands", translate(t, "multispectral_4band.tif",
+		"-outsize", "5000", "1000", "-co", "COMPRESS=DEFLATE"),
+		rgbDisplay([3]int{4, 3, 2}, [2]float64{0, 255}, [2]float64{80.5, 716}, [2]float64{7, 7}))
+	shown("display of a colour table with control points", classMap(t, "-a_srs", "EPSG:4326",
+		"-gcp", "0", "0", "120", "15", "-gcp", "600", "0", "121", "15",
+		"-gcp", "0", "300", "120", "14.5", "-gcp", "600", "300", "121", "14.5",
+		"-gcp", "300", "150", "120.5", "14.75"), greyDisplay(1, 0, 2))
 
 	got := text.String()
 	golden := filepath.Join("testdata", "commands.golden")
