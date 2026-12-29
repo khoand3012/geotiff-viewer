@@ -24,6 +24,9 @@ type BandInfo struct {
 	Description, ColorInterp string
 	Type                     DataType
 	NoData                   *string
+	// MaskFlags say what the mask of the band is, as GDAL writes them. There are
+	// none when every pixel shows, or only NoData hides some.
+	MaskFlags []string
 }
 
 // Info reads the metadata of an image.
@@ -48,6 +51,9 @@ func ParseInfo(data []byte) (Info, error) {
 			ColorInterpretation string          `json:"colorInterpretation"`
 			Type                DataType        `json:"type"`
 			NoDataValue         json.RawMessage `json:"noDataValue"`
+			Mask                struct {
+				Flags []string `json:"flags"`
+			} `json:"mask"`
 		} `json:"bands"`
 		CoordinateSystem struct {
 			WKT string `json:"wkt"`
@@ -81,7 +87,10 @@ func ParseInfo(data []byte) (Info, error) {
 		info.GeoTransform = (*[6]float64)(doc.GeoTransform)
 	}
 	for _, b := range doc.Bands {
-		band := BandInfo{Description: b.Description, ColorInterp: b.ColorInterpretation, Type: b.Type}
+		band := BandInfo{
+			Description: b.Description, ColorInterp: b.ColorInterpretation, Type: b.Type,
+			MaskFlags: b.Mask.Flags,
+		}
 		if raw := bytes.TrimSpace(b.NoDataValue); len(raw) > 0 && string(raw) != "null" {
 			// A number keeps the text GDAL wrote. A string such as "NaN" loses its quotes.
 			text := string(raw)

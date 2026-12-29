@@ -328,3 +328,23 @@ func TestBandNumbersDamagedSavedFile(t *testing.T) {
 		}
 	}
 }
+
+// An internal mask of a file with an alpha band stays the mask: here the alpha
+// hides nothing, and the internal mask hides 100.
+func TestBandNumbersInternalMaskAndAlpha(t *testing.T) {
+	// The third band of the source becomes the internal mask.
+	options := []string{"--config", "GDAL_TIFF_INTERNAL_MASK", "YES", "-b", "1", "-b", "2", "-mask", "3",
+		"-colorinterp", "gray,alpha"}
+
+	t.Run("without NoData", func(t *testing.T) {
+		src, dir := bandImage(t, 4, [][]uint16{{1, 100, 2, 5}, {255, 255, 255, 255}, {255, 0, 255, 255}}, options...)
+		checkNumbers(t, bandNumbers(t, src, dir), 1, 5, 1, 2, []int{1, 2, 5})
+	})
+
+	t.Run("NoData", func(t *testing.T) {
+		src, dir := bandImage(t, 5,
+			[][]uint16{{1, 100, 2, 9, 5}, {255, 255, 255, 255, 255}, {255, 0, 255, 255, 255}},
+			append([]string{"-a_nodata", "9"}, options...)...)
+		checkNumbers(t, bandNumbers(t, src, dir), 1, 5, 1, 2, []int{1, 2, 5})
+	})
+}

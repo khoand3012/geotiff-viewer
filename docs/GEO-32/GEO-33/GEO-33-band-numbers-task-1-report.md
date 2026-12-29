@@ -255,8 +255,33 @@ Checks with `CGO_ENABLED=0`: `go test ./...` all packages ok, `go vet ./...` no 
 
 ## Limits that are still open
 
-- **Internal mask and alpha band in one file:** the alpha band is used, so pixels that only the internal mask hides are counted. Not tested.
+- **Internal mask and alpha band in one file:** the internal mask is used (see the second fix round), so pixels that only the alpha hides are counted.
 - **`Float` alpha band:** GDAL turns it into an 8-bit mask, so an alpha below 0.5 can count as transparent in `min` to `stddev` but not in `low`, `high` and `codes`. Not tested.
 - **`Int64` and `UInt64`** values above 2^53 lose precision. Accepted.
 - A band with NoData or with an alpha mask takes about 2x as long (measured for NoData: 2.8 s instead of 1.5 s for 10,980 x 10,980).
 - A large float file with overviews is now read in full for the small version, which takes longer. Not measured.
+
+## Second fix round
+
+**N1.** In a file with an internal mask and an alpha band, the alpha band replaced the internal mask (I2 fix). Now the alpha band is the mask only when the mask flags of the asked band do not contain `PER_DATASET`. `gdal.BandInfo` has the new field `MaskFlags`.
+
+Mask flags of band 1 from `gdalinfo -json`, GDAL 3.13.4, checked before the code:
+
+| File | `Byte`, `UInt16` | `Int16`, `Float32` | What is used |
+| --- | --- | --- | --- |
+| Gray and alpha, or RGBA | `PER_DATASET`, `ALPHA` | none | `mask,N` (it is the alpha) for `Byte`/`UInt16`, the alpha band for the others |
+| Alpha and NoData | none | none | the alpha band |
+| Alpha between other bands, with or without NoData | none | none | the alpha band |
+| Internal mask and alpha, with or without NoData | `PER_DATASET` | `PER_DATASET` | the internal mask |
+
+(RGBA with NoData was not checked; the other rows were checked for all four types. `mask,1` of a `UInt16` alpha is 1 where the alpha is above 0, which counts as visible.)
+
+Tests first, `TestBandNumbersInternalMaskAndAlpha` (with and without NoData), before the code: `Max:100 Codes:[1 2 5 100]`, want max 5 and `[1 2 5]`. `TestParseInfoMaskFlags` failed with `MaskFlags undefined`. The earlier alpha tests did not change and pass.
+
+`commands.golden` did not change. Its alpha entry now has NoData in the input (`commands_test.go`), so that it still records the alpha band as the mask: without NoData a `UInt16` gray and alpha file now keeps `mask,N`.
+
+**N2.** Steps 4, 6 and 7 of task 1 in the plan now say what the code does.
+
+**Known limit:** in a file with both an internal mask and an alpha band, pixels that only the alpha hides are counted.
+
+Checks with `CGO_ENABLED=0`: `go test ./...` all packages ok, `go vet ./...` no output, `gofmt -l cmd internal` no output. The server was not started again.

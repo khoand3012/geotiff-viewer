@@ -134,3 +134,14 @@ func TestParseInfoOfFile(t *testing.T) {
 		t.Errorf("ParseInfo() = %+v", got)
 	}
 }
+
+func TestParseInfoMaskFlags(t *testing.T) {
+	got, err := gdal.ParseInfo([]byte(`{"size":[1,1],"bands":[{"mask":{"flags":["PER_DATASET","ALPHA"]}},{}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"PER_DATASET", "ALPHA"}; !reflect.DeepEqual(got.Bands[0].MaskFlags, want) ||
+		got.Bands[1].MaskFlags != nil {
+		t.Errorf("mask flags = %v and %v, want %v and none", got.Bands[0].MaskFlags, got.Bands[1].MaskFlags, want)
+	}
+}

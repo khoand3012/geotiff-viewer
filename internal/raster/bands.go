@@ -20,6 +20,9 @@ const bandsFolder = "bands"
 // alphaBand is the colour interpretation of a band that says which pixels show.
 const alphaBand = "Alpha"
 
+// perDataset is the mask flag of a mask that the file has for all its bands.
+const perDataset = "PER_DATASET"
+
 // mostCodes is the largest number of different values that still are codes.
 const mostCodes = 256
 
@@ -105,11 +108,12 @@ func (r Renderer) measure(ctx context.Context, src, dir string, band int) (domai
 	}, nil
 }
 
-// alphaFor returns the alpha band that hides pixels of the band, or 0 when the
-// file has none or the band is an alpha band. GDAL's own mask of a band does not
-// always have it: with NoData, it holds only the NoData.
+// alphaFor returns the alpha band to use as the mask of the band, or 0 to keep
+// the mask of the band. GDAL's own mask does not always have the alpha: with
+// NoData, it holds only the NoData. A mask of the whole file stays: it is an
+// internal mask, or already the alpha.
 func alphaFor(bands []gdal.BandInfo, band int) int {
-	if bands[band-1].ColorInterp == alphaBand {
+	if bands[band-1].ColorInterp == alphaBand || slices.Contains(bands[band-1].MaskFlags, perDataset) {
 		return 0
 	}
 	return 1 + slices.IndexFunc(bands, func(b gdal.BandInfo) bool { return b.ColorInterp == alphaBand })
