@@ -195,7 +195,7 @@ In the tab Layers:
 
 - The viewer starts with one layer, the clicked image. The top row is the top layer. The header always shows the clicked image.
 - Each row has a drag handle, a checkbox, the name and "×". "×" removes the layer and keeps the image. Rows are moved with the mouse, a finger or the keyboard.
-- A right-click, the menu key or Shift+F10 on a row opens a menu. "Zoom to layer" also works for a hidden layer. "Properties" shows the data of the layer. Escape closes only the menu or the window.
+- A right-click, the menu key or Shift+F10 on a row opens a menu. "Zoom to layer" also works for a hidden layer, and a double-click on the row does the same. "Properties" shows the data of the layer. Escape closes only the menu or the window.
 - A layer without a real place has a "?". An image that the map cannot draw is a row that cannot be switched on, with the reason.
 
 ### Story 8: Work with the images in the viewer

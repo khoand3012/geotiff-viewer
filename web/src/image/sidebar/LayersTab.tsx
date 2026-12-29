@@ -160,6 +160,7 @@ export default function LayersTab({
                   key={layer.image.id}
                   layer={layer}
                   onMenu={(event) => openMenu(event, layer.image.id)}
+                  onZoom={() => onZoom(layer.image.id)}
                   onVisible={(visible) => setVisible(layer.image.id, visible)}
                   onRemove={() => remove(layer.image.id)}
                 />
@@ -193,6 +194,7 @@ export default function LayersTab({
 interface RowProps {
   layer: Layer
   onMenu(event: MouseEvent<HTMLElement>): void
+  onZoom(): void
   onVisible(visible: boolean): void
   onRemove(): void
 }
@@ -200,7 +202,7 @@ interface RowProps {
 const rowButton =
   'min-w-8 border-transparent bg-transparent text-muted pointer-coarse:min-w-11'
 
-function Row({ layer, onMenu, onVisible, onRemove }: RowProps) {
+function Row({ layer, onMenu, onZoom, onVisible, onRemove }: RowProps) {
   const { id, original_name: name } = layer.image
   const {
     attributes,
@@ -221,8 +223,12 @@ function Row({ layer, onMenu, onVisible, onRemove }: RowProps) {
       style={{ transform: CSS.Translate.toString(transform && { ...transform, x: 0 }), transition }}
       // With the focus, the menu key and Shift+F10 open the menu.
       tabIndex={0}
-      className={`flex items-center gap-2 border-b border-b-line bg-surface px-2 py-1 ${isDragging ? 'relative z-10' : ''}`}
+      className={`flex items-center gap-2 select-none border-b border-b-line bg-surface px-2 py-1 ${isDragging ? 'relative z-10' : ''}`}
       onContextMenu={onMenu}
+      onDoubleClick={(event) => {
+        // Two fast clicks on the checkbox or a button are only for them.
+        if (placed && !(event.target as Element).closest('button, input')) onZoom()
+      }}
     >
       <IconButton
         ref={setActivatorNodeRef}

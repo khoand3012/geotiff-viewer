@@ -513,6 +513,35 @@ describe('the menu of a row', () => {
   })
 })
 
+describe('a double-click on a row', () => {
+  it('zooms to the layer, also when it is hidden', async () => {
+    const { user } = show(layer('a'), layer('b', { visible: false }))
+
+    await user.dblClick(screen.getByText('a.tif'))
+    await user.dblClick(row('b.tif'))
+
+    expect(onZoom.mock.calls).toEqual([['a'], ['b']])
+  })
+
+  it('does not zoom from the controls of the row', async () => {
+    const { user } = show(layer('a'))
+
+    await user.dblClick(checkbox('a.tif'))
+    await user.dblClick(handle('a.tif'))
+    await user.dblClick(screen.getByRole('button', { name: 'Remove a.tif from the layers' }))
+
+    expect(onZoom).not.toHaveBeenCalled()
+  })
+
+  it('does nothing for a layer that is not placed', async () => {
+    const { user } = show(layer('a', { placement: 'loading' }))
+
+    await user.dblClick(screen.getByText('a.tif'))
+
+    expect(onZoom).not.toHaveBeenCalled()
+  })
+})
+
 describe('the properties of a layer', () => {
   async function open(one: Layer) {
     const shown = show(one)

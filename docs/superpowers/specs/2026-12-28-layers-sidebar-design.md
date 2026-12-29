@@ -35,7 +35,7 @@ The user opens an image and works with it as in a small QGIS: put other images o
 - Each row has a drag handle, a checkbox (show or hide), the name and "×". "×" removes the layer and keeps the image.
 - Rows are dragged with the mouse or a finger, or moved with the keyboard.
 - A right-click on a row opens our own menu, in place of the browser's. The menu key and Shift+F10 open it too:
-  - **Zoom to layer:** shows the whole layer, with the same space around it as "Fit". It also works for a hidden layer.
+  - **Zoom to layer:** shows the whole layer, with the same space around it as "Fit". It also works for a hidden layer. A double-click on the row does the same (asked for by the owner on 29 December).
   - **Properties:** opens a small window with the data of that layer: name, upload time, file size, size in pixels, bands, data type, NoData, CRS, pixel size and the notes about its position. Escape closes only this window.
 - "Fit" shows the whole top layer that is switched on. With no such layer, it is disabled.
 

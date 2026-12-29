@@ -106,7 +106,7 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 
 - The checkbox shows or hides a layer. "×" removes the layer and keeps the image.
 - Drag a row by its handle to change the order, with the mouse, a finger or the keyboard.
-- A right-click on a row, the menu key or Shift+F10 opens "Zoom to layer" and "Properties".
+- A right-click on a row, the menu key or Shift+F10 opens "Zoom to layer" and "Properties". A double-click on a row also zooms to its layer.
 - "Fit" shows the whole top layer that is switched on.
 
 **Images** lists your uploaded images.

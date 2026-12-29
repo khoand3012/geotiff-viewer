@@ -88,6 +88,7 @@ The drops were made by a script with real files, not from the desktop. The downl
 - The tabs have no borders. The chosen tab and its panel are one surface, with a blue line on top.
 - Buttons are icons of `lucide-react`, with a tooltip for the mouse and the keyboard (`web/src/shared/IconButton.tsx`). "Fit" and "Upload a GeoTIFF" stay as text.
 - The new button "Add to the layers" replaces the click on a row in the tab Images.
+- A double-click on a layer zooms to it, as "Zoom to layer" does. It also works for a hidden layer, and not on the checkbox or the buttons of the row.
 - The sidebar slides in 0.25 seconds. The map now draws at once when its size changes, so that no empty strip shows during the slide.
 
-Checks: 370 web tests, lint and the build pass. No Go file changed. In the browser: the tooltips, the new button, a click on a name (does nothing), the order with the keyboard, 375 pixels width, and the slide at five fixed moments in both directions. **Not checked:** how smooth the slide looks at full speed, because the browser of the test drew only one frame per second. These changes had no separate review.
+Checks: 373 web tests, lint and the build pass. No Go file changed. In the browser: the double-click, the tooltips, the new button, a click on a name (does nothing), the order with the keyboard, 375 pixels width, and the slide at five fixed moments in both directions. **Not checked:** how smooth the slide looks at full speed, because the browser of the test often drew only one frame per second. These changes had no separate review.
