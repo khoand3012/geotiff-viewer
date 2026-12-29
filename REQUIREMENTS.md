@@ -78,6 +78,29 @@ If sources disagree, the code wins, then this document, then the research report
 | Settings | All settings of the app are in the file `.env` in the project folder: `ADDR`, `DATA_DIR`, `WEB_DIR`, `BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `BASEMAP_VECTOR_URL`, `MAX_FILE_MB`, `GDAL_TIMEOUT`. The server program has no command-line options. An environment variable wins over `.env`, and `.env` over the default. A wrong value or an unknown name in `.env` stops the start. Paths are written in the Linux form, with `/`. Git keeps `.env.example`, not `.env` | Chosen by the project owner |
 | The link of the basemap credit | Opens in a new tab, so that the image stays open | Chosen by the project owner |
 
+**Decided on 29 December 2026** (display settings of a layer). The full rules are in [the display settings design](docs/GEO-32/GEO-32-display-settings-design.md). It is built.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Method | The server makes the tiles with GDAL. The settings are in the tile address. A change shows after the control is released. No WebGL | Chosen by the project owner |
+| Saving | Only for the open layer. Lost when the viewer closes. The thumbnail, the plain picture and other users see no change | Chosen by the project owner |
+| Scope | Bands and range, colour ramp and classes, colours for codes, hillshade | Chosen by the project owner |
+| Colours for one band | A lookup table in the VRT, not `gdaldem color-relief` | `color-relief` loses masks that are not NoData. The lookup table keeps the mask |
+| Hillshade | Made for each tile, with a margin of 1 pixel. No saved file | A saved file needs disk space for each light direction |
+| Images that are not on the map | No settings | They have no tiles |
+| Old displays | At most 10 for each image. The one that was used longest ago is deleted | Everything can be made again from the address |
+
+Known limits of the display settings (more in [the design](docs/GEO-32/GEO-32-display-settings-design.md)):
+
+- A Float64 value very near a class limit can be in the next class. Codes above about 8 million can get a wrong colour.
+- A diverging ramp with quantiles has its neutral colour at the middle class, not at the middle value.
+- A band with only a few fractional values also says `More than 256 different values`.
+- "Colour" starts with bands 1, 2, 3 when only colour tags name the colours.
+- A scale or offset of the band is not used.
+- NaN or infinite elevation that is not declared as NoData leaves transparent spots. A real elevation of −99999 counts as no data.
+- In a file with an internal mask and an alpha band, pixels that only the alpha hides count in the numbers of a band.
+- Hillshade of an image with many control points is slow.
+
 **Assumptions, used unless the project owner changes them:**
 
 | Question | Assumption |
@@ -94,12 +117,13 @@ If sources disagree, the code wins, then this document, then the research report
 | Upload, one file at a time | Zoom with two fingers on a touch screen, on the plain picture | Login and permissions |
 | List with thumbnails | Several files at once | Editing or analysis, such as NDVI |
 | Whole image in a modal | Restore or permanently delete an image | Search and STAC catalogue |
-| Clear error messages | Choose which bands to show | Other formats |
+| Clear error messages | | Other formats |
 | Delete button that hides an image | | |
 | Zoom and pan to full detail | | |
 | An image with a position on a world map | | A map of all images at once, choosing a CRS, satellite or offline basemaps |
 | Several images as layers on one map | | Opacity, renaming, groups, saved projects |
 | Upload, download and delete in the viewer | | |
+| The user chooses how the values of a layer become colours: bands, range, ramp, classes, codes, hillshade | | Saved or shared display settings, own colour ramps, gamma, calculations between bands |
 
 ## 4. User stories
 
@@ -220,6 +244,27 @@ In the tab Images:
 
 A failed upload, download or delete shows a toast at the bottom right of the screen, on the list page and in the viewer. It has the name of the file, and for an upload the reason. It stays until the user closes it, starts that download or delete again or any new upload, or deletes the image. The messages in the tab Images and on the list page stay too. A refused file, such as a wrong file type, has no toast.
 
+### Story 9: Choose how a layer looks
+As a user, I want to choose how the values of an image become colours, so that I can see what is in the data.
+
+- [ ] A layer starts with "Automatic" and looks as before.
+- [ ] I can choose the type, bands and range of a layer, and the map shows them after I release the control.
+- [ ] I can show one band with a colour ramp, smooth or in classes, and the legend agrees with the map.
+- [ ] I can give each code its own colour, and no other colours appear on the map.
+- [ ] I can show elevation as hillshade, with no visible tile borders.
+- [ ] Transparent parts stay transparent in every type.
+- [ ] One setting has the same colours in all tiles and at all zooms. (Zoomed-out tiles of a smooth ramp mix colours.)
+- [ ] The thumbnail, other users and the plain picture do not change.
+- [ ] A wrong setting or a failure gives one clear message, and the map keeps the old display.
+
+In the tab Layers:
+
+- Each row has the button "Display", and its menu has the entry "Display". Both are disabled for a layer that is not on the map. They open a panel in place of the list. "←" and Escape go back, and the viewer stays open.
+- The types are "Automatic", "Colour" (for 2 bands or more), "Grey", "Colour ramp", "Codes" and "Hillshade". "Reset" goes back to "Automatic".
+- Grey, colour ramp and codes have a legend below the row.
+- A change goes on the map even when the panel is closed. A failure is then shown in the row of the layer.
+- The messages are those of [the design](docs/GEO-32/GEO-32-display-settings-design.md).
+
 ## 5. How to display the image
 
 These rules apply to both the thumbnail and the large picture. They were tested on the files in section 9.
@@ -241,6 +286,25 @@ These rules apply to both the thumbnail and the large picture. They were tested 
 
 The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows all of it, but not all its detail. When the user zooms in, the server cuts the visible area from the original file. This cut has at most 2048 pixels on its longest side, and uses the bands and brightness of the large picture.
 
+### Display settings of a layer
+
+The rules above are the type "Automatic". The user can choose another type for a layer on the map:
+
+| Type | The user chooses | How a value becomes a colour |
+| --- | --- | --- |
+| Colour | A band for red, green and blue. Range | Each band from black to full colour over its range |
+| Grey | Band. Range | From black to white over the range |
+| Colour ramp | Band. Range. Ramp (`grey`, `viridis`, `magma`, `cividis`, `RdBu`, `BrBG`), reverse. Smooth, or 3 to 9 classes with equal intervals or quantiles. For `RdBu` and `BrBG` a middle value, 0 at the start | Mixed between the colours of the ramp, or one colour for each class |
+| Codes | Band. A colour for each code | Each code its own colour. A value that is not in the list is light grey, "Other" |
+| Hillshade | Band. Direction of the light (0–360, start 315), height (0–90, start 45), exaggeration (0.1–100, start 1) | Light and shadow from the elevation, taken as metres |
+
+- **Range:** 2–98% (start), min–max, mean ± 2 SD, or fixed. One range is used for all tiles.
+- **Automatic numbers are rounded** to about a thousandth of the range, never more coarsely than whole numbers.
+- **Classes:** a limit belongs to the lower class. The highest class has no upper limit. Equal quantiles are joined, so there can be fewer classes. With fewer than 2 classes the band has the middle colour.
+- **Codes:** only for a band of whole numbers with at most 256 different values.
+- **Numbers of a band:** NoData, masked pixels, NaN and infinite values are left out. Min, max, mean and SD are from all pixels. 2–98%, quantiles and the list of codes are from the small version, at most 2048 pixels, so they are estimates for large images.
+- **Transparency:** as in rule 3, in every type.
+
 ## 6. Proposed design
 
 | Part | Choice | Why |
@@ -257,6 +321,8 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 | Brightness | Go calculates the percentiles, and `gdal_translate -scale` applies them | GDAL has no direct option for a 2nd to 98th percentile stretch |
 | Create WebP | `gdal_translate`, and `gdalwarp` for map tiles | Go's own packages cannot write WebP |
 | Map tiles | `gdalwarp`, and `gdaltransform` to check the position | Reprojects to Web Mercator |
+| Colours of a display | A lookup table in a VRT | Keeps the mask of the file |
+| Hillshade | `gdaldem hillshade` | GDAL's own method |
 | Image details | SQLite, with the `modernc.org/sqlite` driver | No server to set up, and no C compiler needed. Can move to PostgreSQL later |
 | Files | A local `data/` folder, not in Git | Simple. Can move to object storage later |
 
@@ -323,6 +389,30 @@ It uses the largest level whose pixels are not larger than the pixels of the til
 
 `EMPTY_DIR` is on for every command that opens the upload, directly or through a VRT.
 
+### GDAL commands for the display settings
+
+Added on 29 December 2026. The server now needs `gdaldem` too, and does not start without it. Every command that opens the upload, directly or through a VRT, has `EMPTY_DIR`, and one that opens it directly has `-if GTiff`.
+
+**Numbers of a band.** Calculated on the first request, and saved in `data/images/{id}/bands/{band}.json`.
+
+1. `gdal_translate -ot Float64 -oo OVERVIEW_LEVEL=NONE -b N -b mask,N [-outsize ...]`, then to raw values (`-of ENVI`): the small version. Go calculates 2–98% and the codes from it. The overviews of a file are not used, because averages are values that are in no pixel.
+2. `gdal_translate -of VRT -b N -mask mask,N`, then `gdalinfo -json -stats` on that VRT: min, max, mean and SD of all pixels.
+
+The mask in both steps is the alpha band when the file has one, `N` is another band and the mask of `N` is not one for the whole file. For a declared NoData value or an alpha mask, the VRT of step 2 turns NoData and infinite values into NaN with GDAL's pixel function `reclassify`. Other bands get this only when the first run gives no finite numbers. Step 1 leaves out the declared NoData value, NaN and infinite values in Go.
+
+**Files of a display**, in `data/images/{id}/displays/{key}/`. The key is a hash of the settings.
+
+- `level-K.vrt`: as in `map/`, with the bands of the display and the mask of its first band. Go replaces the scale of bands 1 to 3 with a lookup table (`<LUT>`). Codes use `-oo OVERVIEW_LEVEL=NONE`.
+- `picture.tif`: the display with at most 2048 pixels on its longest side. `base.vrt` is this picture with the position of the image.
+
+One tile is the command of the map. Classes and codes use `-co LOSSLESS=YES` in place of the quality, and always `-r near`, so that no new colours appear.
+
+**Hillshade.** The level files and `picture.tif` hold the elevation as Float32, not colours. One tile is three commands:
+
+1. `gdalwarp -ot Float32 -dstnodata -99999 -et 0 ... -ts 514 514` (`bilinear`, or `average` from `base.vrt`): the tile and 1 pixel around it.
+2. `gdaldem hillshade -compute_edges -az ... -alt ... -z ... -s FACTOR`. `FACTOR` is the cosine of the latitude of the image centre, or 1 for an image without a real place.
+3. `gdal_translate -srcwin 1 1 512 512 -b 1 -b 1 -b 1 -b mask,1` to WebP.
+
 ### API
 
 | Method and path | Does | Success | Errors |
@@ -337,7 +427,9 @@ It uses the largest level whose pixels are not larger than the pixels of the til
 | `GET /api/images/{id}/file` | The original file, unchanged, as a download with its original name. Answers ranges and `HEAD` | 200, 206 for a range | 404 |
 | `GET /api/images/{id}/region?x=&y=&width=&height=` | WebP of one area, given in pixels of the original image. Longest side 2048 pixels at most, never enlarged | 200 | 400 the area is missing or not inside the image, 404 |
 | `GET /api/images/{id}/map` | Says if the image can be placed on the map, and where | 200, also for an image that cannot be placed | 404 `Image not found.` |
-| `GET /api/images/{id}/tiles/{z}/{x}/{y}` | One map tile: WebP, 512 × 512 pixels, transparent outside the image | 200 | 400 `This map tile does not exist.`, 404 (see below) |
+| `GET /api/images/{id}/tiles/{z}/{x}/{y}` | One map tile: WebP, 512 × 512 pixels, transparent outside the image. Display settings can follow in the address | 200 | 400 `This map tile does not exist.` or `These display settings are not valid.`, 404 (see below) |
+| `GET /api/images/{id}/bands/{band}` | Numbers of one band, from 1: `min`, `max`, `mean`, `stddev`, `low` and `high` (2nd and 98th percentile), `codes` (a list, or null) | 200 | 404 `Image not found.`, or `Not found.` for an unknown band; 422 `This band has no values.` |
+| `GET /api/images/{id}/display?...` | Checks the settings, makes the files, and answers with the tile address and the legend | 200 | 400 `These display settings are not valid.`, 404 `Image not found.`, or `Not found.` for an image that is not on the map |
 
 Any request can also return 500, for a GDAL time limit or an unexpected error. Every error has a clear message.
 
@@ -347,6 +439,14 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 - `/map` for other images: `{"placed": false, "reason": ...}`. The reasons are `not_convertible`, `outside_map` and `crosses_180`. `no_position` is used for a CRS in degrees without a position. `no_crs`, `local_crs` and `no_position` also stay the reason when such an image cannot be converted.
 - Tiles use the normal web map numbering (`y` = 0 in the north), with 512-pixel tiles. 400: a value is not a whole number, the zoom is outside `min_zoom` to `max_zoom`, or the number is outside the grid. 404 `This map tile does not exist.`: the tile does not touch the extent, or the image is not placed. 404 `Image not found.`: unknown or hidden image.
 - A tile with status 200 has `Cache-Control: private, max-age=31536000, immutable`.
+
+**The display addresses** ([full rules](docs/GEO-32/GEO-32-display-settings-design.md)):
+
+- The settings are query parameters, the same for `/display` and for a tile: `type` (`rgb`, `grey`, `ramp`, `codes`, `hillshade`), `band` (three times for `rgb`), `min` and `max` (`rgb`, `grey`, `ramp`), `ramp`, `reverse=1`, `limits=100,300` (classes), `color=1:440154` (once for each code), `azimuth`, `altitude` and `z` (hillshade).
+- `/display` also takes `classes` and `mode` (`equal`, `quantile`) in place of `limits`. The tile address of the answer always has the limits.
+- The answer is `{"tiles": "...&type=...", "legend": {"kind": "ramp", "entries": [{"value": 80, "color": "#440154"}, ...]}}`. `kind` is `ramp`, `classes` or `codes`. The value of the highest class and of "Other" is null. `rgb` and `hillshade` have `"legend": null`.
+- A tile with settings has the checks of `/display`. A tile without them does not change. A tile address gives the same picture for ever.
+- All values are parsed as numbers or found in a fixed list. No text from the address goes into a command, a file name or a VRT.
 
 ### Image record
 
@@ -402,6 +502,8 @@ On the map, the first six files give:
 | `scene_c_utm.tif` | Near 121.06° east, 14.77° north |
 
 The automated tests make small files with a colour table: 8-bit, 16-bit, with NoData, with an internal mask, and wider than 2048 pixels. Expected result: the colours of the table in the thumbnail, the large picture and zoom.
+
+For the display settings, the automated tests make other small files. Expected result: known values have their colours; classes and codes have only their own colours, also with averaged overviews for codes; NoData, an internal mask and an alpha band stay transparent; a hillshade tile differs from one large hillshade by at most 1 of 255.
 
 Also test: a text file renamed to `.tif` (rejected), a file over the limit (rejected), the same file uploaded twice (two entries), and an upload cancelled halfway (no entry).
 

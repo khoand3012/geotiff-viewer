@@ -1,6 +1,6 @@
 # Display settings of a layer: design
 
-Status: **approved by the owner**, 29 December 2026, with an icon for the button "Display". Epic: GEO-32. Based on [the research](../GEO-1/GEO-31/GEO-31-raster-display-types-research.md).
+Status: **Built**, 29 December 2026. Approved by the owner on the same day, with an icon for the button "Display". Epic: GEO-32. Based on [the research](../GEO-1/GEO-31/GEO-31-raster-display-types-research.md).
 
 ## Intent
 
@@ -69,10 +69,14 @@ A layer row gets an icon button with a palette (`Palette` of `lucide-react`) and
 | **Hillshade** | Band. Direction of the light (0–360, start 315), height of the light (0–90, start 45), exaggeration (0.1–100, start 1) |
 
 - **Range:** 2–98% (start), min–max, mean ± 2 SD, or fixed. The two fields always show the numbers. If the user changes one, the range becomes "Fixed".
+- **Rounding:** automatic ranges are rounded in the page (`rangeOf`), to a step of 10^(floor(log10(span)) − 3) and never more coarsely than whole numbers. So the field, the address and the legend have the same number. The legend rounds class limits **down**, with the same step: the value above a label must be in the next class. Typed numbers are not rounded.
 - **Ramps:** grey, viridis, magma and cividis (sequential), RdBu and BrBG (diverging). No rainbow ramp, because it shows borders that are not in the data.
 - **Legend:** below the row in the list, for grey, ramp, classes and codes. The legend of a ramp has its lowest and highest value, and classes have their limits. If the name of the band is known, it is shown. The app does not know the unit, so it shows none.
 - **When it is applied:** when a list changes, a slider is released, or a field is left or Enter is pressed. Not while the slider moves.
 - **Reset** goes back to Automatic.
+- **Changed code colours and the light** stay with the layer until "Reset", also after another type, "Automatic" included.
+- **Start colours of codes:** the 8 colours of ColorBrewer "Dark2", then lighter steps of them. 256 codes have 256 different colours.
+- **The request belongs to the layer**, not to the panel. Closing the panel does not end it. It ends for a newer change, "Reset", the removal of the layer or the closing of the viewer.
 - A layer that is removed and added again starts with Automatic.
 
 ### Messages
@@ -80,10 +84,11 @@ A layer row gets an icon button with a palette (`Palette` of `lucide-react`) and
 | Case | Text |
 | --- | --- |
 | The settings are being prepared | `Loading…` in the panel. The map keeps the old display |
-| It fails | `This display could not be made. Please try again.` The map keeps the old display |
+| It fails | `This display could not be made. Please try again.` The map keeps the old display. While the panel is closed, the message is in the row of the layer |
+| The exaggeration is not from 0.1 to 100 | `The exaggeration must be from 0.1 to 100.` Nothing is sent |
 | Min is not lower than max | `The minimum must be lower than the maximum.` Nothing is sent |
 | Too many values for codes | The type is disabled, with `More than 256 different values` |
-| All pixels have the same value | `This band has only one value.` It is drawn in the middle colour |
+| All pixels have the same value | `This band has only one value.` Grey and a colour ramp draw it in the middle colour |
 
 ## How it works on the server
 
@@ -92,22 +97,31 @@ A layer row gets an icon button with a palette (`Palette` of `lucide-react`) and
 | Setting | Calculation | Source of the values |
 | --- | --- | --- |
 | Min–max, mean ± 2 SD | `gdalinfo -stats` | All pixels. 1.8 s for the large test file. An estimate made the SD 17% too low |
-| 2–98%, quantiles | `domain.Percentiles`, as now | The small version, at most 2048 pixels |
+| 2–98% | `domain.Percentiles`, as now | The small version, at most 2048 pixels |
+| Quantiles | `domain.QuantileLimits` | The values of the small version that are in the range |
 | Equal intervals | `min + i × (max − min) / n` | The range |
 | Diverging | `m` is the larger distance from the middle value to min and to max. The range is middle − m to middle + m | The range |
 | Codes | The different values | The small version. A rare code can be missed: it is grey, and the legend has the line "Other" |
 
 - A limit belongs to the lower class, as in QGIS. The highest class has no upper limit.
-- The numbers are calculated once for each band and kept in `bands/{n}.json`.
+- Equal quantiles are joined, and a limit with no value above it is left out. A band that is mostly its highest value keeps one limit: the largest value below the highest. With fewer than 2 classes there are no limits, the range becomes one value and the band has the middle colour.
+- The page calculates the ranges, also the diverging one. The server calculates the class limits.
+- The numbers of a band are calculated once and kept in `bands/{n}.json`. The values for quantiles are not saved.
 - NoData, masked pixels, NaN and infinite values are left out. Undeclared NaN gets the lowest colour, which is the known limit of today.
+
+### How the numbers of a band are read
+
+- **Mask:** the alpha band when the file has one, the asked band is another and its mask is not one for the whole file (`PER_DATASET`, for example an internal mask). Else the mask of the band. Only an alpha above 0 counts.
+- **Small version:** `gdal_translate` to Float64, without overviews (for every type, because averages are values that are in no pixel). Go leaves out the declared NoData value, NaN and infinite values: GDAL's mask does not always have the NoData.
+- **All pixels:** `gdalinfo -json -stats` on a VRT of the one band. Saved statistics of the file are removed from the VRT first, and the unrounded `STATISTICS_*` metadata is read. GDAL does not leave out infinite values, and for most types it uses only one of the mask and NoData. So for a declared NoData value or an alpha mask, the VRT turns NoData and infinite values into NaN with the pixel function `reclassify`. Other bands get this, and a second run, only when a number is not finite or no value is found.
 
 ### Files
 
-Each display has a folder `data/images/{id}/displays/{key}/`. The key is a hash of the settings.
+Each display has a folder `data/images/{id}/displays/{key}/`. The key is a hash of the settings. For hillshade it uses only the type and the band: the files do not depend on the light.
 
 | File | Content |
 | --- | --- |
-| `level-K.vrt` | As in `map/`, with the bands, mask and range of the display. For ramp and codes, bands 1 to 3 are the same source band, each with a `<LUT>` |
+| `level-K.vrt` | As in `map/`, with the bands and range of the display and the mask of its first band (of the automatic picture, when that is the alpha band). For ramp and codes, bands 1 to 3 are the same source band, each with a `<LUT>` |
 | `picture.tif` | The display with at most 2048 pixels on its longest side, for zoomed-out tiles. Not `preview.webp`: that has the automatic colours |
 | `base.vrt` | `picture.tif` with the position of the image |
 
@@ -129,7 +143,7 @@ GDAL mixes linearly between the entries of a LUT and keeps the end colours outsi
 
 All three were tested with GDAL 3.13.4 on small files, and each pixel had the expected colour.
 
-**A trap:** GDAL leaves the scale out of the VRT when the range is the same before and after (0–255 to 0–255). Then there is nothing to replace. So the VRT of a display is always made with the range 0–1 for each picture band, and the new function `gdal.SetVRTLookup` returns an error if it does not find the element in each band.
+**A trap:** GDAL leaves the scale out of the VRT when the range is the same before and after (0–255 to 0–255). Then there is nothing to replace. So the VRT of a display is always made with the range 0–1 for each picture band, and the new function `gdal.SetVRTLookup` returns an error if it does not find the element in each band. It also removes the colour table of the file from these bands.
 
 **Codes and overviews:** the small copies in a file can be averages. Then GDAL reads codes that do not exist: a test file with only 1 and 9 gave 4, 5 and 6. So everything that is read for codes, also the list of the codes, uses `-oo OVERVIEW_LEVEL=NONE`, which GDAL keeps in the VRT. The same test then gave 1 and 9. This reads more of a large file.
 
@@ -169,7 +183,7 @@ The numbers for the panel. The first call can take some seconds for a large file
 }
 ```
 
-`low` and `high` are the 2nd and 98th percentile. `codes` is a list of whole numbers, or null when the band has other values or more than 256. 404 for an unknown image or band. 422 `This band has no values.` when every pixel is NoData. The panel shows the same text.
+`low` and `high` are the 2nd and 98th percentile (the lowest and highest value when the small version misses every value). `codes` is a list of whole numbers, or null when the band has other values or more than 256. 404 for an unknown image or band. 422 `This band has no values.` when every pixel is NoData. The panel shows the same text.
 
 ### `GET /api/images/{id}/display?…`
 
@@ -181,6 +195,8 @@ Checks the settings, makes the files and answers with what to draw:
   "legend": {"kind": "ramp", "entries": [{"value": 80, "color": "#440154"}, {"value": 716, "color": "#fde725"}]}
 }
 ```
+
+The example is shortened: a smooth ramp has one entry for each colour of the ramp. The `kind` is `ramp` (also for grey), `classes` or `codes`. The value of the highest class and of "Other" is null. `rgb` and `hillshade` have `"legend": null`.
 
 The page asks for this first, and changes the map only after the answer. So a wrong setting gives one message, not many failed tiles.
 
@@ -196,7 +212,7 @@ The page asks for this first, and changes the map only after the answer. So a wr
 
 The request may have `classes=5&mode=quantile` in place of `limits`. The answer always has the real limits in the tile address. So an address gives the same picture for ever, and the browser can keep it for one year as now.
 
-**Errors:** 400 `These display settings are not valid.` for an unknown name, a missing or wrong value or a band that does not exist. 404 for an unknown image, or one that is not on the map. Tiles with settings have the same checks. Tiles without settings do not change.
+**Errors:** 400 `These display settings are not valid.` for an unknown name, a missing or wrong value or a band that does not exist. 404 for an unknown image, or one that is not on the map (for a tile: `This map tile does not exist.`). Tiles with settings have the same checks. Tiles without settings do not change.
 
 **Safety:** all values are parsed as numbers or found in a fixed list. No text from the address goes into a command, a file name or a VRT.
 
@@ -205,14 +221,14 @@ The request may have `classes=5&mode=quantile` in place of `limits`. The answer 
 | Part | Change |
 | --- | --- |
 | `internal/domain` | New: the settings and their checks, ramps, class limits, legend, LUT entries. No GDAL, so easy to test |
-| `internal/gdal` | `Hillshade`, `SetVRTLookup`, statistics in `Info`, lossless WebP |
-| `internal/raster` | The files of a display, and its tiles. `writeVRTs` is used for both |
+| `internal/gdal` | `Hillshade`, `SetVRTLookup`, `Statistics`, lossless WebP |
+| `internal/raster` | The files of a display, and its tiles. `writeLevels` is used for both |
 | `internal/service` | Band numbers, display, tiles with settings, the limit of 10 |
 | `internal/api` | Two new addresses, and settings for tiles |
 | `web/src/image/sidebar` | The panel, the legend, and the display of each layer in `layers.ts` |
 | `web/src/image/map` | A new tile address for a layer, without a new layer |
 
-The colours of viridis, magma and cividis are from Matplotlib, and those of RdBu and BrBG from ColorBrewer. ColorBrewer has the Apache License 2.0. The plan says where to name them.
+The [README](../../README.md#colours) names the sources of the colours.
 
 ## Order of the work
 
@@ -253,6 +269,15 @@ Each step can be used alone. The plan makes tickets from them.
 - Settings cannot be saved or shared.
 - No value under the mouse.
 - For Float64 data with a very narrow range (for example 1000.000001 to 1000.000003), GDAL calculates the lookup table with less precision.
+- A Float64 value very near a class limit can be in the next class.
+- A diverging ramp with quantiles has its neutral colour at the middle class, not at the middle value.
+- Codes above about 8 million can get a wrong colour.
+- A band with only a few fractional values also says `More than 256 different values`.
+- "Colour" starts with bands 1, 2, 3 when only colour tags name the colours.
+- A scale or offset of the band is not used.
+- NaN or infinite elevation that is not declared as NoData leaves transparent spots. A real elevation of −99999 counts as no data.
+- In a file with an internal mask and an alpha band, pixels that only the alpha hides count in the numbers of a band.
+- Hillshade of an image with many control points is slow.
 
 ## Documents to correct
 

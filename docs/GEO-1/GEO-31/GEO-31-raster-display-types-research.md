@@ -128,13 +128,15 @@ Equal intervals are easy to read, but most pixels can be in one class. Quantiles
 | Multiband, grey | `gdal_translate -b … -scale_1 MIN MAX 0 255 -ot Byte` | The app does this now |
 | Rescale | The same `-scale` | It does not cut the values itself: `Byte` output does. For another output range, add `-exponent 1` [V: [gdal_translate](https://gdal.org/programs/gdal_translate.html)] |
 | Percentiles, quantiles | Our Go code, `domain.Percentiles` | `gdalinfo -stats` gives min, max, mean and SD, but no percentiles |
-| Pseudocolour | `gdaldem color-relief -alpha -of VRT in ramp.txt out.vrt` | Mixes the colours linearly [V: [gdaldem](https://gdal.org/en/stable/programs/gdaldem.html)] |
+| Pseudocolour | A lookup table (`<LUT>`) in the VRT. **Not** `gdaldem color-relief`, see below | Mixes the colours linearly |
 | Classes | The same, with each limit written twice (below) | |
 | Unique values, table in the file | `gdal_translate -expand rgb` | The app does this now |
-| Unique values, our own colours | `gdaldem color-relief -exact_color_entry -alpha` | Other codes become transparent. Without `-alpha` they become black [V] |
+| Unique values, our own colours | A lookup table in the VRT, as above | `gdaldem color-relief -exact_color_entry` loses masks too |
 | Hillshade | `gdaldem hillshade -az 315 -alt 45 -z 1` | No VRT output. Needs neighbours |
 
-**Pseudocolour as a VRT works.** The VRT was made once in 0.2 s. Then one `gdalwarp` made a 512-pixel WebP tile in 0.3 s. NoData was transparent with the line `nv 0 0 0 0`. [T]
+**Correction, 29 December 2026: `gdaldem color-relief` is not our method.** It loses masks that are not NoData: masked areas got colours. The app uses a lookup table in the VRT, which keeps the mask. See [the display settings design](../../GEO-32/GEO-32-display-settings-design.md#lookup-tables). [T]
+
+A `color-relief` VRT was fast: made once in 0.2 s, then one `gdalwarp` made a 512-pixel WebP tile in 0.3 s. NoData was transparent with the line `nv 0 0 0 0`. This test had no other kind of mask. [T]
 
 **Do not use `-nearest_color_entry` for classes.** It takes the closest entry, so the limits are halfway between the entries. [V] Write each limit twice instead. This gave exactly the expected number of pixels in each class: [T]
 
@@ -148,7 +150,7 @@ nv         0   0   0   0
 9000      200 200 200
 ```
 
-This follows the QGIS rule: the value 300 belongs to the lower class. The small step must be larger than the precision of the data type. [I]
+A lookup table takes the same pairs of entries. This follows the QGIS rule: the value 300 belongs to the lower class. The small step must be larger than the precision of the data type. [I]
 
 **Use lossless WebP for classes and codes.** With quality 80, a tile with 3 class colours had 80 different values in its red band. With `-co LOSSLESS=YES` it had 3, in a file of only 1 KB. [T] Our palette images use quality 80 now, so their colours are probably also not exact. [I]
 

@@ -7,6 +7,7 @@ A local web app for GeoTIFF images. You can:
 - open a whole image over the list (Ctrl+click opens it in a new browser tab),
 - see where that image is, on a world map,
 - zoom in and move around that image, down to single pixels of the original file,
+- choose how the values of an image on the map become colours,
 - put several images on top of each other as layers, hide them and change their order,
 - download the original file,
 - remove an image from the list.
@@ -24,7 +25,7 @@ The commands are for PowerShell on Windows. Run them in the project folder.
 | GDAL | tested with 3.13.4 from OSGeo4W | `gdalinfo --version` |
 | GNU Make (optional) | tested with 4.4.1, from `winget install ezwinports.make` | `make --version` |
 
-The server needs four GDAL tools on the PATH: `gdalinfo`, `gdal_translate`, `gdalwarp` and `gdaltransform`. It does not start without them. If `gdalinfo --version` fails, find the `bin` folder of OSGeo4W, for example `C:\OSGeo4W\bin`. Add it to the `Path` variable in the Windows environment variables. Then open a new terminal.
+The server needs five GDAL tools on the PATH: `gdalinfo`, `gdal_translate`, `gdalwarp`, `gdaltransform` and `gdaldem`. It does not start without them. If `gdalinfo --version` fails, find the `bin` folder of OSGeo4W, for example `C:\OSGeo4W\bin`. Add it to the `Path` variable in the Windows environment variables. Then open a new terminal.
 
 ## Build and run
 
@@ -109,8 +110,9 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 
 - The checkbox shows or hides a layer. "×" removes the layer and keeps the image.
 - Drag a row by its handle to change the order, with the mouse, a finger or the keyboard.
-- A right-click on a row, the menu key or Shift+F10 opens "Zoom to layer" and "Properties". A double-click on a row also zooms to its layer.
+- A right-click on a row, the menu key or Shift+F10 opens "Zoom to layer", "Display" and "Properties". A double-click on a row also zooms to its layer.
 - "Fit" shows the whole top layer that is switched on.
+- The palette button of a row, "Display", chooses how a layer looks: colour of 3 bands, grey, a colour ramp or classes, a colour for each code, or hillshade. "Automatic" is how it looks at first. The settings are lost when the viewer closes. See [Story 9](REQUIREMENTS.md#story-9-choose-how-a-layer-looks).
 
 **Images** lists your uploaded images.
 
@@ -118,6 +120,13 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 - "Upload a GeoTIFF", or drop a file anywhere on the viewer. The upload starts at once, one file at a time. It continues when you close the viewer.
 - "Download" saves the original file under its original name. In Chrome and Edge, on `localhost` or over HTTPS, the browser asks for the place. In other cases it is a normal download, and the browser's settings decide.
 - "Delete" hides the image and removes its layer.
+
+## Colours
+
+| Colours | Source |
+| --- | --- |
+| Ramps viridis, magma and cividis | [Matplotlib](https://matplotlib.org/) |
+| Ramps RdBu and BrBG, and the start colours of codes (Dark2) | [ColorBrewer](https://colorbrewer2.org/), Apache License 2.0 |
 
 ## Development
 
@@ -233,8 +242,9 @@ ADDR=0.0.0.0:8080
 - A web page open in your browser can add files to the app. This is not blocked. Add a check before any production use.
 - There is no limit on the number of pixels. A small harmful file can use much time or memory. Each GDAL command stops after 60 seconds (`GDAL_TIMEOUT`).
 - On the plain picture, zoom with two fingers on a touch screen (pinch zoom) is not included. Use the "+" and "−" buttons.
-- 8-bit values are shown as they are. A low-contrast image stays low-contrast.
-- If the file does not say which bands are red, green and blue, the app uses the first three.
+- At first, 8-bit values are shown as they are. A low-contrast image stays low-contrast until you choose a range in "Display".
+- If the file does not say which bands are red, green and blue, the app uses the first three. You can choose others in "Display".
+- The display settings have limits of their own, see [the design](docs/GEO-32/GEO-32-display-settings-design.md#known-limits).
 - An image with a colour table that was uploaded before colour tables were supported stays grey. Upload the file again to see its colours.
 - NaN ("not a number") values that the file does not declare as NoData appear black, not transparent.
 - Files with complex numbers are rejected.
