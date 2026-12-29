@@ -28,11 +28,18 @@ Run only the checks of the part that changed:
 - Do not repeat a check on files that did not change since it passed.
 - Within the part that changed, leave out nothing.
 
+## Names of the documents
+All documents of an epic are in one folder, with a subfolder for each ticket: `docs/<epic ID>/<ticket ID>/<ticket ID>-<name>-<kind>.md`, for example `docs/GEO-2/GEO-16/GEO-16-gdal-package-plan.md`.
+
+- The IDs are from the Paca board. The ticket is the story, task or bug that the document is about. If it is about several tickets, use the epic ID and leave out the subfolder: `docs/<epic ID>/<epic ID>-<name>-<kind>.md`.
+- The kind is `design`, `plan`, `task-N-report`, `summary` or `research`.
+- Write the date in the document, not in its name.
+
 ## 1. Design and plan
 1. Read CLAUDE.md, REQUIREMENTS.md and the code that the work touches.
 2. Show two or three approaches with a recommendation. The owner chooses.
-3. Write the design to `docs/superpowers/specs/YYYY-MM-DD-<name>-design.md`. **Wait for approval.**
-4. Write the plan to `docs/superpowers/plans/YYYY-MM-DD-<name>.md`, with Global Constraints, Review Focus, and tasks with interfaces, test-first steps and a commit message. **Wait for approval.**
+3. Add the epic to the Paca board, or find it there. Write the design to `docs/<epic ID>/<ticket ID>/<ticket ID>-<name>-design.md`, with its date. **Wait for approval.**
+4. Write the plan to `docs/<epic ID>/<ticket ID>/<ticket ID>-<name>-plan.md`, with its date, Global Constraints, Review Focus, and tasks with interfaces, test-first steps and a commit message. **Wait for approval.** Then add one item for each task to the board.
 
 When existing behaviour must stay the same, the first task records it (a golden file, or a copy of the old program), and a later task compares the old and the new.
 
@@ -43,7 +50,7 @@ When existing behaviour must stay the same, the first task records it (a golden 
 - Read the plan once for tasks that contradict each other.
 
 ## 3. For each task
-1. Note the current commit as BASE. Start one `implementer`. Give it: the brief, the branch, the temporary folder, facts from earlier tasks that the brief cannot know, and the report path `docs/reports/<name>-task-N-report.md`.
+1. Note the current commit as BASE. Start one `implementer`. Give it: the brief, the branch, the temporary folder, facts from earlier tasks that the brief cannot know, and the report path `docs/<epic ID>/<ticket ID>/<ticket ID>-<name>-task-N-report.md`.
 2. When it reports, check the result yourself: `git status`, the diff, and the tests or files that prove the main claim.
 3. Start a `task-reviewer` with the brief, the report, the range BASE..HEAD, a temporary folder and the main questions for this task. Do not tell it what to ignore.
 4. Critical or Important findings: resume the same `implementer` with them, then let a `task-reviewer` check only the fixes. After three rounds without success, stop and ask the owner.
@@ -58,7 +65,7 @@ Do not ask the owner "shall I continue?" between tasks. Give a short status when
 1. Run the checks for everything that the branch changed yourself, on the last commit (see "Which checks to run"). If the change can be seen in the app, look at it in the browser, on another port than 8080 and with a temporary `DATA_DIR`.
 2. Start one `branch-reviewer` with the range, the plan, the design, the reports and the decisions from the ledger.
 3. Give all its findings to one `implementer`. Then one `task-reviewer` checks the fixes. There is no second round: tell the owner about what is still open.
-4. Write `docs/reports/<name>-summary.md`: what was built, the checks and results, what was not checked, the decisions with their cost if wrong, open points. Commit it.
+4. Write `docs/<epic ID>/<ticket ID>/<ticket ID>-<name>-summary.md`: what was built, the checks and results, what was not checked, the decisions with their cost if wrong, open points. Commit it.
 5. Delete the work folder of this plan.
 6. Report to the owner, with the decisions and open points. Then ask: merge into `main`, open a pull request, or keep the branch.
 

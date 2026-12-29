@@ -45,10 +45,10 @@ If sources disagree, the code wins, then this document, then the research report
 | Network access | The default address of the server program is this computer only (`127.0.0.1:8080`). Set `ADDR=0.0.0.0:8080` in `.env` to open the app to the office network. The owner's own `.env` does this | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
 | Uploads sent by other websites | Not blocked | This is a demo. Known risk: a web page open in the user's browser could add files. Add a check before any production use |
 | Undeclared NaN and infinite values | Leave them out when calculating the brightness | Chosen by the project owner. Before this, many such values made the upload fail. Known limit: undeclared NaN ("not a number") appears black, not transparent |
-| Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See [the research report](docs/research/displaying-geotiff-on-the-web.md) | Reviewed by the project owner |
+| Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See [the research report](docs/GEO-1/GEO-1-displaying-geotiff-on-the-web-research.md) | Reviewed by the project owner |
 | Neighbouring files | Set `GDAL_DISABLE_READDIR_ON_OPEN=EMPTY_DIR` on every command that opens the upload | GDAL then reads only the uploaded file |
 
-**Decided on 28 December 2026** (images on a world map). The full rules are in [the map tiles design](docs/superpowers/specs/2026-12-28-map-tiles-design.md) (part 1) and [the image on the map design](docs/superpowers/specs/2026-12-28-image-on-map-design.md) (part 2). Both parts are built.
+**Decided on 28 December 2026** (images on a world map). The full rules are in [the map tiles design](docs/GEO-1/GEO-11/GEO-11-map-tiles-design.md) (part 1) and [the image on the map design](docs/GEO-1/GEO-11/GEO-11-image-on-map-design.md) (part 2). Both parts are built.
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ If sources disagree, the code wins, then this document, then the research report
 | Map library | OpenLayers (`ol` 10.11). Its code loads only when an image is on the map | Proposed, and accepted with the design. It needs no WebGL and is smaller than MapLibre |
 | Images that cannot be placed | No companion files (`.tfw`, `.aux.xml`), no RPC data. An image without a CRS or a position is placed as QGIS places it, see the layers table below. An image with a position that the map cannot draw has a badge with the reason. Alone, it is shown as the plain picture, with no map | The owner chose the QGIS behaviour on 28 December 2026. Known limit: the place of such an image is not real, and a badge says why |
 
-**Decided on 28 December 2026** (layers). The full rules are in [the layers and sidebar design](docs/superpowers/specs/2026-12-28-layers-sidebar-design.md). The download was decided on 29 December 2026.
+**Decided on 28 December 2026** (layers). The full rules are in [the layers and sidebar design](docs/GEO-1/GEO-1-layers-sidebar-design.md). The download was decided on 29 December 2026.
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ If sources disagree, the code wins, then this document, then the research report
 | Download | The page checks that the file is available (a `HEAD` request, 4 seconds at most), then the browser's "Save as" window asks for the place. Where the window is missing, it is a normal download | Chosen by the project owner. Without the check, any failure loses a file that the user replaces. Known limit: a download that fails after the window still loses it |
 | Dragging the layers | `@dnd-kit/core` and `@dnd-kit/sortable` | Mouse, touch and keyboard work. Known risk: the last release is from December 2024 |
 
-**Decided on 28 December 2026** (settings). The full rules are in [the settings plan](docs/superpowers/plans/2026-12-28-env-settings.md).
+**Decided on 28 December 2026** (settings). The full rules are in [the settings plan](docs/GEO-2/GEO-14/GEO-14-env-settings-plan.md).
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 
 ### GDAL commands
 
-In the program, only the package `internal/gdal` builds GDAL commands and runs them ([design](docs/superpowers/specs/2026-12-28-gdal-package-design.md)). `raster` calls its Go functions and keeps our rules: the bands, the brightness, the zoom levels and the reasons. Tests run GDAL through `internal/gdal/gdaltest`. The test `TestOnlyHere` checks this: no other folder may import `os/exec`, and only test files may import `gdaltest`.
+In the program, only the package `internal/gdal` builds GDAL commands and runs them ([design](docs/GEO-2/GEO-16/GEO-16-gdal-package-design.md)). `raster` calls its Go functions and keeps our rules: the bands, the brightness, the zoom levels and the reasons. Tests run GDAL through `internal/gdal/gdaltest`. The test `TestOnlyHere` checks this: no other folder may import `os/exec`, and only test files may import `gdaltest`.
 
 Checked with GDAL 3.13.4 on 25 December 2026. The full chain gave the expected colours on the three `multispectral` files. Both Sentinel-2 pictures took less than 2 seconds. That file has built-in small copies (overviews), so a large file without them will be slower.
 
@@ -341,7 +341,7 @@ It uses the largest level whose pixels are not larger than the pixels of the til
 
 Any request can also return 500, for a GDAL time limit or an unexpected error. Every error has a clear message.
 
-**The two map addresses** ([full rules](docs/superpowers/specs/2026-12-28-map-tiles-design.md)):
+**The two map addresses** ([full rules](docs/GEO-1/GEO-11/GEO-11-map-tiles-design.md)):
 
 - `/map` for a placed image: `placed` (true), `reason` (only for an image without a real place: `no_crs`, `local_crs` or `no_position`), `crs` (then it can be null), `source` (`geotransform` or `control_points`), `approximate`, `extent` (west, south, east, north in EPSG:3857 metres), `min_zoom`, `max_zoom` and `tiles` (the tile address with `{z}`, `{x}`, `{y}` and `?v=1`).
 - `/map` for other images: `{"placed": false, "reason": ...}`. The reasons are `not_convertible`, `outside_map` and `crosses_180`. `no_position` is used for a CRS in degrees without a position. `no_crs`, `local_crs` and `no_position` also stay the reason when such an image cannot be converted.
