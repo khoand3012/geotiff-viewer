@@ -186,7 +186,7 @@ function OneImage({ image, images, children }: Props) {
           images={images}
           layers={layers}
           onZoom={(id) => setZoom({ id })}
-          onOpen={open}
+          onAdd={open}
           onFiles={upload}
           onRemoved={(deleted) => layers.remove(deleted.id)}
         />

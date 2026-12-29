@@ -140,7 +140,7 @@ As a user, I want to click a thumbnail and see the whole image in a modal, so th
 ### Story 4: Remove an image from the list
 As a user, I want to remove an image from the list, so that I see only the images I need.
 
-- [x] Each item in the list has a "Delete" button.
+- [x] Each item in the list has a "Delete" button, with a trash icon and a tooltip.
 - [x] Before anything happens, the page asks: "Remove this image from the list? The file stays on the server."
 - [x] If I agree, the image disappears from the list without a page reload. If I cancel, nothing changes.
 - [x] The image stays hidden after I reload the page or restart the server.
@@ -208,8 +208,8 @@ As a user, I want to upload, download and delete images in the viewer, so that I
 
 In the tab Images:
 
-- The upload button is at the top, then one row for each image, newest first, with a thumbnail, the name, "Download" and "Delete".
-- A click on the thumbnail or name adds the image as the top layer and zooms to it. If it is already a layer, it keeps its place and the map only zooms to it. A layer whose position could not be loaded also asks for it again.
+- The upload button is at the top, then one row for each image, newest first, with a thumbnail, the name, and the icon buttons "Add to the layers", "Download" and "Delete".
+- "Add to the layers" adds the image as the top layer and zooms to it. A click on the rest of the row does nothing. If it is already a layer, it keeps its place and the map only zooms to it. A layer whose position could not be loaded also asks for it again.
 - A dropped file opens this tab, also when the sidebar was collapsed. Only one file at a time, and one upload at a time. The checks and messages are those of story 1.
 - "Download" saves the original file with its original name, as decided in section 2.
 - "Delete" asks the same question as in story 4, and also removes the layer of that image.
@@ -243,6 +243,7 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 | Styles | Tailwind CSS 4. It needs Chrome 111, Safari 16.4 or Firefox 128, or later | Chosen by the project owner |
 | Map in the page | OpenLayers, loaded only when a map is shown | No WebGL needed |
 | Order of the layers | `@dnd-kit/core` and `@dnd-kit/sortable` | Mouse, touch and keyboard |
+| Icons | `lucide-react` | Icon buttons have a tooltip, with the mouse and with the keyboard |
 | Backend | Go 1.27.5 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
 | Structure | `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` (image rules), `gdal` (GDAL commands) | The rules can be tested without HTTP, SQLite or GDAL |
 | Read GeoTIFF | `gdalinfo -json` and `gdal_translate` | Read metadata and small versions of large files |

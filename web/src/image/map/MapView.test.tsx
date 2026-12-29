@@ -73,6 +73,8 @@ vi.mock('./mapSetup.ts', async (importOriginal) => {
       }
       const add = imageMap.addBasemap
       imageMap.addBasemap = (settings) => (item.basemap = add(settings))
+      // jsdom cannot draw: see beforeEach. A new size draws without a frame.
+      vi.spyOn(imageMap.map, 'renderSync').mockImplementation(() => {})
       if (made.size) resize(imageMap, ...made.size)
       made.maps.push(item)
       return imageMap

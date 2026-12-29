@@ -16,7 +16,9 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { GripVertical, X } from 'lucide-react'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import IconButton from '../../shared/IconButton.tsx'
 import { BADGES } from '../../shared/imageText.ts'
 import LayerMenu from './LayerMenu.tsx'
 import { placedOf, statusText, type Layer, type Layers } from './layers.ts'
@@ -196,7 +198,7 @@ interface RowProps {
 }
 
 const rowButton =
-  'inline-flex min-w-8 flex-none items-center justify-center border-transparent bg-transparent p-0 text-muted pointer-coarse:min-w-11'
+  'min-w-8 border-transparent bg-transparent text-muted pointer-coarse:min-w-11'
 
 function Row({ layer, onMenu, onVisible, onRemove }: RowProps) {
   const { id, original_name: name } = layer.image
@@ -222,18 +224,16 @@ function Row({ layer, onMenu, onVisible, onRemove }: RowProps) {
       className={`flex items-center gap-2 border-b border-b-line bg-surface px-2 py-1 ${isDragging ? 'relative z-10' : ''}`}
       onContextMenu={onMenu}
     >
-      <button
-        type="button"
+      <IconButton
         ref={setActivatorNodeRef}
         {...attributes}
         {...listeners}
         className={`${rowButton} cursor-grab touch-none`}
         aria-label={`Move ${name}`}
+        tooltip="Drag to move"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M5 9h14M5 15h14" />
-        </svg>
-      </button>
+        <GripVertical size={16} />
+      </IconButton>
       <input
         type="checkbox"
         className="size-4 flex-none accent-accent"
@@ -257,14 +257,14 @@ function Row({ layer, onMenu, onVisible, onRemove }: RowProps) {
           ?
         </span>
       )}
-      <button
-        type="button"
-        className={`${rowButton} text-[1.125rem]`}
+      <IconButton
+        className={rowButton}
         aria-label={`Remove ${name} from the layers`}
+        tooltip="Remove from the layers"
         onClick={onRemove}
       >
-        ×
-      </button>
+        <X size={16} />
+      </IconButton>
     </li>
   )
 }

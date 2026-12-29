@@ -1,5 +1,7 @@
+import { Download, LayersPlus, LoaderCircle, Trash } from 'lucide-react'
 import { useRef, useState, type ChangeEvent } from 'react'
 import type { ImageRecord } from '../../shared/api.ts'
+import IconButton from '../../shared/IconButton.tsx'
 import { LOAD_FAILED_TEXT, NO_IMAGES_TEXT, REMOVE_FAILED_TEXT } from '../../shared/imageText.ts'
 import { saveImage } from '../../shared/saveImage.ts'
 import UploadProgress from '../../shared/UploadProgress.tsx'
@@ -8,7 +10,7 @@ import type { Images } from '../../shared/useImages.ts'
 
 export interface Props {
   images: Images
-  onOpen(image: ImageRecord): void // add as a layer, or zoom to it
+  onAdd(image: ImageRecord): void // add as a layer, or zoom to it
   onFiles(files: File[]): void // from the upload button
   onRemoved(image: ImageRecord): void
 }
@@ -16,7 +18,7 @@ export interface Props {
 // Called only when the element appears, not in each render.
 const scrollTo = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' })
 
-export default function ImagesTab({ images: list, onOpen, onFiles, onRemoved }: Props) {
+export default function ImagesTab({ images: list, onAdd, onFiles, onRemoved }: Props) {
   const { images, loaded, loadFailed, maxFileBytes, upload, uploadMessage, removeFailed, remove } =
     list
   const input = useRef<HTMLInputElement>(null)
@@ -29,7 +31,7 @@ export default function ImagesTab({ images: list, onOpen, onFiles, onRemoved }: 
   }
 
   return (
-    <div className="px-3 pb-3">
+    <div className="p-3">
       <button
         type="button"
         className="w-full enabled:border-transparent enabled:bg-accent enabled:font-semibold
@@ -71,7 +73,7 @@ export default function ImagesTab({ images: list, onOpen, onFiles, onRemoved }: 
           <Row
             key={image.id}
             image={image}
-            onOpen={() => onOpen(image)}
+            onAdd={() => onAdd(image)}
             onDelete={async () => {
               if (await remove(image)) onRemoved(image)
             }}
@@ -84,14 +86,15 @@ export default function ImagesTab({ images: list, onOpen, onFiles, onRemoved }: 
 
 interface RowProps {
   image: ImageRecord
-  onOpen(): void
+  onAdd(): void
   onDelete(): void
 }
 
-const rowButton = 'bg-transparent px-3 text-[0.875rem] text-muted'
+const rowButton =
+  'min-w-10 border-transparent bg-transparent text-muted pointer-coarse:min-w-11'
 
 // Each row holds its own download: two can run at the same time.
-function Row({ image, onOpen, onDelete }: RowProps) {
+function Row({ image, onAdd, onDelete }: RowProps) {
   const { id, original_name: name } = image
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -108,11 +111,7 @@ function Row({ image, onOpen, onDelete }: RowProps) {
 
   return (
     <li className="border-b border-b-line py-2">
-      <button
-        type="button"
-        className="flex w-full items-center gap-3 border-transparent bg-transparent p-0 text-left"
-        onClick={onOpen}
-      >
+      <div className="flex items-center gap-3">
         {/* A dragged picture counts as a file: a drop would upload it. */}
         <img
           className="aspect-4/3 w-16 flex-none rounded bg-canvas object-contain"
@@ -120,28 +119,41 @@ function Row({ image, onOpen, onDelete }: RowProps) {
           alt=""
           draggable={false}
         />
-        <span className="min-w-0 text-[0.875rem] wrap-anywhere" title={name}>
-          {name}
-        </span>
-      </button>
-      <div className="mt-1 flex justify-end gap-2">
-        <button
-          type="button"
-          className={rowButton}
-          aria-label={`Download ${name}`}
-          disabled={saving}
-          onClick={download}
-        >
-          {saving ? 'Saving…' : 'Download'}
-        </button>
-        <button
-          type="button"
-          className={`${rowButton} hover:border-danger hover:text-danger`}
-          aria-label={`Delete ${name}`}
-          onClick={onDelete}
-        >
-          Delete
-        </button>
+        <div className="min-w-0 flex-1">
+          <p className="m-0 text-[0.875rem] leading-snug font-medium wrap-anywhere">{name}</p>
+          <div className="flex justify-end">
+            <IconButton
+              className={rowButton}
+              aria-label={`Add ${name} to the layers`}
+              tooltip="Add to the layers"
+              onClick={onAdd}
+            >
+              <LayersPlus size={18} />
+            </IconButton>
+            <IconButton
+              className={rowButton}
+              aria-label={`Download ${name}`}
+              aria-busy={saving}
+              tooltip={saving ? 'Saving…' : 'Download'}
+              disabled={saving}
+              onClick={download}
+            >
+              {saving ? (
+                <LoaderCircle size={18} className="motion-safe:animate-spin" />
+              ) : (
+                <Download size={18} />
+              )}
+            </IconButton>
+            <IconButton
+              className={`${rowButton} hover:border-danger hover:text-danger`}
+              aria-label={`Delete ${name}`}
+              tooltip="Delete"
+              onClick={onDelete}
+            >
+              <Trash size={18} />
+            </IconButton>
+          </div>
+        </div>
       </div>
       {failed && (
         <p className="message my-1 text-[0.875rem]" role="alert">

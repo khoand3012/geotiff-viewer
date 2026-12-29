@@ -1,3 +1,4 @@
+import { Minus, Plus } from 'lucide-react'
 import {
   useEffect,
   useRef,
@@ -6,6 +7,7 @@ import {
   type SyntheticEvent,
 } from 'react'
 import { getRegion, type Area, type ImageRecord } from '../../shared/api.ts'
+import IconButton from '../../shared/IconButton.tsx'
 import {
   fitView,
   MAX_SCALE,
@@ -259,22 +261,22 @@ export default function PictureViewer({ image }: { image: ImageRecord }) {
       )}
       {/* A press or double-click here must not move the picture. */}
       <div className="zoom" onPointerDown={stop} onDoubleClick={stop}>
-        <button
-          type="button"
+        <IconButton
           aria-label="Zoom in"
+          tooltip="Zoom in"
           disabled={!state || state.view.scale >= MAX_SCALE}
           onClick={() => zoomBy(BUTTON_FACTOR)}
         >
-          +
-        </button>
-        <button
-          type="button"
+          <Plus size={18} />
+        </IconButton>
+        <IconButton
           aria-label="Zoom out"
+          tooltip="Zoom out"
           disabled={fitted}
           onClick={() => zoomBy(1 / BUTTON_FACTOR)}
         >
-          −
-        </button>
+          <Minus size={18} />
+        </IconButton>
         <button type="button" disabled={fitted} onClick={fit}>
           Fit
         </button>

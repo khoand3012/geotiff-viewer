@@ -646,7 +646,7 @@ describe('the viewer and the list', () => {
 
     expect(layerNames()).toEqual(['Show city.tif'])
     await user.click(viewer().getByRole('tab', { name: 'Images' }))
-    expect(viewer().getByRole('button', { name: 'new.tif' })).toBeInTheDocument()
+    expect(viewer().getByRole('button', { name: 'Add new.tif to the layers' })).toBeInTheDocument()
   })
 
   it('makes no layer of an upload from the form of the list', async () => {
@@ -709,7 +709,7 @@ describe('the viewer and the list', () => {
     const user = await open()
     vi.stubGlobal('confirm', () => true)
     await user.click(viewer().getByRole('tab', { name: 'Images' }))
-    await user.click(viewer().getByRole('button', { name: 'city.tif' }))
+    await user.click(viewer().getByRole('button', { name: 'Add city.tif to the layers' }))
     expect(layerNames()).toEqual(['Show city.tif', 'Show river.tif'])
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
 

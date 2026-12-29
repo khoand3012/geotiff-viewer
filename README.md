@@ -100,7 +100,7 @@ The basemap needs an internet connection, on the computer with the browser. With
 
 ## Layers and sidebar
 
-The viewer covers the whole screen. Close it with "Close" or Escape. It has a sidebar on the left, which you can collapse. The page `/images/{id}` has it too.
+The viewer covers the whole screen. Close it with "Close" or Escape. It has a sidebar on the left, which you can collapse. The page `/images/{id}` has it too. The buttons are icons: hold the mouse over one, or reach it with the Tab key, to see what it does.
 
 **Layers** starts with the image that you opened. The top row is the top layer.
 
@@ -111,7 +111,7 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 
 **Images** lists your uploaded images.
 
-- Click an image to add it as the top layer and zoom to it. An image that is a layer already keeps its place.
+- "Add to the layers" adds an image as the top layer and zooms to it. An image that is a layer already keeps its place.
 - "Upload a GeoTIFF", or drop a file anywhere on the viewer. The upload starts at once, one file at a time. It continues when you close the viewer.
 - "Download" saves the original file under its original name. In Chrome and Edge, on `localhost` or over HTTPS, the browser asks for the place. In other cases it is a normal download, and the browser's settings decide.
 - "Delete" hides the image and removes its layer.

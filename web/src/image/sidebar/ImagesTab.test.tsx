@@ -48,7 +48,7 @@ function fakeImages(more: Partial<Images> = {}): Images {
   }
 }
 
-const onOpen = vi.fn()
+const onAdd = vi.fn()
 const onFiles = vi.fn()
 const onRemoved = vi.fn()
 
@@ -56,7 +56,7 @@ function show(more: Partial<Images> = {}) {
   const images = fakeImages(more)
   const user = userEvent.setup({ applyAccept: false })
   const tab = (images: Images) => (
-    <ImagesTab images={images} onOpen={onOpen} onFiles={onFiles} onRemoved={onRemoved} />
+    <ImagesTab images={images} onAdd={onAdd} onFiles={onFiles} onRemoved={onRemoved} />
   )
   const view = render(tab(images))
   const change = (part: Partial<Images>) => view.rerender(tab({ ...images, ...part }))
@@ -146,24 +146,42 @@ describe('the rows', () => {
     const rows = screen.getAllByRole('listitem')
 
     expect(rows).toHaveLength(2)
-    expect(within(rows[0]).getByText('new.tif')).toHaveAttribute('title', 'new.tif')
+    expect(within(rows[0]).getByText('new.tif')).toBeInTheDocument()
     expect(within(rows[1]).getByText('old.tif')).toBeInTheDocument()
     const thumbnail = rows[0].querySelector('img')!
     expect(thumbnail).toHaveAttribute('src', '/api/images/new/thumbnail')
     // A dragged picture counts as a file: a drop would upload the thumbnail.
     expect(thumbnail).toHaveAttribute('draggable', 'false')
-    expect(download('old.tif')).toHaveTextContent('Download')
-    expect(screen.getByRole('button', { name: 'Delete old.tif' })).toHaveTextContent('Delete')
   })
 
-  it('opens an image with a click on its thumbnail or name', async () => {
+  it('adds an image to the layers only with its own button', async () => {
     const { user, images } = show()
     const row = screen.getAllByRole('listitem')[1]
 
     await user.click(row.querySelector('img')!)
-    await user.click(screen.getByRole('button', { name: 'old.tif' }))
+    await user.click(within(row).getByText('old.tif'))
+    await user.click(row)
+    expect(onAdd).not.toHaveBeenCalled()
 
-    expect(onOpen.mock.calls).toEqual([[images.images[1]], [images.images[1]]])
+    await user.click(screen.getByRole('button', { name: 'Add old.tif to the layers' }))
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith(images.images[1])
+  })
+
+  it('has the buttons add, download and delete, in this order, as icons with a tooltip', async () => {
+    const { user } = show()
+    const buttons = within(screen.getAllByRole('listitem')[0]).getAllByRole('button')
+
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Add new.tif to the layers',
+      'Download new.tif',
+      'Delete new.tif',
+    ])
+    for (const [i, text] of ['Add to the layers', 'Download', 'Delete'].entries()) {
+      expect(buttons[i]).toHaveTextContent('')
+      expect(buttons[i].querySelector('svg')).not.toBeNull()
+      await user.hover(buttons[i])
+      expect(document.querySelector('[data-tooltip]')).toHaveTextContent(text)
+    }
   })
 
   it('says so when there are no images', () => {
@@ -189,12 +207,12 @@ describe('Download', () => {
     // only for some seconds after a click.
     expect(saveImage).toHaveBeenCalledExactlyOnceWith(images.images[0])
     expect(download('new.tif')).toBeDisabled()
-    expect(download('new.tif')).toHaveTextContent('Saving…')
+    expect(download('new.tif')).toHaveAttribute('aria-busy', 'true')
     expect(download('old.tif')).toBeEnabled()
 
     await end('saved')
     expect(download('new.tif')).toBeEnabled()
-    expect(download('new.tif')).toHaveTextContent('Download')
+    expect(download('new.tif')).toHaveAttribute('aria-busy', 'false')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -220,7 +238,7 @@ describe('Download', () => {
     const [first, second] = screen.getAllByRole('listitem')
     expect(within(second).getByRole('alert')).toHaveTextContent(failedText('old.tif'))
     expect(within(first).queryByRole('alert')).not.toBeInTheDocument()
-    expect(download('new.tif')).toHaveTextContent('Saving…')
+    expect(download('new.tif')).toHaveAttribute('aria-busy', 'true')
 
     await endNew('saved')
     expect(screen.getAllByRole('alert')).toHaveLength(1)

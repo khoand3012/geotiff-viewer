@@ -120,6 +120,18 @@ describe('createLayerMap', () => {
     expect(imageSource.getWrapX()).toBe(false)
   })
 
+  it('draws in the same moment when its size changes, and not without a frame', () => {
+    const layerMap = createEmpty()
+    const draw = vi.spyOn(layerMap.map, 'renderSync').mockImplementation(() => {})
+
+    resize(layerMap, 800, 600)
+    resize(layerMap, 700, 600)
+    expect(draw).toHaveBeenCalledTimes(2)
+
+    layerMap.map.setTarget(undefined)
+    expect(draw).toHaveBeenCalledTimes(2)
+  })
+
   it('has a Web Mercator view that stops at max_zoom and cannot rotate', () => {
     const view = create().map.getView()
     expect(view.getProjection().getCode()).toBe('EPSG:3857')

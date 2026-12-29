@@ -26,7 +26,8 @@ The user opens an image and works with it as in a small QGIS: put other images o
 - The list page with its cards stays. A click on a card opens the modal, which now covers the whole screen. It closes with "Close" or Escape. "Click next to it" no longer exists.
 - The header does not change. It always shows the image that was clicked, also when other layers are added.
 - The page `/images/{id}` shares this view, so it gets the sidebar too.
-- The sidebar is on the left. It opens on the tab Layers and can be collapsed.
+- The sidebar is on the left. It opens on the tab Layers and can be collapsed, with a smooth slide.
+- The tabs have no borders: the chosen tab and its panel are one surface. Buttons are icons of `lucide-react` with a tooltip (both asked for by the owner on 29 December).
 
 ### Tab Layers
 
@@ -40,8 +41,8 @@ The user opens an image and works with it as in a small QGIS: put other images o
 
 ### Tab Images
 
-- The upload button is at the top. Below it is one row for each uploaded image, newest first, with a thumbnail, the name, "Download" and "Delete".
-- A click on the thumbnail or name adds the image as the top layer and zooms to it. If it is already a layer, it keeps its place and the map only zooms to it. A layer whose position could not be loaded also asks for it again.
+- The upload button is at the top. Below it is one row for each uploaded image, newest first, with a thumbnail, the name, and the icon buttons "Add to the layers", "Download" and "Delete".
+- "Add to the layers" adds the image as the top layer and zooms to it. A click on the rest of the row does nothing (changed by the owner on 29 December). If it is already a layer, it keeps its place and the map only zooms to it. A layer whose position could not be loaded also asks for it again.
 - **Upload:** choosing a file, or dropping it on the button or anywhere on the viewer, starts the upload at once. The checks, messages and progress are those of the present form. The new image becomes the top layer, and the map zooms to it.
 - One file at a time, as now. Several dropped files, or a file dropped during an upload, are refused with a message.
 - Closing the viewer does not stop an upload. The image then appears only in the list.

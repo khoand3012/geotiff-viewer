@@ -1,10 +1,12 @@
 // The map of the image layers, also without any. This file and its imports are
 // loaded only when a map is shown.
+import { Minus, Plus } from 'lucide-react'
 import 'ol/ol.css'
 import type ImageTileSource from 'ol/source/ImageTile.js'
 import type XYZ from 'ol/source/XYZ.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getConfig } from '../../shared/api.ts'
+import IconButton from '../../shared/IconButton.tsx'
 import { createLayerMap, type LayerMap, type MapLayer } from './mapSetup.ts'
 
 // Tells when a tile of the source fails or loads. Returns how to stop that.
@@ -147,12 +149,20 @@ export default function MapView({ layers, zoom }: Props) {
         )}
       </div>
       <div className="zoom">
-        <button type="button" aria-label="Zoom in" onClick={() => mapRef.current?.zoomBy(1)}>
-          +
-        </button>
-        <button type="button" aria-label="Zoom out" onClick={() => mapRef.current?.zoomBy(-1)}>
-          −
-        </button>
+        <IconButton
+          aria-label="Zoom in"
+          tooltip="Zoom in"
+          onClick={() => mapRef.current?.zoomBy(1)}
+        >
+          <Plus size={18} />
+        </IconButton>
+        <IconButton
+          aria-label="Zoom out"
+          tooltip="Zoom out"
+          onClick={() => mapRef.current?.zoomBy(-1)}
+        >
+          <Minus size={18} />
+        </IconButton>
         <button type="button" disabled={nothingToFit} onClick={() => mapRef.current?.fitTop()}>
           Fit
         </button>

@@ -1,6 +1,8 @@
+import { Trash } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ImageRecord } from '../shared/api.ts'
 import { bandCount } from '../shared/bandCount.ts'
+import IconButton from '../shared/IconButton.tsx'
 import { LOAD_FAILED_TEXT, NO_IMAGES_TEXT, REMOVE_FAILED_TEXT } from '../shared/imageText.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
 import { useImages } from '../shared/useImages.ts'
@@ -119,14 +121,14 @@ export default function ListPage() {
                   </p>
                   <p className={detail}>{bandCount(image.band_count)}</p>
                 </div>
-                <button
-                  className="bg-transparent px-3 text-[0.875rem] text-muted hover:border-danger hover:text-danger"
-                  type="button"
+                <IconButton
+                  className="min-w-10 bg-transparent text-muted hover:border-danger hover:text-danger pointer-coarse:min-w-11"
                   aria-label={`Delete ${image.original_name}`}
+                  tooltip="Delete"
                   onClick={() => remove(image)}
                 >
-                  Delete
-                </button>
+                  <Trash size={18} />
+                </IconButton>
               </div>
             </div>
           </li>

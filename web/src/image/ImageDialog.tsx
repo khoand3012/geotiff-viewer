@@ -1,5 +1,7 @@
+import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { ImageRecord } from '../shared/api.ts'
+import IconButton from '../shared/IconButton.tsx'
 import type { Images } from '../shared/useImages.ts'
 import ImageView from './ImageView.tsx'
 
@@ -40,16 +42,14 @@ export default function ImageDialog({ image, images, onClose }: Props) {
       onClose={close}
     >
       <ImageView image={image} images={images}>
-        <button
-          type="button"
-          className="inline-flex min-w-10 flex-none items-center justify-center p-0 pointer-coarse:min-w-11"
+        <IconButton
+          className="min-w-10 pointer-coarse:min-w-11"
           aria-label="Close"
+          tooltip="Close"
           onClick={() => dialog.current!.close()}
         >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
+          <X size={20} />
+        </IconButton>
       </ImageView>
     </dialog>
   )

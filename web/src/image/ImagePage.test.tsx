@@ -97,7 +97,7 @@ describe('the image page', () => {
 
     expect(screen.getByRole('tab', { name: 'Layers' })).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(screen.getByRole('tab', { name: 'Images' }))
-    expect(screen.getByRole('button', { name: 'city.tif' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add city.tif to the layers' })).toBeInTheDocument()
     expect(screen.getByText('GeoTIFF file (.tif or .tiff, up to 12 MB)')).toBeInTheDocument()
   })
 

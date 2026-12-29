@@ -114,6 +114,11 @@ export function createLayerMap(target: HTMLElement): LayerMap {
     controls: [new Attribution({ collapsible: false })],
     interactions: defaults({ altShiftDragRotate: false, pinchRotate: false }),
   })
+  // Draws at once in the new size. OpenLayers waits for the next frame, and an
+  // empty strip would show at the edge while the sidebar slides.
+  map.on('change:size', () => {
+    if (map.getSize()) map.renderSync()
+  })
   // The layers that are kept, so that a change of them loads no tile again.
   const drawn = new globalThis.Map<string, TileLayer<XYZ>>()
   let current: MapLayer[] = []

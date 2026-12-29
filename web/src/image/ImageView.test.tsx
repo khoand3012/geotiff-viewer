@@ -419,7 +419,7 @@ describe('the viewer with layers', () => {
   // A click on the image in the tab Images.
   async function add(user: User, id: string) {
     await user.click(screen.getByRole('tab', { name: 'Images' }))
-    await user.click(screen.getByRole('button', { name: `${id}.tif` }))
+    await user.click(screen.getByRole('button', { name: `Add ${id}.tif to the layers` }))
     await act(async () => {})
   }
 
@@ -464,11 +464,11 @@ describe('the viewer with layers', () => {
     await add(user, 'def')
     const { layers, zoom } = given()
 
-    await user.click(screen.getByRole('button', { name: 'abc.tif' }))
+    await user.click(screen.getByRole('button', { name: 'Add abc.tif to the layers' }))
 
     expect(given().zoom).toEqual({ id: 'abc' })
     expect(given().layers).toBe(layers)
-    await user.click(screen.getByRole('button', { name: 'def.tif' }))
+    await user.click(screen.getByRole('button', { name: 'Add def.tif to the layers' }))
     expect(given().zoom).not.toBe(zoom)
     expect(requests()).toEqual(['/api/images/abc/map', '/api/images/def/map'])
   })

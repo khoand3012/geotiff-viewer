@@ -50,7 +50,7 @@ function Holder({ start, list = images }: { start: Tab; list?: Images }) {
       images={list}
       layers={layers}
       onZoom={vi.fn()}
-      onOpen={vi.fn()}
+      onAdd={vi.fn()}
       onFiles={vi.fn()}
       onRemoved={vi.fn()}
     />
@@ -139,7 +139,7 @@ describe('the tabs', () => {
     await user.click(tab('Images'))
 
     expect(download()).toBe(button)
-    expect(button).toHaveTextContent('Saving…')
+    expect(button).toHaveAttribute('aria-busy', 'true')
     await act(async () => end('failed'))
     expect(screen.getByRole('alert')).toHaveTextContent(
       'abc.tif could not be downloaded. Please try again.',
@@ -206,7 +206,7 @@ describe('what is open over the tab Layers', () => {
       images={images}
       layers={one}
       onZoom={vi.fn()}
-      onOpen={vi.fn()}
+      onAdd={vi.fn()}
       onFiles={vi.fn()}
       onRemoved={vi.fn()}
     />
