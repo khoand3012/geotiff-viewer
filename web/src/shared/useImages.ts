@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, deleteImage, getConfig, listImages, uploadImage, type ImageRecord } from './api.ts'
 import { problemWith } from './uploadRules.ts'
 
+const busy = 'Wait until the running upload is finished.'
+
 const notSent =
   'The upload did not finish. Check that the server is running and try again. If the file has changed, choose it again.'
 
@@ -63,7 +65,7 @@ export function useImages(): Images {
 
   async function startUpload(file: File): Promise<ImageRecord | null> {
     if (uploading.current) {
-      setUploadMessage('Wait until the running upload is finished.')
+      setUploadMessage(busy)
       return null
     }
     const problem = problemWith(file, maxFileBytes)
@@ -76,6 +78,8 @@ export function useImages(): Images {
       const image = await uploadImage(file, (sent) => setUpload({ file, sent }))
       // The list can arrive during the upload and already have the image.
       setImages((current) => [image, ...current.filter((i) => i.id !== image.id)])
+      // No longer true. Another message stays.
+      setUploadMessage((message) => (message === busy ? null : message))
       return image
     } catch (error) {
       setUploadMessage(error instanceof ApiError && error.message ? error.message : notSent)

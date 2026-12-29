@@ -128,6 +128,35 @@ describe('startUpload', () => {
     expect(result.current.uploadMessage).toBeNull()
     expect(uploads).toHaveLength(2)
   })
+
+  it('takes back the wait message when the running upload succeeds', async () => {
+    const result = await start()
+    act(() => {
+      void result.current.startUpload(tiff('a.tif'))
+      void result.current.startUpload(tiff('b.tif'))
+    })
+    expect(result.current.uploadMessage).toBe(waitText)
+    await act(async () => uploads[0].answer(201, record('2', 'a.tif')))
+    expect(result.current.uploadMessage).toBeNull()
+  })
+
+  it("replaces the wait message with the running upload's own error", async () => {
+    const result = await start()
+    act(() => {
+      void result.current.startUpload(tiff('a.tif'))
+      void result.current.startUpload(tiff('b.tif'))
+    })
+    await act(async () => uploads[0].answer(422, { error: 'Bad file.' }))
+    expect(result.current.uploadMessage).toBe('Bad file.')
+  })
+
+  it('keeps another message that was set during a good upload', async () => {
+    const result = await start()
+    act(() => void result.current.startUpload(tiff()))
+    act(() => result.current.setUploadMessage('Drop one file.'))
+    await act(async () => uploads[0].answer(201, record('2', 'a.tif')))
+    expect(result.current.uploadMessage).toBe('Drop one file.')
+  })
 })
 
 describe('remove', () => {

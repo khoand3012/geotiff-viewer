@@ -58,3 +58,36 @@ remove the file at any size         -> 4 failed: never removes a file with conte
 
 - **Check in a real browser (Task 8), Review Focus 4.** I am not sure that Chrome and Edge leave an existing file as it is when the user chooses it in "Save as". If the browser empties it at that moment, our code cannot keep the old content, and would then remove the empty file after a failed save. To check: save over a file with content, with the server stopped.
 - **For Task 6.** The message "Wait until the running upload is finished." stays after the running upload succeeds, until the next choice or upload. The list page cannot show it, because its file input is disabled during an upload. A dropped file in the viewer can.
+
+## Fixes after review
+
+1. `useImages.ts`: a good upload now takes back "Wait until the running upload is finished.". A failed upload replaces it with its own error, as before. Another message stays. Three new tests in `useImages.test.tsx`.
+2. New `web/src/list/UploadForm.test.tsx`: the file input keeps a refused file, and is empty after a failed request. The code of `UploadForm.tsx` did not change.
+
+Before the fix:
+
+```
+× takes back the wait message when the running upload succeeds
+     Tests  1 failed | 12 passed (13)
+```
+
+The other two new hook tests passed already: they guard what must stay.
+
+With the `problemWith` branch of `UploadForm.tsx` removed for a moment:
+
+```
+× keeps a refused file
+AssertionError: expected FileList{} to have a length of 1 but got +0
+     Tests  1 failed | 1 passed (2)
+```
+
+After the fix, in `web/` (with Task 4 at 83090ee):
+
+```
+Test Files  11 passed (11)
+     Tests  216 passed (216)
+> oxlint            (no findings)
+✓ built in 135ms
+```
+
+The open point "For Task 6" above is now solved. `saveImage.ts` and its test are unchanged: the reviewer confirms that Chrome empties an existing file when it is chosen, and the owner decides about the download. No Go checks and no real browser.
