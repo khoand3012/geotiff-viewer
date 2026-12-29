@@ -61,6 +61,7 @@ func main() {
 		MaxFileBytes:       cfg.MaxFileBytes,
 		BasemapURL:         cfg.BasemapURL,
 		BasemapAttribution: cfg.BasemapAttribution,
+		BasemapVectorURL:   cfg.BasemapVectorURL,
 	})
 	// No total read timeout: a large upload takes time.
 	server := &http.Server{

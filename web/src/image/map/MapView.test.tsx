@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type ImageTileSource from 'ol/source/ImageTile.js'
-import type XYZ from 'ol/source/XYZ.js'
+import XYZ from 'ol/source/XYZ.js'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Placed } from '../../shared/api.ts'
@@ -38,12 +38,15 @@ const toOne: ZoomRequest = { id: 'abc' }
 const config = {
   basemap_url: 'https://tiles.example/{z}/{x}/{y}.png',
   basemap_attribution: 'Example',
+  basemap_vector_url: 'https://vector.example/style',
 }
 
 // The real maps, so that the tests can reach them and their sources.
 interface Made {
   imageMap: LayerMap
   basemap: ImageTileSource | null
+  addVector: Mock<LayerMap['addVectorBasemap']>
+  showBasemap: Mock<LayerMap['showBasemap']>
   fitLayer: Mock<LayerMap['fitLayer']>
   fitTop: Mock<LayerMap['fitTop']>
   zoomBy: Mock<LayerMap['zoomBy']>
@@ -51,6 +54,7 @@ interface Made {
 }
 const made = vi.hoisted(() => ({
   maps: [] as unknown[],
+  addVector: (() => Promise.resolve([])) as () => Promise<never[]>,
   // The size of the frame when the map is made. jsdom has none by itself.
   size: null as [number, number] | null,
 }))
@@ -66,6 +70,8 @@ vi.mock('./mapSetup.ts', async (importOriginal) => {
       const item: Made = {
         imageMap,
         basemap: null,
+        addVector: vi.spyOn(imageMap, 'addVectorBasemap').mockImplementation(made.addVector),
+        showBasemap: vi.spyOn(imageMap, 'showBasemap'),
         fitLayer: vi.spyOn(imageMap, 'fitLayer'),
         fitTop: vi.spyOn(imageMap, 'fitTop'),
         zoomBy: vi.spyOn(imageMap, 'zoomBy'),
@@ -145,6 +151,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
+  made.addVector = () => Promise.resolve([])
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -238,6 +246,89 @@ describe('MapView', () => {
     await show()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(last().imageMap.map.getLayers().getLength()).toBe(1)
+  })
+
+  describe('the button for the basemap', () => {
+    const toVector = () => screen.getByRole('button', { name: 'Show the vector map' })
+    const toRaster = () => screen.getByRole('button', { name: 'Show the raster map' })
+
+    it('changes between raster and vector, and loads each one once', async () => {
+      const user = userEvent.setup()
+      await show()
+      const { addVector, showBasemap, basemap } = last()
+      expect(basemap).not.toBeNull()
+      // Its provider learns nothing before the press.
+      expect(addVector).not.toHaveBeenCalled()
+
+      await user.click(toVector())
+      expect(addVector).toHaveBeenCalledExactlyOnceWith('https://vector.example/style')
+      expect(showBasemap).toHaveBeenLastCalledWith('vector')
+      await user.click(toRaster())
+      expect(showBasemap).toHaveBeenLastCalledWith('raster')
+      expect(last().basemap).toBe(basemap)
+      await user.click(toVector())
+      expect(addVector).toHaveBeenCalledTimes(1)
+    })
+
+    it('is remembered for the next map, which does not load the other one', async () => {
+      const user = userEvent.setup()
+      const view = await show()
+      await user.click(toVector())
+      view.unmount()
+
+      await show()
+
+      expect(toRaster()).toBeInTheDocument()
+      expect(last().addVector).toHaveBeenCalledTimes(1)
+      expect(last().basemap).toBeNull()
+    })
+
+    it('works in a browser that stores nothing', async () => {
+      for (const name of ['getItem', 'setItem'] as const) {
+        vi.spyOn(Storage.prototype, name).mockImplementation(() => {
+          throw new Error('denied')
+        })
+      }
+      const user = userEvent.setup()
+      await show()
+      await user.click(toVector())
+      expect(toRaster()).toBeInTheDocument()
+    })
+
+    it('is not there without a vector basemap, also when vector was chosen before', async () => {
+      localStorage.setItem('basemap', 'vector')
+      fetchMock.mockResolvedValue(Response.json({ ...config, basemap_vector_url: '' }))
+      await show()
+      expect(screen.queryByRole('button', { name: /raster|vector/ })).not.toBeInTheDocument()
+      expect(last().basemap).not.toBeNull()
+      expect(last().addVector).not.toHaveBeenCalled()
+    })
+
+    it('says when the vector basemap fails, not over the raster one, and tries again', async () => {
+      const user = userEvent.setup()
+      made.addVector = () => Promise.reject(new Error('no'))
+      await show()
+      await user.click(toVector())
+      expect(screen.getByRole('alert')).toHaveTextContent(basemapText)
+
+      await user.click(toRaster())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      last().addVector.mockResolvedValueOnce([])
+      await user.click(toVector())
+      expect(last().addVector).toHaveBeenCalledTimes(2)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('says when a tile of the vector basemap fails', async () => {
+      const user = userEvent.setup()
+      const tiles = new XYZ({ url: 'https://vector.example/{z}/{x}/{y}' })
+      made.addVector = () => Promise.resolve([tiles as never])
+      await show()
+      await user.click(toVector())
+      await endTile(tiles, 'error')
+      expect(screen.getByRole('alert')).toHaveTextContent(basemapText)
+    })
   })
 
   it('stops the request and disposes the map when it is removed', async () => {

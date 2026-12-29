@@ -47,6 +47,7 @@ export type Placement = Placed | { placed: false; reason: NotPlacedReason }
 export interface Config {
   basemap_url: string
   basemap_attribution: string
+  basemap_vector_url: string // a style; empty: no vector basemap
   max_file_bytes: number // the largest file of an upload
 }
 

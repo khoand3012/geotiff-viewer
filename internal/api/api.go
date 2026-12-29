@@ -30,6 +30,7 @@ type Config struct {
 	MaxFileBytes       int64  // the limit of the service for one file
 	BasemapURL         string // tile address of the basemap; empty means no basemap
 	BasemapAttribution string // credit for the basemap, may contain HTML
+	BasemapVectorURL   string // style address of the vector basemap; empty means none
 }
 
 type handler struct {
@@ -64,6 +65,7 @@ func config(cfg Config) http.HandlerFunc {
 	answer := map[string]any{
 		"basemap_url":         cfg.BasemapURL,
 		"basemap_attribution": cfg.BasemapAttribution,
+		"basemap_vector_url":  cfg.BasemapVectorURL,
 		"max_file_bytes":      cfg.MaxFileBytes,
 	}
 	return func(w http.ResponseWriter, _ *http.Request) {

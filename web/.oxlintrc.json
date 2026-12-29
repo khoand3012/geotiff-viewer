@@ -6,7 +6,7 @@
     "react/only-export-components": ["warn", { "allowConstantExport": true }],
     // For the files that no override below matches, such as App.tsx and main.tsx.
     "no-restricted-imports": ["error", { "patterns": [
-      { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." }
+      { "regex": "^ol(-mapbox-style)?(/|$)", "message": "Only image/map uses OpenLayers." }
     ] }]
   },
   // The dependencies between the folders of src, see README.md.
@@ -19,7 +19,7 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?(list|image)(/|$)", "message": "shared may not use list or image." },
-          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
+          { "regex": "^ol(-mapbox-style)?(/|$)", "message": "Only image/map uses OpenLayers." },
           { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." }
         ] }]
       }
@@ -29,7 +29,7 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?list(/|$)", "message": "image may not use list." },
-          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
+          { "regex": "^ol(-mapbox-style)?(/|$)", "message": "Only image/map uses OpenLayers." },
           { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." }
         ] }]
       }
@@ -39,7 +39,7 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?(list|map|sidebar)(/|$)", "message": "image/picture may not use list, image/map or image/sidebar." },
-          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
+          { "regex": "^ol(-mapbox-style)?(/|$)", "message": "Only image/map uses OpenLayers." },
           { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." },
           { "regex": "^(\\.\\./)+(image/)?Image[A-Z]\\w*(\\.[jt]sx?)?$", "message": "The folders in image may not use the files directly in image." }
         ] }]
@@ -60,7 +60,7 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?(list|picture|map)(/|$)", "message": "image/sidebar may not use list, image/picture or image/map." },
-          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
+          { "regex": "^ol(-mapbox-style)?(/|$)", "message": "Only image/map uses OpenLayers." },
           { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." },
           { "regex": "^(\\.\\./)+(image/)?Image[A-Z]\\w*(\\.[jt]sx?)?$", "message": "The folders in image may not use the files directly in image." }
         ] }]
@@ -71,7 +71,7 @@
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
           { "regex": "^\\.\\.?/(.*/)?(picture|map)(/|$)", "message": "list may not use image/picture or image/map." },
-          { "regex": "^ol(/|$)", "message": "Only image/map uses OpenLayers." },
+          { "regex": "^ol(-mapbox-style)?(/|$)", "message": "Only image/map uses OpenLayers." },
           { "regex": "^\\.\\.?/(.*/)?(App|main)(\\.[jt]sx?)?$", "message": "Only the start of the app uses App.tsx and main.tsx." }
         ] }]
       }

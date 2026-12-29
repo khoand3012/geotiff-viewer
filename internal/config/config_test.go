@@ -12,7 +12,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-var names = []string{"ADDR", "DATA_DIR", "WEB_DIR", "BASEMAP_URL", "BASEMAP_ATTRIBUTION", "MAX_FILE_MB", "GDAL_TIMEOUT"}
+var names = []string{"ADDR", "DATA_DIR", "WEB_DIR", "BASEMAP_URL", "BASEMAP_ATTRIBUTION", "BASEMAP_VECTOR_URL", "MAX_FILE_MB", "GDAL_TIMEOUT"}
 
 var defaults = Config{
 	Addr:       "127.0.0.1:8080",
@@ -21,8 +21,9 @@ var defaults = Config{
 	BasemapURL: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 	BasemapAttribution: `© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">` +
 		`OpenStreetMap</a> contributors`,
-	MaxFileBytes: 5_000_000_000,
-	GDALTimeout:  60 * time.Second,
+	BasemapVectorURL: "https://tiles.openfreemap.org/styles/liberty",
+	MaxFileBytes:     5_000_000_000,
+	GDALTimeout:      60 * time.Second,
 }
 
 // clean removes the settings of the computer that runs the test. t.Setenv puts
@@ -68,6 +69,7 @@ DATA_DIR=D:/my data/new
 WEB_DIR=pages
 BASEMAP_URL=https://tiles.test/{z}/{x}/{y}.png
 BASEMAP_ATTRIBUTION='© <a href="https://tiles.test/#a" target="_blank">Tiles $1</a>'
+BASEMAP_VECTOR_URL=https://tiles.test/style
 MAX_FILE_MB=12
 GDAL_TIMEOUT=1m30s
 `
@@ -78,6 +80,7 @@ var fromFull = Config{
 	WebDir:             "pages",
 	BasemapURL:         "https://tiles.test/{z}/{x}/{y}.png",
 	BasemapAttribution: `© <a href="https://tiles.test/#a" target="_blank">Tiles $1</a>`,
+	BasemapVectorURL:   "https://tiles.test/style",
 	MaxFileBytes:       12_000_000,
 	GDALTimeout:        90 * time.Second,
 }
@@ -121,7 +124,8 @@ func TestRealVariableReplacesWrongValue(t *testing.T) {
 
 func TestEmptyBasemap(t *testing.T) {
 	want := defaults
-	want.BasemapURL, want.BasemapAttribution = "", ""
+	// The vector basemap is off too: its provider would also learn the location.
+	want.BasemapURL, want.BasemapAttribution, want.BasemapVectorURL = "", "", ""
 	t.Run("in the file", func(t *testing.T) {
 		clean(t)
 		if got := load(t, envFile(t, "BASEMAP_URL=\nBASEMAP_ATTRIBUTION=\n")); got != want {
@@ -138,10 +142,19 @@ func TestEmptyBasemap(t *testing.T) {
 		clean(t)
 		t.Setenv("BASEMAP_URL", "")
 		t.Setenv("BASEMAP_ATTRIBUTION", "")
-		if got := load(t, envFile(t, full)); got.BasemapURL != "" || got.BasemapAttribution != "" {
-			t.Errorf("basemap = %q, %q, want empty", got.BasemapURL, got.BasemapAttribution)
+		if got := load(t, envFile(t, full)); got.BasemapURL != "" || got.BasemapAttribution != "" || got.BasemapVectorURL != "" {
+			t.Errorf("basemap = %q, %q, %q, want empty", got.BasemapURL, got.BasemapAttribution, got.BasemapVectorURL)
 		}
 	})
+}
+
+func TestNoVectorBasemap(t *testing.T) {
+	clean(t)
+	want := defaults
+	want.BasemapVectorURL = ""
+	if got := load(t, envFile(t, "BASEMAP_VECTOR_URL=\n")); got != want {
+		t.Errorf("Load() = %+v, want %+v", got, want)
+	}
 }
 
 func TestWrongValues(t *testing.T) {

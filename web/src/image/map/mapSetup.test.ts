@@ -2,7 +2,8 @@ import Attribution from 'ol/control/Attribution.js'
 import DragPan from 'ol/interaction/DragPan.js'
 import DragRotate from 'ol/interaction/DragRotate.js'
 import PinchRotate from 'ol/interaction/PinchRotate.js'
-import type TileLayer from 'ol/layer/Tile.js'
+import LayerGroup from 'ol/layer/Group.js'
+import TileLayer from 'ol/layer/Tile.js'
 import type { Projection } from 'ol/proj.js'
 import ImageTileSource from 'ol/source/ImageTile.js'
 import XYZ from 'ol/source/XYZ.js'
@@ -11,6 +12,9 @@ import TileState from 'ol/TileState.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Placed } from '../../shared/api.ts'
 import { createLayerMap, imageTileGrid, type LayerMap, type MapLayer } from './mapSetup.ts'
+
+const apply = vi.hoisted(() => vi.fn())
+vi.mock('ol-mapbox-style', () => ({ apply }))
 
 // The example of the spec.
 const placement: Placed = {
@@ -261,6 +265,63 @@ describe('createLayerMap', () => {
     const { map, addBasemap } = create()
     expect(addBasemap({ ...config, basemap_url: '' })).toBeNull()
     expect(map.getLayers().getLength()).toBe(1)
+  })
+})
+
+describe('the vector basemap', () => {
+  const style = 'https://vector.example/style'
+
+  it('is below the images, and gives its tile sources', async () => {
+    const tiles = new XYZ({ url: 'https://vector.example/{z}/{x}/{y}' })
+    apply.mockImplementationOnce(async (group: LayerGroup) => {
+      group.getLayers().extend([new TileLayer(), new TileLayer({ source: tiles })])
+    })
+    const { map, imageSource, addVectorBasemap } = create()
+
+    expect(await addVectorBasemap(style)).toEqual([tiles])
+
+    const [below, image] = map.getLayers().getArray()
+    expect(below).toBeInstanceOf(LayerGroup)
+    expect((image as TileLayer).getSource()).toBe(imageSource)
+    expect(image.getZIndex()).toBeGreaterThan(below.getZIndex() ?? 0)
+  })
+
+  // The default of the library is a server of another company.
+  it('loads no fonts, and gives each request a time limit', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    apply.mockResolvedValueOnce(undefined)
+    await create().addVectorBasemap(style)
+
+    const [, address, options] = apply.mock.lastCall!
+    expect(address).toBe(style)
+    expect(options.webfonts).toBe(false)
+    expect(options.transformRequest('https://vector.example/1').url).toBe('https://vector.example/1')
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(10_000)
+  })
+
+  it('leaves nothing on the map when it fails, and can be asked again', async () => {
+    const { map, addVectorBasemap } = create()
+    apply.mockRejectedValueOnce(new Error('no'))
+    await expect(addVectorBasemap(style)).rejects.toThrow('no')
+    expect(map.getLayers().getLength()).toBe(1)
+
+    apply.mockResolvedValueOnce(undefined)
+    await addVectorBasemap(style)
+    expect(map.getLayers().getLength()).toBe(2)
+  })
+
+  it('changes places with the raster basemap', async () => {
+    const { map, addBasemap, addVectorBasemap, showBasemap } = create()
+    showBasemap('vector') // Without any, nothing happens.
+    addBasemap(config)
+    apply.mockResolvedValueOnce(undefined)
+    await addVectorBasemap(style)
+    const visible = () => map.getLayers().getArray().map((layer) => layer.getVisible())
+
+    showBasemap('vector')
+    expect(visible()).toEqual([true, false, true]) // vector, raster, image
+    showBasemap('raster')
+    expect(visible()).toEqual([false, true, true])
   })
 })
 

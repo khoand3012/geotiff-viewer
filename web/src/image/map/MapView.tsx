@@ -1,16 +1,17 @@
 // The map of the image layers, also without any. This file and its imports are
 // loaded only when a map is shown.
-import { Minus, Plus } from 'lucide-react'
+import { Grid3x3, Minus, Plus, Spline } from 'lucide-react'
 import 'ol/ol.css'
 import type ImageTileSource from 'ol/source/ImageTile.js'
-import type XYZ from 'ol/source/XYZ.js'
+import type UrlTile from 'ol/source/UrlTile.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getConfig } from '../../shared/api.ts'
+import { getConfig, type Config } from '../../shared/api.ts'
 import IconButton from '../../shared/IconButton.tsx'
-import { createLayerMap, type LayerMap, type MapLayer } from './mapSetup.ts'
+import { loadBasemapChoice, saveBasemapChoice } from './basemapChoice.ts'
+import { createLayerMap, type Basemap, type LayerMap, type MapLayer } from './mapSetup.ts'
 
 // Tells when a tile of the source fails or loads. Returns how to stop that.
-function watchTiles(source: XYZ | ImageTileSource, setFailed: (failed: boolean) => void): () => void {
+function watchTiles(source: UrlTile | ImageTileSource, setFailed: (failed: boolean) => void): () => void {
   const onError = () => setFailed(true)
   const onLoad = () => setFailed(false)
   source.on('tileloaderror', onError)
@@ -47,7 +48,11 @@ export default function MapView({ layers, zoom }: Props) {
   const waitingRef = useRef<string>(null)
   // How to stop watching the tiles of each layer.
   const watchedRef = useRef(new Map<string, () => void>())
-  const [basemapFailed, setBasemapFailed] = useState(false)
+  const [config, setConfig] = useState<Config | null>(null)
+  const [chosen, setChosen] = useState<Basemap>(loadBasemapChoice)
+  // The basemaps that were asked for, and those that have failed.
+  const basemapsRef = useRef(new Set<Basemap>())
+  const [failedBasemaps, setFailedBasemaps] = useState<Partial<Record<Basemap, boolean>>>({})
   // The layers that have a failed tile, also the hidden ones.
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set<string>())
 
@@ -72,7 +77,7 @@ export default function MapView({ layers, zoom }: Props) {
     view.setCenter([0, 0])
     view.setResolution(view.getMaxResolution() / 2)
     const watched = watchedRef.current
-    let stopBasemap: (() => void) | undefined
+    const basemaps = basemapsRef.current
 
     const onSize = () => zoomWhenSized(layerMap, waitingRef)
     map.on('change:size', onSize)
@@ -81,22 +86,61 @@ export default function MapView({ layers, zoom }: Props) {
     getConfig(controller.signal)
       .then((config) => {
         if (controller.signal.aborted) return
-        const basemap = layerMap.addBasemap(config)
-        if (basemap) stopBasemap = watchTiles(basemap, setBasemapFailed)
+        setConfig(config)
       })
       .catch(() => {
-        if (!controller.signal.aborted) setBasemapFailed(true)
+        if (!controller.signal.aborted) setFailedBasemaps({ raster: true, vector: true })
       })
 
     return () => {
       controller.abort()
-      stopBasemap?.()
+      basemaps.clear()
       watched.forEach((stop) => stop())
       watched.clear()
       map.setTarget(undefined)
       map.dispose()
     }
   }, [])
+
+  const hasVector = Boolean(config?.basemap_vector_url)
+  const basemap: Basemap = hasVector ? chosen : 'raster'
+
+  // Each basemap is loaded when it is first shown, not before: only then does
+  // its provider learn where the image is.
+  useEffect(() => {
+    if (!config) return
+    const layerMap = mapRef.current!
+    const asked = basemapsRef.current
+    const setFailed = (isFailed: boolean) =>
+      setFailedBasemaps((before) => ({ ...before, [basemap]: isFailed }))
+
+    if (!asked.has(basemap)) {
+      asked.add(basemap)
+      if (basemap === 'raster') {
+        const source = layerMap.addBasemap(config)
+        if (source) watchTiles(source, setFailed)
+      } else {
+        layerMap
+          .addVectorBasemap(config.basemap_vector_url)
+          .then((sources) => {
+            setFailed(false)
+            sources.forEach((source) => watchTiles(source, setFailed))
+          })
+          .catch(() => {
+            // The next press on the button tries again.
+            asked.delete(basemap)
+            setFailed(true)
+          })
+      }
+    }
+    layerMap.showBasemap(basemap)
+  }, [config, basemap])
+
+  function changeBasemap() {
+    const next = basemap === 'raster' ? 'vector' : 'raster'
+    setChosen(next)
+    saveBasemapChoice(next)
+  }
 
   useEffect(() => {
     const layerMap = mapRef.current!
@@ -137,7 +181,7 @@ export default function MapView({ layers, zoom }: Props) {
       {/* Above the attribution, which can take two lines on a narrow screen. A
           drag on a message moves the map. */}
       <div className="pointer-events-none absolute right-4 bottom-14 left-4 flex flex-col items-start gap-2">
-        {basemapFailed && (
+        {failedBasemaps[basemap] && (
           <p className="message picture-message" role="alert">
             The basemap could not be loaded.
           </p>
@@ -148,24 +192,38 @@ export default function MapView({ layers, zoom }: Props) {
           </p>
         )}
       </div>
-      <div className="zoom">
-        <IconButton
-          aria-label="Zoom in"
-          tooltip="Zoom in"
-          onClick={() => mapRef.current?.zoomBy(1)}
-        >
-          <Plus size={18} />
-        </IconButton>
-        <IconButton
-          aria-label="Zoom out"
-          tooltip="Zoom out"
-          onClick={() => mapRef.current?.zoomBy(-1)}
-        >
-          <Minus size={18} />
-        </IconButton>
-        <button type="button" disabled={nothingToFit} onClick={() => mapRef.current?.fitTop()}>
-          Fit
-        </button>
+      {/* Between the two bars, a drag moves the map. */}
+      <div className="pointer-events-none absolute top-4 right-4 flex flex-col items-end gap-2 *:pointer-events-auto">
+        <div className="zoom static">
+          <IconButton
+            aria-label="Zoom in"
+            tooltip="Zoom in"
+            onClick={() => mapRef.current?.zoomBy(1)}
+          >
+            <Plus size={18} />
+          </IconButton>
+          <IconButton
+            aria-label="Zoom out"
+            tooltip="Zoom out"
+            onClick={() => mapRef.current?.zoomBy(-1)}
+          >
+            <Minus size={18} />
+          </IconButton>
+          <button type="button" disabled={nothingToFit} onClick={() => mapRef.current?.fitTop()}>
+            Fit
+          </button>
+        </div>
+        {hasVector && (
+          <div className="zoom static">
+            <IconButton
+              aria-label={basemap === 'raster' ? 'Show the vector map' : 'Show the raster map'}
+              tooltip={basemap === 'raster' ? 'Show the vector map' : 'Show the raster map'}
+              onClick={changeBasemap}
+            >
+              {basemap === 'raster' ? <Spline size={18} /> : <Grid3x3 size={18} />}
+            </IconButton>
+          </div>
+        )}
       </div>
     </div>
   )

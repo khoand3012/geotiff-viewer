@@ -25,6 +25,7 @@ type Config struct {
 	WebDir             string        // folder with the built web app
 	BasemapURL         string        // tile address of the basemap; empty means no basemap
 	BasemapAttribution string        // credit for the basemap, may contain HTML
+	BasemapVectorURL   string        // style address of the vector basemap; empty means none
 	MaxFileBytes       int64         // the largest file of an upload
 	GDALTimeout        time.Duration // the time limit of one GDAL command
 }
@@ -43,6 +44,7 @@ var fallbacks = map[string]string{
 	"WEB_DIR":             "web/dist",
 	"BASEMAP_URL":         "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 	"BASEMAP_ATTRIBUTION": `© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors`,
+	"BASEMAP_VECTOR_URL":  "https://tiles.openfreemap.org/styles/liberty",
 	"MAX_FILE_MB":         "5000",
 	"GDAL_TIMEOUT":        "60s",
 }
@@ -72,6 +74,12 @@ func Load(envFile string) (Config, error) {
 		WebDir:             value("WEB_DIR"),
 		BasemapURL:         value("BASEMAP_URL"),
 		BasemapAttribution: value("BASEMAP_ATTRIBUTION"),
+		BasemapVectorURL:   value("BASEMAP_VECTOR_URL"),
+	}
+	// Without a basemap, no provider may learn a location. An older .env has
+	// only BASEMAP_URL for that.
+	if cfg.BasemapURL == "" {
+		cfg.BasemapVectorURL = ""
 	}
 
 	if !isAddress(cfg.Addr) {

@@ -2,9 +2,11 @@
 import type { Coordinate } from 'ol/coordinate.js'
 import Attribution from 'ol/control/Attribution.js'
 import { defaults } from 'ol/interaction/defaults.js'
+import LayerGroup from 'ol/layer/Group.js'
 import TileLayer from 'ol/layer/Tile.js'
 import Map from 'ol/Map.js'
 import ImageTileSource from 'ol/source/ImageTile.js'
+import UrlTile from 'ol/source/UrlTile.js'
 import XYZ from 'ol/source/XYZ.js'
 import TileGrid from 'ol/tilegrid/TileGrid.js'
 import { expandUrl, pickUrl, renderXYZTemplate } from 'ol/uri.js'
@@ -70,6 +72,8 @@ function loadPicture(address: string, signal: AbortSignal): Promise<HTMLImageEle
   })
 }
 
+export type Basemap = 'raster' | 'vector'
+
 export interface MapLayer {
   id: string
   placement: Placed
@@ -82,6 +86,9 @@ export interface LayerMap {
   sourceOf(id: string): XYZ | undefined
   // null for an empty address
   addBasemap(config: Pick<Config, 'basemap_url' | 'basemap_attribution'>): ImageTileSource | null
+  // Loads the style and its sources. When this fails, it can be called again.
+  addVectorBasemap(style: string): Promise<UrlTile[]>
+  showBasemap(kind: Basemap): void // hides the other one
   fitLayer(id: string): void // also a hidden layer; 40 pixels around it
   fitTop(): void // the first visible layer; none: does nothing
   zoomBy(steps: number): void
@@ -122,6 +129,7 @@ export function createLayerMap(target: HTMLElement): LayerMap {
   // The layers that are kept, so that a change of them loads no tile again.
   const drawn = new globalThis.Map<string, TileLayer<XYZ>>()
   let current: MapLayer[] = []
+  const basemaps: Partial<Record<Basemap, TileLayer<ImageTileSource> | LayerGroup>> = {}
 
   function fitLayer(id: string) {
     const layer = current.find((layer) => layer.id === id)
@@ -175,8 +183,38 @@ export function createLayerMap(target: HTMLElement): LayerMap {
         loader: (z, x, y, { maxY, signal }) =>
           loadPicture(renderXYZTemplate(pickUrl(templates, z, x, y), z, x, y, maxY), signal),
       })
-      map.getLayers().insertAt(0, new TileLayer({ source }))
+      basemaps.raster = new TileLayer({ source })
+      map.getLayers().insertAt(0, basemaps.raster)
       return source
+    },
+    async addVectorBasemap(style) {
+      const group = new LayerGroup()
+      basemaps.vector = group
+      map.getLayers().insertAt(0, group)
+      try {
+        // Only for those who use it: this is a lot of code.
+        const { apply } = await import('ol-mapbox-style')
+        await apply(group, style, {
+          // Else it loads fonts from another company, which then learns the
+          // network address. The labels have a font of the computer.
+          webfonts: false,
+          // The same limit as for the raster tiles.
+          transformRequest: (url) =>
+            new Request(url, { signal: AbortSignal.timeout(BASEMAP_TIMEOUT) }),
+        })
+      } catch (error) {
+        map.removeLayer(group)
+        delete basemaps.vector
+        throw error
+      }
+      return group
+        .getLayersArray()
+        .map((layer) => layer.getSource())
+        .filter((source): source is UrlTile => source instanceof UrlTile)
+    },
+    showBasemap(kind) {
+      basemaps.raster?.setVisible(kind === 'raster')
+      basemaps.vector?.setVisible(kind === 'vector')
     },
     fitLayer,
     fitTop() {

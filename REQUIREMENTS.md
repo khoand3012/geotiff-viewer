@@ -55,6 +55,7 @@ If sources disagree, the code wins, then this document, then the research report
 | Images on a map | The server makes 512-pixel tiles in Web Mercator (EPSG:3857) on request. It makes no tiles at upload and keeps no tile files. The browser can keep them | Stretching the picture between its four corners was up to 484 m wrong. All tiles at upload would be 3,073 files for one Sentinel-2 image |
 | Who reprojects | The server, from the CRS of the file | Exact position, down to single pixels |
 | Basemap | OpenStreetMap, online. Its address and credit are server settings (`BASEMAP_URL`, `BASEMAP_ATTRIBUTION`). The provider learns which place is viewed, and the network address. The image is not sent. For a sensitive location, set `BASEMAP_URL=` in `.env` (no basemap) | Chosen by the project owner |
+| Vector basemap | OpenFreeMap, style Liberty, online, with no key. A button below the zoom buttons changes between raster and vector. The first map is raster, then the browser remembers the choice. Each provider is asked only when its map is shown. `BASEMAP_VECTOR_URL=` removes the button, and `BASEMAP_URL=` turns off both. Labels use a font of the computer, so that no font server is asked. Known limit: OpenFreeMap gives no guarantee | Chosen by the project owner on 29 December 2026 |
 | Where the map is shown | The map replaces the plain picture, in the modal and on the page `/images/{id}`. This replaces the earlier assumption "no basemap" | The user knows at once where the image was taken |
 | Map library | OpenLayers (`ol` 10.11). Its code loads only when an image is on the map | Proposed, and accepted with the design. It needs no WebGL and is smaller than MapLibre |
 | Images that cannot be placed | No companion files (`.tfw`, `.aux.xml`), no RPC data. An image without a CRS or a position is placed as QGIS places it, see the layers table below. An image with a position that the map cannot draw has a badge with the reason. Alone, it is shown as the plain picture, with no map | The owner chose the QGIS behaviour on 28 December 2026. Known limit: the place of such an image is not real, and a badge says why |
@@ -74,7 +75,7 @@ If sources disagree, the code wins, then this document, then the research report
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
-| Settings | All settings of the app are in the file `.env` in the project folder: `ADDR`, `DATA_DIR`, `WEB_DIR`, `BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `MAX_FILE_MB`, `GDAL_TIMEOUT`. The server program has no command-line options. An environment variable wins over `.env`, and `.env` over the default. A wrong value or an unknown name in `.env` stops the start. Paths are written in the Linux form, with `/`. Git keeps `.env.example`, not `.env` | Chosen by the project owner |
+| Settings | All settings of the app are in the file `.env` in the project folder: `ADDR`, `DATA_DIR`, `WEB_DIR`, `BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `BASEMAP_VECTOR_URL`, `MAX_FILE_MB`, `GDAL_TIMEOUT`. The server program has no command-line options. An environment variable wins over `.env`, and `.env` over the default. A wrong value or an unknown name in `.env` stops the start. Paths are written in the Linux form, with `/`. Git keeps `.env.example`, not `.env` | Chosen by the project owner |
 | The link of the basemap credit | Opens in a new tab, so that the image stays open | Chosen by the project owner |
 
 **Assumptions, used unless the project owner changes them:**
@@ -171,6 +172,7 @@ As a user, I want to see an image at its true place on a world map, so that I kn
 - [x] While the map answer is not here yet, `Loading…` is in the place of the picture. The details are already visible.
 - [x] If the map answer cannot be loaded, I see the plain picture and `The map position could not be loaded.`, with no badge.
 - [x] If basemap tiles cannot be loaded (no internet, blocked), I see the image at its place on a plain background and `The basemap could not be loaded.`
+- [x] The button below "Fit" changes the basemap between raster and vector. The images, their order and the place on the map stay.
 - [x] If image tiles cannot be loaded, I see `Some parts of the image could not be loaded.` The map still works.
 - [x] If the code of the map cannot be loaded, I see the plain picture and `The map could not be loaded.` The list and the modal keep working.
 - [x] A tile message disappears when a later tile of the same layer loads.
@@ -242,6 +244,7 @@ The Sentinel-2 test image is 10,980 pixels wide, so a 2048-pixel picture shows a
 | Frontend | React with Vite | Used in the course |
 | Styles | Tailwind CSS 4. It needs Chrome 111, Safari 16.4 or Firefox 128, or later | Chosen by the project owner |
 | Map in the page | OpenLayers, loaded only when a map is shown | No WebGL needed |
+| Vector basemap | `ol-mapbox-style`, loaded only when the vector basemap is shown | The library of the OpenLayers project for such styles |
 | Order of the layers | `@dnd-kit/core` and `@dnd-kit/sortable` | Mouse, touch and keyboard |
 | Icons | `lucide-react` | Icon buttons have a tooltip, with the mouse and with the keyboard |
 | Backend | Go 1.27.5 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
@@ -322,7 +325,7 @@ It uses the largest level whose pixels are not larger than the pixels of the til
 | --- | --- | --- | --- |
 | `POST /api/images` | Upload one file | 201 with the image details | 400 no file sent, 413 too large, 422 not a readable TIFF, damaged pixel data or complex-number data |
 | `GET /api/images` | List, newest first | 200 | |
-| `GET /api/config` | Settings for the web page: `{"basemap_url": "...", "basemap_attribution": "...", "max_file_bytes": 5000000000}`. An empty address means no basemap. `max_file_bytes` is the largest file of an upload | 200 | |
+| `GET /api/config` | Settings for the web page: `{"basemap_url": "...", "basemap_attribution": "...", "basemap_vector_url": "...", "max_file_bytes": 5000000000}`. An empty address means no basemap of that kind. `max_file_bytes` is the largest file of an upload | 200 | |
 | `GET /api/images/{id}` | Details of one image | 200 | 404 |
 | `DELETE /api/images/{id}` | Hide one image. Deletes no files | 204 | 404 |
 | `GET /api/images/{id}/thumbnail` | Small WebP | 200 | 404 |
