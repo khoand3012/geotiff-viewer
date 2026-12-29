@@ -269,7 +269,7 @@ BrBG    #8c510a #bf812d #dfc27d #f6e8c3 #f5f5f5 #c7eae5 #80cdc1 #35978f #01665e
 - [x] **Step 6: Implement. Run all Go checks.**
 - [x] **Step 7: Failing web tests:** ramp and class controls; the middle value only for RdBu and BrBG, and −40 to 90 around 0 becomes −90 to 90 (the page calculates it and sends min and max); the legend for ramp and classes, with text for screen readers; no legend for Automatic and Colour; `This band has only one value.`
 - [x] **Step 8: Implement.** The choice of the ramp shows a strip with its colours. Run all checks.
-- [ ] **Step 9: Commit:** `feat: show one band with a colour ramp or classes`
+- [x] **Step 9: Commit:** `feat: show one band with a colour ramp or classes`
 
 ### Task 5 (GEO-37): Give each code its own colour
 

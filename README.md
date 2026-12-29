@@ -22,10 +22,10 @@ The commands are for PowerShell on Windows. Run them in the project folder.
 | --- | --- | --- |
 | Go | 1.27.5 or newer | `go version` |
 | Node.js (with npm) | tested with 26.15.1 | `node --version` |
-| GDAL | tested with 3.13.4 from OSGeo4W | `gdalinfo --version` |
+| GDAL | 3.11 or newer; tested only with 3.13.4 from OSGeo4W | `gdalinfo --version` |
 | GNU Make (optional) | tested with 4.4.1, from `winget install ezwinports.make` | `make --version` |
 
-The server needs five GDAL tools on the PATH: `gdalinfo`, `gdal_translate`, `gdalwarp`, `gdaltransform` and `gdaldem`. It does not start without them. If `gdalinfo --version` fails, find the `bin` folder of OSGeo4W, for example `C:\OSGeo4W\bin`. Add it to the `Path` variable in the Windows environment variables. Then open a new terminal.
+The server needs five GDAL tools on the PATH: `gdalinfo`, `gdal_translate`, `gdalwarp`, `gdaltransform` and `gdaldem`. It does not start without them. GDAL 3.11 or newer is needed, because the numbers of a band use the pixel function `reclassify`. It was tested with 3.13.4 only. If `gdalinfo --version` fails, find the `bin` folder of OSGeo4W, for example `C:\OSGeo4W\bin`. Add it to the `Path` variable in the Windows environment variables. Then open a new terminal.
 
 ## Build and run
 

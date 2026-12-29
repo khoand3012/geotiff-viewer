@@ -100,6 +100,9 @@ Known limits of the display settings (more in [the design](docs/GEO-32/GEO-32-di
 - NaN or infinite elevation that is not declared as NoData leaves transparent spots. A real elevation of −99999 counts as no data.
 - In a file with an internal mask and an alpha band, pixels that only the alpha hides count in the numbers of a band.
 - Hillshade of an image with many control points is slow.
+- With an internal mask and NoData, or an alpha band and NoData, a display shows the same pixels as Automatic, also those that only the second mask hides.
+- "Colour" takes the mask of its first band only.
+- A band with more than 98% of one value has one flat colour with 2–98%, in Grey and in a colour ramp. Min–max shows its other values.
 
 **Assumptions, used unless the project owner changes them:**
 
@@ -391,7 +394,7 @@ It uses the largest level whose pixels are not larger than the pixels of the til
 
 ### GDAL commands for the display settings
 
-Added on 29 December 2026. The server now needs `gdaldem` too, and does not start without it. Every command that opens the upload, directly or through a VRT, has `EMPTY_DIR`, and one that opens it directly has `-if GTiff`.
+Added on 29 December 2026. The server now needs `gdaldem` too, and does not start without it. It needs GDAL 3.11 or newer, because the numbers of a band use the pixel function `reclassify`. It was tested with 3.13.4 only. Every command that opens the upload, directly or through a VRT, has `EMPTY_DIR`, and one that opens it directly has `-if GTiff`.
 
 **Numbers of a band.** Calculated on the first request, and saved in `data/images/{id}/bands/{band}.json`.
 

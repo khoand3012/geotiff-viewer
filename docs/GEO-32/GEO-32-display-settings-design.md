@@ -263,7 +263,7 @@ Each step can be used alone. The plan makes tickets from them.
 
 ## Known limits
 
-- A change is not live. A view of about 12 tiles with 8 commands at a time should take about 1 second, more for hillshade. This is calculated, not measured.
+- A change is not live. Measured on the 334 MB image (10,980 × 10,980 pixels), with 12 tiles at once: Colour, Grey, ramp and classes 0.4–0.7 s, codes 0.4–1.1 s, hillshade about 1–1.2 s. Before that, a new display takes 1.3–3.4 s to prepare, and the numbers of a band take 5.3 s the first time.
 - 2–98%, quantiles and codes come from the small version, so they are estimates for large images.
 - Zoomed-out smooth tiles average colours, not values. The difference is small, but the legend is exact only at closer zooms.
 - Settings cannot be saved or shared.
@@ -278,6 +278,9 @@ Each step can be used alone. The plan makes tickets from them.
 - NaN or infinite elevation that is not declared as NoData leaves transparent spots. A real elevation of −99999 counts as no data.
 - In a file with an internal mask and an alpha band, pixels that only the alpha hides count in the numbers of a band.
 - Hillshade of an image with many control points is slow.
+- With an internal mask and NoData, or an alpha band and NoData, a display shows the same pixels as Automatic, also those that only the second mask hides.
+- "Colour" takes the mask of its first band only.
+- A band with more than 98% of one value has one flat colour with 2–98%, in Grey and in a colour ramp. Min–max shows its other values.
 
 ## Documents to correct
 

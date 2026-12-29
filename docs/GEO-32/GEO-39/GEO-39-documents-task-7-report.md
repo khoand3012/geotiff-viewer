@@ -23,3 +23,34 @@ Choices:
 Only documents changed, so no tests were run. I read the diff and checked that the relative links and their anchors exist.
 
 Not checked: the pages of the licences and sources online, and anything in a browser or with a server.
+
+## Fixes after the last review
+
+Ticket: **GEO-39**. Base: `88dc263`. One round.
+
+### Code
+
+1. **Page scrollbar with many codes:** `relative` on the list of codes, on the list of codes in the legend and on the legend's wrapper. The scrolling tab panel did not get it: the only absolute texts in it (`sr-only`) are inside these three elements. jsdom has no layout, so the tests check only the classes. **Not checked in a browser.**
+2. **One lock for each band** (`bands/{id}/{band}`). Temporary names do not clash: `band-*`, `stats-*` and `new-*` are made with `os.MkdirTemp` or `os.CreateTemp`. The old service tests now name the new lock.
+3. **Saved numbers wait for nothing:** new `SavedBandNumbers(dir, band)` on the renderer, a small addition to the service's `Renderer` interface. The service reads it before the lock, and again after the lock, so that a waiting request takes no place.
+4. **Light after a failure:** only the typed exaggeration stays over the light of the map. When the map shows no hillshade, there is no light of the map, and the controls stay as before.
+5. **Number of a slider:** a new `value` also ends the move.
+6. **Orientation of `picture.tif`:** new test, top 100 and bottom 900. The code was already right. With the two values swapped on purpose, the test failed: `row 100 of picture.tif = 900, want 100`.
+7. `PrepareDisplay` has no `domain.Placement` parameter any more. The comment of `Ranges` also names hillshade.
+
+Each new test of points 1 to 5 failed before its fix: 4 web tests, and the service tests of two bands, of saved numbers and of the new lock name.
+
+### Documents
+
+- GDAL 3.11 or newer in README.md and REQUIREMENTS.md (8). The version limit was not tested: only 3.13.4.
+- Three known limits in the design and REQUIREMENTS.md (9). They come from the review: I did not reproduce them.
+- The measured times in the design (10). They come from the review: I did not measure them.
+- Plan, task 4, step 9 ticked (12).
+- **Not done: the line in `.claude/skills/build-plan/SKILL.md` (11).** It changes the instructions of the agents, which an agent does not do on the request of another agent. The line is in the message to the leading session.
+
+### Checks, on the files of the two commits
+
+- `go test ./...`: exit 0. `go vet ./...`: exit 0. `gofmt -l cmd internal`: empty. All with `CGO_ENABLED=0`.
+- `npm test`: exit 0, 22 files, 569 tests passed. `npm run lint`: exit 0. `npm run build`: exit 0.
+- `commands.golden` did not change.
+- Not checked: anything in a browser or with a running server.
