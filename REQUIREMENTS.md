@@ -131,7 +131,7 @@ As a user, I want to click a thumbnail and see the whole image in a modal, so th
 - [x] The modal covers the whole screen. It closes with its "Close" button or the Escape key, and a click at its edge does not close it. The list is then as it was before.
 - [x] The whole image is visible and fits the modal, with no part cut off.
 - [x] The modal shows the file name, size in pixels, bands, data type, CRS and pixel size.
-- [x] If there is no CRS, the modal says "No CRS detected" and shows the image on the map. A file with no CRS and no position is at the place of story 6. A file with a position but no CRS is placed by its own numbers.
+- [x] If there is no CRS, the modal says "No CRS detected" and shows the image on the map, when the map can draw it. A file with no CRS and no position is at the place of story 6. A file with a position but no CRS is placed by its own numbers.
 - [x] The image also has its own address (`/images/{id}`), which shows the same view as a full page and works after a reload. Ctrl+click on a thumbnail opens it in a new tab.
 - [x] An unknown address shows "Image not found".
 - [x] If someone else has removed the image, the modal shows "Image not found" in the place of the picture.
@@ -209,7 +209,7 @@ As a user, I want to upload, download and delete images in the viewer, so that I
 In the tab Images:
 
 - The upload button is at the top, then one row for each image, newest first, with a thumbnail, the name, "Download" and "Delete".
-- A click on the thumbnail or name adds the image as the top layer and zooms to it. If it is already a layer, the map only zooms to it.
+- A click on the thumbnail or name adds the image as the top layer and zooms to it. If it is already a layer, it keeps its place and the map only zooms to it. A layer whose position could not be loaded also asks for it again.
 - A dropped file opens this tab, also when the sidebar was collapsed. Only one file at a time, and one upload at a time. The checks and messages are those of story 1.
 - "Download" saves the original file with its original name, as decided in section 2.
 - "Delete" asks the same question as in story 4, and also removes the layer of that image.

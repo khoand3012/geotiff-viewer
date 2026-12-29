@@ -41,7 +41,7 @@ The user opens an image and works with it as in a small QGIS: put other images o
 ### Tab Images
 
 - The upload button is at the top. Below it is one row for each uploaded image, newest first, with a thumbnail, the name, "Download" and "Delete".
-- A click on the thumbnail or name adds the image as the top layer and zooms to it. If it is already a layer, the map only zooms to it.
+- A click on the thumbnail or name adds the image as the top layer and zooms to it. If it is already a layer, it keeps its place and the map only zooms to it. A layer whose position could not be loaded also asks for it again.
 - **Upload:** choosing a file, or dropping it on the button or anywhere on the viewer, starts the upload at once. The checks, messages and progress are those of the present form. The new image becomes the top layer, and the map zooms to it.
 - One file at a time, as now. Several dropped files, or a file dropped during an upload, are refused with a message.
 - Closing the viewer does not stop an upload. The image then appears only in the list.

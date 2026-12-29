@@ -111,7 +111,7 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 
 **Images** lists your uploaded images.
 
-- Click an image to add it as the top layer and zoom to it.
+- Click an image to add it as the top layer and zoom to it. An image that is a layer already keeps its place.
 - "Upload a GeoTIFF", or drop a file anywhere on the viewer. The upload starts at once, one file at a time. It continues when you close the viewer.
 - "Download" saves the original file under its original name. In Chrome and Edge, on `localhost` or over HTTPS, the browser asks for the place. In other cases it is a normal download, and the browser's settings decide.
 - "Delete" hides the image and removes its layer.
@@ -216,7 +216,7 @@ ADDR=0.0.0.0:8080
 - A file that has only RPC data is treated as a file without a CRS: "No CRS detected", at a place that is not real. Companion files such as `.tfw` are not read.
 - "Save as": when you replace an existing file, the browser empties it at once. If the download then fails, the old file is lost. A new name has no such risk.
 - Layers are not remembered after the viewer closes or the page reloads.
-- Before you go back to an older version of the app, delete the folders `map` in `data/images/*/`. They are made again. Otherwise the older version shows images without a CRS at a place that is not real, without a badge.
+- Before you go back to an older version of the app, delete the folders `map` in `data/images/*/`. They are made again. Otherwise the older version shows images that have no real place, for example without a CRS, on the map without a badge.
 - Many visible layers load more slowly: the server makes at most 8 tiles at a time.
 - On an iPhone or iPad, a long press may not open the menu of a layer.
 - You can delete an image while it is being saved.

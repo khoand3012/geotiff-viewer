@@ -356,7 +356,7 @@ Add an override for `src/image/sidebar/**`, and block `sidebar` for `map` and `p
 - It starts with the first image, visible, `loading`, and asks for its position once.
 - `add` puts a new image at index 0. A second `add` of the same image changes nothing and sends nothing, except for a `failed` layer: it asks again, at the same place.
 - `move('c', 'a')` on `[a, b, c]` gives `[c, a, b]`. `move('a', 'c')` gives `[b, c, a]`.
-- `remove` during `loading` aborts the request, and a late answer changes nothing. Except for the clicked image, whose request goes on for the header only.
+- `remove` during `loading` aborts the request, and a late answer changes nothing. Except for the clicked image, whose request goes on for the header. If the image is added again, its layer gets the answer too.
 - 404 gives `not found`, any other failure `failed`.
 - Removing the component aborts all requests, and nothing is written to the console.
 
@@ -486,7 +486,7 @@ What the area next to the sidebar shows, first match wins:
 | It is not placed | The plain picture |
 
 - The header always shows the clicked image, its badge and notes, also after other layers are added, and after it is removed or deleted.
-- `onOpen`: adds a layer on top and zooms to it when its position is here. For an image that is a layer already, it only zooms.
+- `onOpen`: adds a layer on top and zooms to it when its position is here. For an image that is a layer already, it only zooms. A layer whose position could not be loaded asks again.
 - One dropped or chosen file: it is uploaded, becomes the top layer, and the map zooms to it. The tab Images opens, so that the progress is seen.
 - Two files: nothing is sent, and `Drop one file at a time.` is shown in the tab Images. During an upload: `Wait until the running upload is finished.`
 - Close the modal during an upload: the upload continues, and the image is in the list. Open another image before it ends: the new image is in the tab Images, but it is **not** a layer.
