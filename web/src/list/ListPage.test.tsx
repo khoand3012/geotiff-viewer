@@ -739,6 +739,93 @@ describe('the viewer and the list', () => {
     expect(card('city.tif')).not.toBeInTheDocument()
     expect(card('river.tif')).toBeInTheDocument()
   })
+
+  // A download that is started in the tab Images, and fails when the test says so.
+  async function startDownload(user: ReturnType<typeof userEvent.setup>) {
+    let end!: (result: 'failed') => void
+    vi.mocked(saveImage).mockReturnValue(new Promise((resolve) => (end = resolve)))
+    await user.click(viewer().getByRole('tab', { name: 'Images' }))
+    await user.click(viewer().getByRole('button', { name: 'Download river.tif' }))
+    return () => act(async () => end('failed'))
+  }
+
+  // An upload that the server refuses when the test says so.
+  function failingUpload() {
+    const answer = deferred()
+    fetchMock.mockReturnValueOnce(answer.promise)
+    return () => act(async () => answer.resolve(json(422, { error: 'Bad file.' })))
+  }
+
+  const downloadFailed = 'river.tif could not be downloaded. Please try again.'
+  const uploadFailed = 'new.tif could not be uploaded. Bad file.'
+
+  it('says that a download failed after the viewer is closed', async () => {
+    const user = await open()
+    const fail = await startDownload(user)
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    await fail()
+
+    expect(screen.getByRole('alert')).toHaveTextContent(downloadFailed)
+    await user.click(screen.getByRole('button', { name: 'Close the message for river.tif' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says it only once while the viewer is open', async () => {
+    const user = await open()
+    const fail = await startDownload(user)
+    await user.click(viewer().getByRole('tab', { name: 'Layers' }))
+
+    await fail()
+
+    // Only what a screen reader can reach: the hidden tab Images has the same text.
+    const alerts = screen.getAllByRole('alert')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]).toHaveTextContent(downloadFailed)
+    expect(screen.getByRole('dialog')).toContainElement(alerts[0])
+  })
+
+  it('shows an upload that failed after the viewer is closed only in the form', async () => {
+    const user = await open()
+    const fail = failingUpload()
+    drop(tiff('new.tif'))
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    await fail()
+
+    const alerts = screen.getAllByRole('alert')
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]).toHaveTextContent('Bad file.')
+    expect(fileInput().closest('form')).toContainElement(alerts[0])
+    await user.click(screen.getByRole('link', { name: 'city.tif' }))
+    expect(viewer().queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('does not repeat a failed upload of the form in the viewer', async () => {
+    const user = showPage([record('abc', 'river.tif')])
+    await screen.findByText('river.tif')
+    const fail = failingUpload()
+    await user.upload(fileInput(), tiff('new.tif'))
+    await user.click(uploadButton())
+    await fail()
+    expect(screen.getByRole('alert')).toHaveTextContent('Bad file.')
+
+    await user.click(screen.getByRole('link', { name: 'river.tif' }))
+    await screen.findByText('No CRS detected', { selector: '.note' })
+
+    expect(viewer().queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows a failed upload over the tab Layers', async () => {
+    const user = await open()
+    const fail = failingUpload()
+    drop(tiff('new.tif'))
+    await user.click(viewer().getByRole('tab', { name: 'Layers' }))
+
+    await fail()
+
+    expect(viewer().getByRole('alert')).toHaveTextContent(uploadFailed)
+  })
 })
 
 describe('getImage', () => {

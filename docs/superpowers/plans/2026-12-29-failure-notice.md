@@ -177,10 +177,10 @@ export default function FailureNotice(props: { failures: Failure[]; onClose(fail
   - `does not repeat a failed upload of the form in the viewer`: the upload fails on the list page, then an image is opened. There is no alert in the dialog.
   - `shows a failed upload over the tab Layers`: drop a file in the viewer, choose the tab Layers, answer 422. The alert is in the dialog and has the name and the reason.
   - `still shows a failed download when the code of the dialog cannot be loaded`: use the setup of the present test for that case.
-- [ ] **Step 2: Run them.** `npm --prefix web test -- src/list/ListPage.test.tsx`. Expected: FAIL. The two tests about the viewer with the tab Layers can already pass.
-- [ ] **Step 3: Implement it.** The list page shows only failures of the kind `download`, while `opened` is null and also in the fallback of the dialog's `LoadBoundary`. While `opened` is null, an effect calls `dismissFailures('upload')`, because the form shows that message.
-- [ ] **Step 4: Run all checks.** Expected: PASS.
-- [ ] **Step 5: Commit:** `fix: show a failed download on the list page`
+- [x] **Step 2: Run them.** `npm --prefix web test -- src/list/ListPage.test.tsx`. Expected: FAIL. The two tests about the viewer with the tab Layers can already pass.
+- [x] **Step 3: Implement it.** The list page shows only failures of the kind `download`, while `opened` is null and also in the fallback of the dialog's `LoadBoundary`. While `opened` is null, an effect calls `dismissFailures('upload')`, because the form shows that message.
+- [x] **Step 4: Run all checks.** Expected: PASS.
+- [x] **Step 5: Commit:** `fix: show a failed download on the list page`
 
 ### Task 5: Documents and check in the browser
 

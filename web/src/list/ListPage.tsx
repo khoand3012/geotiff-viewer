@@ -2,6 +2,7 @@ import { Trash } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { ImageRecord } from '../shared/api.ts'
 import { bandCount } from '../shared/bandCount.ts'
+import FailureNotice from '../shared/FailureNotice.tsx'
 import IconButton from '../shared/IconButton.tsx'
 import { LOAD_FAILED_TEXT, NO_IMAGES_TEXT, REMOVE_FAILED_TEXT } from '../shared/imageText.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
@@ -27,6 +28,9 @@ export default function ListPage() {
     setUploadMessage,
     removeFailed,
     remove,
+    failures,
+    dismissFailure,
+    dismissFailures,
   } = all
   const [opened, setOpened] = useState<ImageRecord | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
@@ -36,6 +40,19 @@ export default function ListPage() {
   useEffect(() => {
     if (loaded) loadDialog().catch(() => {})
   }, [loaded])
+
+  // The form says why an upload failed. So without the viewer, it counts as seen.
+  useEffect(() => {
+    if (!opened) dismissFailures('upload')
+  })
+
+  // For the page without a viewer. The viewer has its own notice.
+  const notice = (
+    <FailureNotice
+      failures={failures.filter((failure) => failure.kind === 'download')}
+      onClose={dismissFailure}
+    />
+  )
 
   // With these keys, the browser opens the image's own address in a new tab,
   // a new window or as a download.
@@ -74,15 +91,19 @@ export default function ListPage() {
           {REMOVE_FAILED_TEXT}
         </p>
       )}
+      {!opened && notice}
       {/* Without its own boundary, a failure here would remove the list and a
           running upload. The message is above the cards, where it is seen. */}
       {opened && (
         <LoadBoundary
           key={opened.id}
           fallback={
-            <p className="message" role="alert">
-              The image could not be opened. Reload the page to try again.
-            </p>
+            <>
+              <p className="message" role="alert">
+                The image could not be opened. Reload the page to try again.
+              </p>
+              {notice}
+            </>
           }
         >
           <Suspense fallback={null}>
