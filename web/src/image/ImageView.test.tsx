@@ -766,14 +766,18 @@ describe('the viewer with layers', () => {
   const text = 'new.tif could not be uploaded. Bad file.'
   const failure = { kind: 'upload' as const, id: '', name: 'new.tif', text }
   // The tab Images has other alerts, so the notice is found by its text.
-  const notice = () => screen.queryByText(text, { selector: '[role="alert"]' })
+  const notice = (message = text) => screen.queryByText(message, { selector: '[role="alert"]' })
+  const downloadText = 'def.tif could not be downloaded. Please try again.'
+  const download = { kind: 'download' as const, id: 'def', name: 'def.tif', text: downloadText }
   const hide = () => screen.getByRole('button', { name: 'Hide the sidebar' })
 
   it('shows a failure over the tab Layers', async () => {
-    await view({ failures: [failure] })
+    await view({ failures: [failure, download] })
 
-    expect(notice()).toBeVisible()
-    expect(viewer()).toContainElement(notice())
+    for (const message of [text, downloadText]) {
+      expect(notice(message)).toBeVisible()
+      expect(viewer()).toContainElement(notice(message))
+    }
     expect(tab('Layers')).toHaveAttribute('aria-selected', 'true')
     expect(mapMounts).toBe(1)
   })
@@ -781,12 +785,14 @@ describe('the viewer with layers', () => {
   it.each(['Layers', 'Images'])(
     'shows a failure with a collapsed sidebar, on the tab %s',
     async (name) => {
-      const { user } = await view({ failures: [failure] })
+      const { user, images } = await view({ failures: [failure] })
       await user.click(tab(name))
+      vi.mocked(images.dismissFailures).mockClear()
 
       await user.click(hide())
 
       expect(notice()).toBeVisible()
+      expect(images.dismissFailures).not.toHaveBeenCalled()
     },
   )
 
@@ -806,6 +812,42 @@ describe('the viewer with layers', () => {
     await user.click(tab('Images'))
 
     expect(images.dismissFailures).toHaveBeenCalledWith()
+  })
+
+  // The failure arrives while the viewer is open.
+  async function openThenFail(name: string) {
+    const shown = await view()
+    await shown.user.click(tab(name))
+    const focused = document.activeElement
+    const fail = async () => {
+      const ImageView = (await import('./ImageView.tsx')).default
+      const images = { ...shown.images, failures: [failure] }
+      shown.rerender(<ImageView image={record('abc')} images={images} />)
+    }
+    return { ...shown, focused, fail }
+  }
+
+  it('counts a failure as seen that arrives on the tab Images', async () => {
+    const { images, fail } = await openThenFail('Images')
+    expect(images.dismissFailures).not.toHaveBeenCalled()
+
+    await fail()
+
+    expect(images.dismissFailures).toHaveBeenCalledWith()
+    expect(notice()).not.toBeInTheDocument()
+  })
+
+  it('shows a failure that arrives on the tab Layers, and changes nothing else', async () => {
+    const { focused, fail } = await openThenFail('Layers')
+    expect(focused).toBe(tab('Layers'))
+    expect(notice()).not.toBeInTheDocument()
+
+    await fail()
+
+    expect(notice()).toBeVisible()
+    expect(focused).toHaveFocus()
+    expect(tab('Layers')).toHaveAttribute('aria-selected', 'true')
+    expect(mapMounts).toBe(1)
   })
 
   it('closes one failure', async () => {

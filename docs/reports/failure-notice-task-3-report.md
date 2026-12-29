@@ -23,3 +23,24 @@ Before the code: `Tests 6 failed | 51 passed (57)`. All six failed because there
 
 - The browser: the place of the notice over the map and inside the open dialog (task 5).
 - The Go checks: nothing outside `web/` changed, apart from documents.
+
+## Fixes after review
+
+Only `ImageView.test.tsx` and this report changed. The code was right.
+
+- The test with a collapsed sidebar also expects no call of `dismissFailures` after the click on "Hide the sidebar".
+- New: `counts a failure as seen that arrives on the tab Images`.
+- New: `shows a failure that arrives on the tab Layers, and changes nothing else` (focus, tab and `mapMounts`).
+- `shows a failure over the tab Layers` has a download failure too.
+
+Each breakage was made for a moment in `ImageView.tsx`, one at a time, and then restored. Results for `ImageView.test.tsx`:
+
+| Breakage | Failed test | Result |
+| --- | --- | --- |
+| The effect asks only for `tab === 'images'`, without `!collapsed` | `shows a failure with a collapsed sidebar, on the tab Images` | 1 failed, 58 passed |
+| The effect has the dependency list `[imagesVisible]` | `counts a failure as seen that arrives on the tab Images` | 1 failed, 58 passed |
+| The notice gets only the uploads | `shows a failure over the tab Layers` | 1 failed, 58 passed |
+
+After that, `git diff` of `ImageView.tsx` was empty.
+
+Then: `npm test` `Test Files 19 passed (19)`, `Tests 415 passed (415)`. `npm run lint`: exit 0, no findings. `npm run build`: exit 0.
