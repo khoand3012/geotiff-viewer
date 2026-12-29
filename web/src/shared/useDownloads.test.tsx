@@ -52,6 +52,16 @@ describe('useDownloads', () => {
     expect(onFailed).toHaveBeenCalledExactlyOnceWith(image('a'))
   })
 
+  it('says "failed" when the save throws an error', async () => {
+    const { result, onFailed, download } = show()
+    vi.mocked(saveImage).mockRejectedValueOnce(new Error('broken'))
+
+    await act(async () => void download('a'))
+
+    expect(result.current.downloads.get('a')).toBe('failed')
+    expect(onFailed).toHaveBeenCalledExactlyOnceWith(image('a'))
+  })
+
   it('starts one download for two calls in the same moment', () => {
     const { result } = show()
     slowSave()

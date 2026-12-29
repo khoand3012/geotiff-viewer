@@ -2,6 +2,9 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageRecord } from './api.ts'
 import { useImages } from './useImages.ts'
+import { saveImage } from './saveImage.ts'
+
+vi.mock('./saveImage.ts', () => ({ saveImage: vi.fn() }))
 
 const waitText = 'Wait until the running upload is finished.'
 
@@ -186,6 +189,21 @@ describe('remove', () => {
     expect(result.current.images).toEqual([])
     expect(result.current.removeFailed).toBe(false)
     expect(fetchMock).toHaveBeenLastCalledWith('/api/images/1', { method: 'DELETE' })
+  })
+
+  it('ends the download of a deleted image, also when the save then fails', async () => {
+    let end!: (result: 'failed') => void
+    vi.mocked(saveImage).mockReturnValueOnce(new Promise((resolve) => (end = resolve)))
+    const result = await start()
+    act(() => void result.current.download(result.current.images[0]))
+    expect(result.current.downloads.get('1')).toBe('saving')
+    vi.stubGlobal('confirm', () => true)
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await act(async () => void (await result.current.remove(result.current.images[0])))
+
+    await act(async () => end('failed'))
+
+    expect(result.current.downloads.has('1')).toBe(false)
   })
 
   it('keeps the image and says so after a 500', async () => {

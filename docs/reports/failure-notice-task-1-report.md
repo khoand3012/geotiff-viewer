@@ -40,3 +40,13 @@ In `web/`, at the same time:
 - Go tests: no backend file changed.
 - The browser: that is task 5.
 - That `remove` calls `forget` has no test of its own yet. The hook test covers `forget`, and task 2 has `adds none when the image is deleted during the save`.
+
+## Fixes after review
+
+**1. No test failed without `forget(id)` in `useImages`.** New test in `useImages.test.tsx`, through the real `useImages` and `remove`: `ends the download of a deleted image, also when the save then fails`. With the line `forget(id)` removed for one run: `Tests 1 failed | 13 passed (14)`, `expected true to be false` at `downloads.has('1')`. With the line back: `Tests 14 passed (14)`. `useImages.ts` did not change.
+
+**2. A rejected `saveImage` left "Saving…".** New test in `useDownloads.test.tsx`: `says "failed" when the save throws an error`. Before the fix: `expected 'saving' to be 'failed'`, and an unhandled rejection `broken`. The fix is `.catch(() => 'failed')` on the promise of `saveImage`, which is still called in the click itself. After: `Tests 7 passed (7)`.
+
+All checks in `web/`, at the same time: `npm test` `Tests 392 passed (392)`, `npm run lint` exit 0, `npm run build` exit 0.
+
+This replaces the third point of "Not checked": `forget` in `useImages` now has a test.

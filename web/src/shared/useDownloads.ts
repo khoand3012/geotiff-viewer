@@ -33,7 +33,8 @@ export function useDownloads(onFailed?: (image: ImageRecord) => void): Downloads
     setState(id, 'saving')
     // Nothing is awaited before this: the browser allows the "Save as" window
     // only for some seconds after the click.
-    const result = await saveImage(image)
+    // An error counts as a failure: else "saving" would stay until a reload.
+    const result = await saveImage(image).catch(() => 'failed' as const)
     // Not there any more: the image was forgotten during the save.
     if (!saving.current.delete(id)) return
     setState(id, result === 'failed' ? 'failed' : null)
