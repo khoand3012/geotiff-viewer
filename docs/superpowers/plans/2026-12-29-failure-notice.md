@@ -147,9 +147,9 @@ export default function FailureNotice(props: { failures: Failure[]; onClose(fail
 - Consumes: `FailureNotice`, `failures`, `dismissFailure` and `dismissFailures` from task 2.
 - Produces: `Sidebar` takes `collapsed: boolean` and `onCollapsed(collapsed: boolean): void`. `reveal` is gone.
 
-- [ ] **Step 1: Move `collapsed` without a new behaviour.** `OneImage` holds it next to `tab`, and `upload()` calls `setCollapsed(false)` in place of `setReveal({})`. In `Sidebar.test.tsx`, hold `collapsed` in the test components. Replace the test `opens again when the viewer asks to see it` with `is open or closed as the viewer says`. The test `opens a collapsed sidebar for a dropped file` in `ImageView.test.tsx` stays as it is.
-- [ ] **Step 2: Run all web tests.** Expected: PASS.
-- [ ] **Step 3: Commit:** `refactor: hold the collapsed sidebar in the viewer`
+- [x] **Step 1: Move `collapsed` without a new behaviour.** `OneImage` holds it next to `tab`, and `upload()` calls `setCollapsed(false)` in place of `setReveal({})`. In `Sidebar.test.tsx`, hold `collapsed` in the test components. Replace the test `opens again when the viewer asks to see it` with `is open or closed as the viewer says`. The test `opens a collapsed sidebar for a dropped file` in `ImageView.test.tsx` stays as it is.
+- [x] **Step 2: Run all web tests.** Expected: PASS.
+- [x] **Step 3: Commit:** `refactor: hold the collapsed sidebar in the viewer`
 - [ ] **Step 4: Write the failing tests** in `ImageView.test.tsx`. The fake `Images` has one failure of an upload with the text `new.tif could not be uploaded. Bad file.`:
   - `shows a failure over the tab Layers`: the alert is visible and inside the viewer. The tab Layers is still chosen, and `mapMounts` is still 1.
   - `shows a failure with a collapsed sidebar`: also when the chosen tab is Images.

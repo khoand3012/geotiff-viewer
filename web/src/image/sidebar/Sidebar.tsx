@@ -1,5 +1,5 @@
 import { ChevronsLeft, ChevronsRight } from 'lucide-react'
-import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useId, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 import IconButton from '../../shared/IconButton.tsx'
 import type { Images } from '../../shared/useImages.ts'
 import ImagesTab, { type Props as ImagesTabProps } from './ImagesTab.tsx'
@@ -14,7 +14,8 @@ interface Props extends Omit<ImagesTabProps, 'images'> {
   images: Images
   layers: Layers
   onZoom(id: string): void
-  reveal?: object | null // a new object opens a collapsed sidebar
+  collapsed: boolean // held by the viewer too
+  onCollapsed(collapsed: boolean): void
 }
 
 const tabs = [
@@ -25,13 +26,7 @@ const tabs = [
 // The two tabs next to the map. No transform, filter, perspective or contain
 // here: the menu of a layer is placed in the window.
 export default function Sidebar(props: Props) {
-  const { tab, onTab, layers, onZoom, reveal, ...imagesProps } = props
-  const [collapsed, setCollapsed] = useState(false)
-  const [revealed, setRevealed] = useState(reveal)
-  if (reveal !== revealed) {
-    setRevealed(reveal)
-    setCollapsed(false)
-  }
+  const { tab, onTab, layers, onZoom, collapsed, onCollapsed, ...imagesProps } = props
   const id = useId()
   const buttons = useRef(new Map<Tab, HTMLButtonElement>())
 
@@ -112,7 +107,7 @@ export default function Sidebar(props: Props) {
               aria-label={collapsed ? 'Show the sidebar' : 'Hide the sidebar'}
               tooltip={collapsed ? 'Show the sidebar' : 'Hide the sidebar'}
               aria-expanded={!collapsed}
-              onClick={() => setCollapsed(!collapsed)}
+              onClick={() => onCollapsed(!collapsed)}
             >
               {collapsed ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}
             </IconButton>

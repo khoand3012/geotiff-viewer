@@ -43,11 +43,14 @@ const images: Images = {
 
 const onTab = vi.fn()
 
-// With the chosen tab held outside, as the viewer does.
+// With the chosen tab and the collapsed state held outside, as the viewer does.
 function Holder({ start, list = images }: { start: Tab; list?: Images }) {
   const [tab, setTab] = useState(start)
+  const [collapsed, setCollapsed] = useState(false)
   return (
     <Sidebar
+      collapsed={collapsed}
+      onCollapsed={setCollapsed}
       tab={tab}
       onTab={(next) => {
         onTab(next)
@@ -209,11 +212,12 @@ describe('what is open over the tab Layers', () => {
   }
   const one: Layers = { ...layers, layers: [{ image, visible: true, placement: 'loading' }] }
 
-  const bar = (tab: Tab, reveal?: object) => (
+  const sidebar = (tab: Tab, collapsed: boolean, onCollapsed: (collapsed: boolean) => void) => (
     <Sidebar
       tab={tab}
       onTab={onTab}
-      reveal={reveal}
+      collapsed={collapsed}
+      onCollapsed={onCollapsed}
       images={images}
       layers={one}
       onZoom={vi.fn()}
@@ -222,6 +226,12 @@ describe('what is open over the tab Layers', () => {
       onRemoved={vi.fn()}
     />
   )
+  // With the collapsed state held outside, as the viewer does.
+  function Bar({ tab }: { tab: Tab }) {
+    const [collapsed, setCollapsed] = useState(false)
+    return sidebar(tab, collapsed, setCollapsed)
+  }
+  const bar = (tab: Tab) => <Bar tab={tab} />
   const collapse = () => fireEvent.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
   const openMenu = () => fireEvent.contextMenu(screen.getByRole('listitem'))
 
@@ -254,14 +264,19 @@ describe('what is open over the tab Layers', () => {
     }
   })
 
-  it('opens again when the viewer asks to see it', () => {
-    const view = render(bar('images'))
+  it('is open or closed as the viewer says', () => {
+    const onCollapsed = vi.fn()
+    const view = render(sidebar('images', false, onCollapsed))
+
     collapse()
 
-    view.rerender(bar('images', {}))
-
+    expect(onCollapsed).toHaveBeenLastCalledWith(true)
     expect(screen.getByRole('tablist')).toBeInTheDocument()
-    collapse()
+    view.rerender(sidebar('images', true, onCollapsed))
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the sidebar' }))
+    expect(onCollapsed).toHaveBeenLastCalledWith(false)
+    view.rerender(sidebar('images', false, onCollapsed))
+    expect(screen.getByRole('tablist')).toBeInTheDocument()
   })
 })

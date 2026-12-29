@@ -59,7 +59,7 @@ export default function ImageView(props: Props) {
 function OneImage({ image, images, children }: Props) {
   const layers = useLayers(image)
   const [tab, setTab] = useState<Tab>('layers')
-  const [reveal, setReveal] = useState<object | null>(null)
+  const [collapsed, setCollapsed] = useState(false)
   // A new object moves the map, so it is changed only to zoom.
   const [zoom, setZoom] = useState({ id: image.id })
 
@@ -104,7 +104,7 @@ function OneImage({ image, images, children }: Props) {
   async function upload(files: File[]) {
     // The progress and the messages are in this tab.
     setTab('images')
-    setReveal({})
+    setCollapsed(false)
     if (files.length > 1) {
       images.setUploadMessage('Drop one file at a time.')
       return
@@ -182,7 +182,8 @@ function OneImage({ image, images, children }: Props) {
         <Sidebar
           tab={tab}
           onTab={setTab}
-          reveal={reveal}
+          collapsed={collapsed}
+          onCollapsed={setCollapsed}
           images={images}
           layers={layers}
           onZoom={(id) => setZoom({ id })}
