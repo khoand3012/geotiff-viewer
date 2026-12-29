@@ -31,6 +31,8 @@ type TranslateOptions struct {
 	Mask          *Band
 	Window        *Window
 	Size          *Size
+	AssignCRS     CRS         // the result has this CRS, without a conversion
+	Corners       *[4]float64 // west, north, east, south: where the result is
 	Resampling    Resampling
 	RemoveNoData  bool
 	RGBA          bool // mark the four bands as red, green, blue and alpha
@@ -68,6 +70,12 @@ func (c Client) Translate(ctx context.Context, in Input, dst string, o Translate
 	if w := o.Window; w != nil {
 		args = append(args, "-srcwin", strconv.Itoa(w.X), strconv.Itoa(w.Y),
 			strconv.Itoa(w.Width), strconv.Itoa(w.Height))
+	}
+	if o.AssignCRS != "" {
+		args = append(args, "-a_srs", string(o.AssignCRS))
+	}
+	if c := o.Corners; c != nil {
+		args = append(args, "-a_ullr", formatFloat(c[0]), formatFloat(c[1]), formatFloat(c[2]), formatFloat(c[3]))
 	}
 	if o.Resampling != "" {
 		args = append(args, "-r", string(o.Resampling))

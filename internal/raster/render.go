@@ -72,16 +72,22 @@ func markFailure(err, kind error) error {
 // Inspect reads the metadata of the TIFF file at src.
 func (r Renderer) Inspect(ctx context.Context, src string) (_ domain.Info, err error) {
 	defer func() { err = domainError(err) }()
+	_, info, err := r.inspect(ctx, src)
+	return info, err
+}
+
+// inspect is Inspect, with the metadata as GDAL gives it.
+func (r Renderer) inspect(ctx context.Context, src string) (gdal.Info, domain.Info, error) {
 	meta, err := r.gdal().Info(ctx, upload(src))
 	if err != nil {
-		return domain.Info{}, markFailure(err, domain.ErrNotTIFF)
+		return gdal.Info{}, domain.Info{}, markFailure(err, domain.ErrNotTIFF)
 	}
 	for _, b := range meta.Bands {
 		if b.Type.Complex() {
-			return domain.Info{}, domain.ErrComplex
+			return gdal.Info{}, domain.Info{}, domain.ErrComplex
 		}
 	}
-	return describe(meta), nil
+	return meta, describe(meta), nil
 }
 
 // Render writes preview.webp, thumbnail.webp and display.json in dir, and removes its

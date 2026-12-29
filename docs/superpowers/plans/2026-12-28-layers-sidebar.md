@@ -66,11 +66,11 @@ The rules, for `Info.Reason` before the warp:
 | `no_crs`, `local_crs` | none | EPSG:3857 | `0 0 WIDTH -HEIGHT` | `geotransform` |
 | `no_position` | none | none, the file's own CRS | `0 0 WIDTH -HEIGHT` | `geotransform` |
 
-- [ ] **Step 1: Write the failing test for the two options**
+- [x] **Step 1: Write the failing test for the two options**
 
 In `translate_test.go`, in the style of the other cases: `AssignCRS: gdal.WebMercator, Corners: &[4]float64{0, 0, 400, -400}` adds `-a_srs EPSG:3857 -a_ullr 0 0 400 -400`. Without them, nothing is added.
 
-- [ ] **Step 2: Write the failing tests for the position**
+- [x] **Step 2: Write the failing tests for the position**
 
 `TestPrepareMapUnreferenced`. The numbers come from QGIS 3.44.17 in a project in EPSG:3857. Allow 1 metre, and for the row in degrees 0.0001. Each result has `Placed: true`, the reason and the source of the table, and passes `checkLevels` (change that helper: it now compares `base.vrt` with `level-0.vrt`, not with the original).
 
@@ -88,7 +88,7 @@ Also:
 - An image without a CRS, wider than 2048 pixels, and one with a colour table: placed, and `checkLevels` passes.
 - In `TestPrepareMapNotPlaced`, move the first four rows to the new test. Add `scene_a_no_crs.tif` with `EPSG:4326` and no position: not placed, reason **`no_position`**. A file that cannot be placed under these rules keeps its first reason, because "Crosses the 180° line" would confuse the user.
 
-- [ ] **Step 3: Write the failing tests for old folders**
+- [x] **Step 3: Write the failing tests for old folders**
 
 - `map.json` with `{"placed":false,"reason":"no_crs"}` and no version: `PrepareMap` prepares the image again, returns it as placed, and the folder has the new files. The same for `local_crs` and `no_position`.
 - With `"version":2` and `"placed":false`, and for the reasons `not_convertible`, `outside_map` and `crosses_180` without a version: only `map.json` is read (use the time limit of `TestMapFileFormat`).
@@ -96,11 +96,11 @@ Also:
 - If the second preparation fails, the old folder is still there.
 - `TestMapFileKeys`: add `version`.
 
-- [ ] **Step 4: Write the failing tile test**
+- [x] **Step 4: Write the failing tile test**
 
 In `tile_test.go`: a tile of `scene_a_no_crs.tif` has the colour of the preview at the same place (`checkSameColour`). A tile at zoom 32 of the image in degrees is not completely transparent.
 
-- [ ] **Step 5: Run the tests and see them fail**
+- [x] **Step 5: Run the tests and see them fail**
 
 Run: `go test ./internal/gdal/ ./internal/raster/`
 Expected: FAIL, `AssignCRS` is not defined

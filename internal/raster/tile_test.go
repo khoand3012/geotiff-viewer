@@ -272,6 +272,32 @@ func TestTile(t *testing.T) {
 		}
 	})
 
+	// One pixel is one metre, from 0,0 to the east and south.
+	t.Run("no position", func(t *testing.T) {
+		t.Parallel()
+		p, dir := place(t, testdata("scene_a_no_crs.tif"))
+		if !p.Placed {
+			t.Fatalf("PrepareMap() = %+v, want placed", p)
+		}
+		path, col, row := tileAt(t, dir, p, p.MaxZoom, 240, -240)
+		checkSameColour(t, path, col, row, filepath.Join(dir, "preview.webp"), 240, 240)
+	})
+
+	// Degrees read as metres: the whole image is 4 cm wide.
+	t.Run("degrees without a CRS", func(t *testing.T) {
+		t.Parallel()
+		p, dir := place(t, translate(t, "scene_b_nodata.tif", "-a_srs", "none"))
+		if !p.Placed {
+			t.Fatalf("PrepareMap() = %+v, want placed", p)
+		}
+		path, _, _ := tileAt(t, dir, p, 32, (p.Extent[0]+p.Extent[2])/2, (p.Extent[1]+p.Extent[3])/2)
+		data := rawPixels(t, path)
+		if len(data) == 4*domain.TileSize*domain.TileSize &&
+			bytes.Equal(data[3*domain.TileSize*domain.TileSize:], make([]byte, domain.TileSize*domain.TileSize)) {
+			t.Error("the tile is completely transparent")
+		}
+	})
+
 	t.Run("far from the image", func(t *testing.T) {
 		t.Parallel()
 		p, dir := place(t, testdata("multispectral_4band.tif"))

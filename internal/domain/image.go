@@ -73,8 +73,8 @@ type Info struct {
 	PixelSize *[2]float64 // width, height, both positive; nil when no geotransform
 
 	// Exactly one of the next two is not empty.
-	Source string // how the image is placed
-	Reason string // why it cannot be placed
+	Source string // how the file places the image
+	Reason string // why the file does not place it
 }
 
 // Window is an area of the original image, in its pixels.
@@ -82,7 +82,9 @@ type Window struct{ X, Y, Width, Height int }
 
 // Placement says where an image is on the map, or why it cannot be placed.
 type Placement struct {
-	Placed      bool
+	Placed bool
+	// Reason says why the image cannot be placed. A placed image can have
+	// no_crs, local_crs or no_position: its place is not a real one.
 	Reason      string
 	CRS         string
 	Source      string

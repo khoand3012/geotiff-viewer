@@ -24,7 +24,7 @@ var update = flag.Bool("update", false, "write testdata/commands.golden")
 
 // optionValues is the number of values of each option that the program uses.
 var optionValues = map[string]int{
-	"--config": 2, "-a_nodata": 1, "-b": 1, "-co": 1, "-colorinterp": 1,
+	"--config": 2, "-a_nodata": 1, "-a_srs": 1, "-a_ullr": 4, "-b": 1, "-co": 1, "-colorinterp": 1,
 	"-dstalpha": 0, "-expand": 1, "-if": 1, "-json": 0, "-mask": 1, "-of": 1,
 	"-ot": 1, "-output_xy": 0, "-outsize": 2, "-q": 0, "-r": 1,
 	"-scale_1": 4, "-scale_2": 4, "-scale_3": 4, "-srcwin": 4, "-t_srs": 1,

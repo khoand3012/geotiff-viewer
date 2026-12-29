@@ -20,8 +20,17 @@ const (
 	baseFile  = "base.vrt"
 )
 
-// mapRecord is the content of map.json. It has the fields of domain.Placement.
+// mapVersion goes up when an answer of an older version is no longer right.
+const mapVersion = 2
+
+// mapRecord is the content of map.json.
 type mapRecord struct {
+	Version int `json:"version"`
+	mapPlacement
+}
+
+// mapPlacement has the fields of domain.Placement.
+type mapPlacement struct {
 	Placed      bool       `json:"placed"`
 	Reason      string     `json:"reason,omitempty"`
 	CRS         string     `json:"crs,omitempty"`
@@ -34,9 +43,22 @@ type mapRecord struct {
 	Levels      int        `json:"levels"`     // number of level-K.vrt files
 }
 
+// outdated reports whether an older version did not place an image that is
+// placed now.
+func (m mapRecord) outdated() bool {
+	if m.Version >= mapVersion || m.Placed {
+		return false
+	}
+	switch m.Reason {
+	case domain.ReasonNoCRS, domain.ReasonLocalCRS, domain.ReasonNoPosition:
+		return true
+	}
+	return false
+}
+
 // PrepareMap makes the folder "map" in dir and returns its map.json. When the
-// folder is there, it only reads map.json. dir must hold the files of Render.
-// An image that cannot be placed is not an error.
+// folder is there, it only reads map.json, unless that is outdated. dir must
+// hold the files of Render. An image that cannot be placed is not an error.
 func (r Renderer) PrepareMap(ctx context.Context, src, dir string) (_ domain.Placement, err error) {
 	defer func() { err = domainError(err) }()
 	mapDir := filepath.Join(dir, mapFolder)
@@ -46,13 +68,14 @@ func (r Renderer) PrepareMap(ctx context.Context, src, dir string) (_ domain.Pla
 		if err := json.Unmarshal(data, &p); err != nil {
 			return domain.Placement{}, fmt.Errorf("read %s: %w", mapFile, err)
 		}
-		return domain.Placement(p), nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
+		if !p.outdated() {
+			return domain.Placement(p.mapPlacement), nil
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return domain.Placement{}, err
 	}
 
-	info, err := r.Inspect(ctx, src)
+	meta, info, err := r.inspect(ctx, src)
 	if err != nil {
 		return domain.Placement{}, err
 	}
@@ -64,22 +87,27 @@ func (r Renderer) PrepareMap(ctx context.Context, src, dir string) (_ domain.Pla
 	}
 	defer os.RemoveAll(tmp)
 
-	p, err := r.position(ctx, src, tmp, info)
+	how := placingOf(meta, info)
+	p, err := r.position(ctx, src, tmp, info, how)
 	if err != nil {
 		return domain.Placement{}, err
 	}
 	if p.Placed {
-		p.Levels, err = r.writeVRTs(ctx, src, dir, tmp, info)
+		p.Levels, err = r.writeVRTs(ctx, src, dir, tmp, info, how)
 		if err != nil {
 			return domain.Placement{}, err
 		}
 	}
 
-	data, err = json.Marshal(mapRecord(p))
+	data, err = json.Marshal(mapRecord{mapVersion, mapPlacement(p)})
 	if err != nil {
 		return domain.Placement{}, err
 	}
 	if err := os.WriteFile(filepath.Join(tmp, mapFile), data, 0o644); err != nil {
+		return domain.Placement{}, err
+	}
+	// An outdated folder has only map.json. It stays until the new one is complete.
+	if err := os.RemoveAll(mapDir); err != nil {
 		return domain.Placement{}, err
 	}
 	if err := os.Rename(tmp, mapDir); err != nil {
@@ -88,20 +116,78 @@ func (r Renderer) PrepareMap(ctx context.Context, src, dir string) (_ domain.Pla
 	return p, nil
 }
 
+// placing says how to put an image on the map.
+type placing struct {
+	source  string      // as domain.Info.Source; empty: the image cannot be placed
+	crs     gdal.CRS    // given to the image; empty: it keeps its own
+	corners *[4]float64 // given to the image; nil: it keeps its position
+}
+
+// placingOf places an image without a position as QGIS does: its numbers are
+// metres on the map, or, when it has a CRS, its pixel numbers are coordinates of
+// that CRS. So the image has a source and also keeps its reason.
+func placingOf(meta gdal.Info, info domain.Info) placing {
+	how := placing{source: info.Source}
+	switch info.Reason {
+	case domain.ReasonNoCRS, domain.ReasonLocalCRS:
+		how.crs = gdal.WebMercator
+	case domain.ReasonNoPosition:
+	default:
+		return how
+	}
+	switch {
+	case meta.GeoTransform != nil:
+		how.source = domain.SourceGeotransform
+	case meta.ControlPoints > 0:
+		how.source = domain.SourceControlPoints
+	default:
+		how.source = domain.SourceGeotransform
+		// From 0,0 to the east and south, one for each pixel.
+		how.corners = &[4]float64{0, 0, float64(meta.Size.Width), -float64(meta.Size.Height)}
+	}
+	return how
+}
+
+// changes reports whether the image gets another CRS or position.
+func (p placing) changes() bool { return p.crs != "" || p.corners != nil }
+
+// assign adds the CRS and the position of p to the options of a new file.
+func (p placing) assign(o gdal.TranslateOptions) gdal.TranslateOptions {
+	o.AssignCRS, o.Corners = p.crs, p.corners
+	return o
+}
+
 // position finds where the image is on the map, or why it cannot be placed. It
 // writes temporary files in tmp and removes them. Levels is not set.
-func (r Renderer) position(ctx context.Context, src, tmp string, info domain.Info) (domain.Placement, error) {
-	if info.Reason != "" {
+func (r Renderer) position(ctx context.Context, src, tmp string, info domain.Info, how placing) (_ domain.Placement, err error) {
+	if how.source == "" {
 		return domain.Placement{Reason: info.Reason}, nil
 	}
 
 	in := upload(src)
-	options := gdal.WarpOptions{To: gdal.WebMercator, ControlPoints: info.Source == domain.SourceControlPoints}
+	if how.changes() {
+		placed := filepath.Join(tmp, "placed.vrt")
+		defer os.Remove(placed)
+		err := r.gdal().Translate(ctx, in, placed, how.assign(gdal.TranslateOptions{Format: gdal.VRT}))
+		if err != nil {
+			return domain.Placement{}, err
+		}
+		in = gdal.Input{Path: placed, Upload: true}
+	}
+	// An image that QGIS would place keeps its first reason when it cannot be
+	// placed: "Crosses the 180° line", for example, would confuse the user.
+	notPlaced := func(reason string) (domain.Placement, error) {
+		if info.Reason != "" {
+			reason = info.Reason
+		}
+		return domain.Placement{Reason: reason}, nil
+	}
+	options := gdal.WarpOptions{To: gdal.WebMercator, ControlPoints: how.source == domain.SourceControlPoints}
 	// The VRT comes back to us and we write it, so a full disk is never the
 	// reason that the tool fails.
 	vrt, err := r.gdal().WarpVRT(ctx, in, options)
 	if errors.Is(err, gdal.ErrFailed) {
-		return domain.Placement{Reason: domain.ReasonNotConvertible}, nil
+		return notPlaced(domain.ReasonNotConvertible)
 	}
 	if err != nil {
 		return domain.Placement{}, err
@@ -118,7 +204,7 @@ func (r Renderer) position(ctx context.Context, src, tmp string, info domain.Inf
 
 	west, south, east, north := extent[0], extent[1], extent[2], extent[3]
 	if south >= domain.WorldHalf || north <= -domain.WorldHalf {
-		return domain.Placement{Reason: domain.ReasonOutsideMap}, nil
+		return notPlaced(domain.ReasonOutsideMap)
 	}
 	if east-west >= 0.25*2*domain.WorldHalf {
 		pixel, ok, err := r.centrePixelWidth(ctx, in, info, options.ControlPoints)
@@ -126,14 +212,14 @@ func (r Renderer) position(ctx context.Context, src, tmp string, info domain.Inf
 			return domain.Placement{}, err
 		}
 		if !ok || resolution > 4*pixel {
-			return domain.Placement{Reason: domain.ReasonCrosses180}, nil
+			return notPlaced(domain.ReasonCrosses180)
 		}
 	}
 	for i, v := range extent {
 		extent[i] = math.Max(-domain.WorldHalf, math.Min(domain.WorldHalf, v))
 	}
 
-	p := domain.Placement{Placed: true, Source: info.Source, Extent: extent, Resolution: resolution}
+	p := domain.Placement{Placed: true, Reason: info.Reason, Source: how.source, Extent: extent, Resolution: resolution}
 	if info.CRS != nil {
 		p.CRS = *info.CRS
 	}
@@ -184,8 +270,8 @@ func (r Renderer) centrePixelWidth(ctx context.Context, in gdal.Input, info doma
 }
 
 // writeVRTs writes the level files and base.vrt in tmp, which becomes the map
-// folder. It returns the number of levels.
-func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info domain.Info) (int, error) {
+// folder. It returns the number of levels. Every file has the position of how.
+func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info domain.Info, how placing) (int, error) {
 	data, err := os.ReadFile(filepath.Join(dir, displayFile))
 	if err != nil {
 		return 0, err
@@ -227,7 +313,7 @@ func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info doma
 			from := filepath.Join(tmp, source)
 			expand := expanded(gdal.VRT, d.Bands[0])
 			expand.Size = size
-			if err := r.gdal().Translate(ctx, upload(src), from, expand); err != nil {
+			if err := r.gdal().Translate(ctx, upload(src), from, how.assign(expand)); err != nil {
 				return 0, err
 			}
 			if err := gdal.SetVRTSource(from, original); err != nil {
@@ -241,7 +327,7 @@ func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info doma
 		}
 		options.Format, options.DataType = gdal.VRT, gdal.Byte
 		options.RemoveNoData, options.RGBA = true, true
-		if err := r.gdal().Translate(ctx, in, level, options); err != nil {
+		if err := r.gdal().Translate(ctx, in, level, how.assign(options)); err != nil {
 			return 0, err
 		}
 		if err := gdal.SetVRTSource(level, source); err != nil {
@@ -250,11 +336,11 @@ func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info doma
 		levels++
 	}
 
-	return levels, r.writeBase(ctx, src, info, preview, fromMap, tmp)
+	return levels, r.writeBase(ctx, src, info, how, preview, fromMap, tmp)
 }
 
 // writeBase writes base.vrt in tmp: the preview with the position of src.
-func (r Renderer) writeBase(ctx context.Context, src string, info domain.Info, preview, fromMap, tmp string) error {
+func (r Renderer) writeBase(ctx context.Context, src string, info domain.Info, how placing, preview, fromMap, tmp string) error {
 	base := filepath.Join(tmp, baseFile)
 	err := r.gdal().Translate(ctx, gdal.Input{Path: preview}, base, gdal.TranslateOptions{Format: gdal.VRT})
 	if err != nil {
@@ -265,7 +351,7 @@ func (r Renderer) writeBase(ctx context.Context, src string, info domain.Info, p
 	position := filepath.Join(tmp, "position.vrt")
 	defer os.Remove(position)
 	err = r.gdal().Translate(ctx, upload(src), position,
-		gdal.TranslateOptions{Format: gdal.VRT, Size: &gdal.Size{Width: width, Height: height}})
+		how.assign(gdal.TranslateOptions{Format: gdal.VRT, Size: &gdal.Size{Width: width, Height: height}}))
 	if err != nil {
 		return err
 	}
