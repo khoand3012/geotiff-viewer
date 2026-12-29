@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 )
 
 var sourceFilename = regexp.MustCompile(`(?s)<SourceFilename[^>]*>.*?</SourceFilename>`)
@@ -26,6 +27,28 @@ func SetVRTSource(file, source string) error {
 	}
 	element := `<SourceFilename relativeToVRT="1">` + html.EscapeString(source) + `</SourceFilename>`
 	return os.WriteFile(file, sourceFilename.ReplaceAllLiteral(data, []byte(element)), 0o644)
+}
+
+var (
+	gcpList    = regexp.MustCompile(`<GCPList(\s[^=>]+="[^"]*")*\s*>`)
+	projection = regexp.MustCompile(`\sProjection="[^"]*"`)
+)
+
+// SetVRTGCPProjection gives the control points of the VRT file the CRS crs,
+// without a conversion. "gdal_translate -a_srs" does not do this: on a file with
+// control points it sets only the CRS of the file.
+func SetVRTGCPProjection(file string, crs CRS) error {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	at := gcpList.FindIndex(data)
+	if at == nil {
+		return fmt.Errorf("%s has no control points", filepath.Base(file))
+	}
+	rest := projection.ReplaceAllLiteral(data[at[0]+len("<GCPList"):at[1]], nil)
+	tag := `<GCPList Projection="` + html.EscapeString(string(crs)) + `"` + string(rest)
+	return os.WriteFile(file, slices.Concat(data[:at[0]], []byte(tag), data[at[1]:]), 0o644)
 }
 
 // positionElements are the parts of a VRT that say where the image is.

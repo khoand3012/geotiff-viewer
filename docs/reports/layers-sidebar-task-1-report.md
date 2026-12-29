@@ -1,6 +1,6 @@
 # Layers sidebar, task 1: place images as QGIS does
 
-Status: **NEEDS_CONTEXT**. One rule of the brief does not work for images with control points. All other work is done.
+Status: done. The open question below was decided: option B. See "Fixes after review".
 
 ## Open question: control points and `-a_srs`
 
@@ -74,3 +74,34 @@ ok  config, domain, gdal, gdaltest, service, store
 - The server was not started.
 - QGIS was not run: the extents are those of the brief.
 - From reading the code, not run: an image whose numbers are beyond the east or west edge of the world (for example x = 30,000,000 without a CRS) is cut to an extent of zero width. Only north and south are checked for `outside_map`.
+
+## Fixes after review
+
+Decision: option B. Also: an image without a real position that lies completely east or west of the world is not placed.
+
+Tests first. `go test ./internal/gdal/ ./internal/raster/` before the code:
+
+```
+vrt_test.go:62:19: undefined: gdal.SetVRTGCPProjection
+local CRS, control points: {Placed:false Reason:local_crs ...}, want placed
+no CRS, control points: base.vrt source = "", want "control_points"
+no CRS, east of the map: {Placed:true ... Extent:[2.0037508342789244e+07 0 2.0037508342789244e+07 400] ...}
+no CRS, west of the map: {Placed:true ...}, the same at the west edge
+```
+
+So the zero width extent of "Not checked" below was real.
+
+Done:
+
+- `gdal/vrt.go`: `SetVRTGCPProjection`, with two tests. It fails on a VRT without control points.
+- `raster/place.go`: used on `placed.vrt`, `expanded-K.vrt`, the level files and `position.vrt`, only for control points that get a CRS. `base.vrt` gets it from `position.vrt`.
+- `raster/place.go`: `outside_map` also for east and west, only when the image has a reason. So it keeps that reason.
+- New tests: the local CRS row with control points, both sides of the world, and real tiles of a local-CRS colour table image with control points. The tiles use `level-0.vrt` and `level-1.vrt`, and so the expanded files.
+
+Results, `CGO_ENABLED=0`:
+
+- `go test ./...`: only `TestMap/not_placed` and `TestTiles/not_placed` in `internal/api` fail (Task 2). `config`, `domain`, `gdal`, `gdaltest`, `raster`, `service`, `store` pass.
+- `go vet ./...` and `gofmt -l cmd internal`: no output.
+- `commands.golden`: no change in this commit. From the start of the task, it only gained lines in `no CRS: PrepareMap`.
+
+Not checked: frontend (not changed), a running server, QGIS.

@@ -105,13 +105,13 @@ In `tile_test.go`: a tile of `scene_a_no_crs.tif` has the colour of the preview 
 Run: `go test ./internal/gdal/ ./internal/raster/`
 Expected: FAIL, `AssignCRS` is not defined
 
-- [ ] **Step 6: Implement**
+- [x] **Step 6: Implement**
 
 - For the four rows of the table, write a VRT of the original with the new options in the temporary folder. `WarpVRT` reads this VRT. Remove it afterwards.
 - `writeVRTs` and `writeBase` use the same options on the level files, the `expanded-K.vrt` files and `position.vrt`. All of them must agree.
 - When an old folder is replaced, remove it only after the new one is complete, just before the rename. It has only `map.json`.
 
-- [ ] **Step 7: Run the tests, then update the golden file**
+- [x] **Step 7: Run the tests, then update the golden file**
 
 Run: `go test ./internal/raster -run TestCommands`
 Expected: FAIL only in `no CRS: PrepareMap`. Read the difference. Then run it with `-update`, and check with `git diff` that no other section changed.
@@ -119,7 +119,7 @@ Expected: FAIL only in `no CRS: PrepareMap`. Read the difference. Then run it wi
 Run: `go test ./...`, `go vet ./...`, `gofmt -l cmd internal`
 Expected: `internal/api` fails only in `TestMap/not_placed` (Task 2 changes it). All others pass, no output from the last two.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add internal

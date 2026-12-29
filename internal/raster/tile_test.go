@@ -298,6 +298,36 @@ func TestTile(t *testing.T) {
 		}
 	})
 
+	// The points of each level need the CRS of the map, or GDAL cannot warp it.
+	// classMap has vertical thirds, and the second file a colour table.
+	t.Run("local CRS, control points", func(t *testing.T) {
+		t.Parallel()
+		classes := classMap(t, "-outsize", "5000", "2500")
+		src := filepath.Join(t.TempDir(), "local.tif")
+		options := []string{"-a_srs", localCRS}
+		for _, gcp := range []string{"0 0 1000 5000", "5000 0 6000 5000", "0 2500 1000 2500", "5000 2500 6000 2500"} {
+			options = append(options, append([]string{"-gcp"}, strings.Fields(gcp)...)...)
+		}
+		gdaltest.Run(t, "gdal_translate", append(options, classes, src)...)
+		p, dir := place(t, src)
+		if !p.Placed || p.Source != domain.SourceControlPoints || p.Levels != 2 {
+			t.Fatalf("PrepareMap() = %+v, want placed by control points with 2 levels", p)
+		}
+		used := map[string]bool{}
+		for z := p.MaxZoom; z >= p.MinZoom; z-- {
+			file, _ := tileSource(p, z)
+			used[file] = true
+			// The middle of the white and of the red third.
+			for x, colour := range map[float64][]int{3500: {255, 255, 255}, 5000: {255, 0, 0}} {
+				path, col, row := tileAt(t, dir, p, z, x, 3750)
+				checkColour(t, path, col, row, colour)
+			}
+		}
+		if !used["level-0.vrt"] || !used["level-1.vrt"] {
+			t.Errorf("tiles used %v, want both levels", used)
+		}
+	})
+
 	t.Run("far from the image", func(t *testing.T) {
 		t.Parallel()
 		p, dir := place(t, testdata("multispectral_4band.tif"))

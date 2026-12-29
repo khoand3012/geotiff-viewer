@@ -157,6 +157,15 @@ func (p placing) assign(o gdal.TranslateOptions) gdal.TranslateOptions {
 	return o
 }
 
+// setPoints gives the control points in a VRT of the image the CRS of p, which
+// assign cannot do. A VRT of an image without control points does not change.
+func (p placing) setPoints(vrt string) error {
+	if p.crs == "" || p.source != domain.SourceControlPoints {
+		return nil
+	}
+	return gdal.SetVRTGCPProjection(vrt, p.crs)
+}
+
 // position finds where the image is on the map, or why it cannot be placed. It
 // writes temporary files in tmp and removes them. Levels is not set.
 func (r Renderer) position(ctx context.Context, src, tmp string, info domain.Info, how placing) (_ domain.Placement, err error) {
@@ -170,6 +179,9 @@ func (r Renderer) position(ctx context.Context, src, tmp string, info domain.Inf
 		defer os.Remove(placed)
 		err := r.gdal().Translate(ctx, in, placed, how.assign(gdal.TranslateOptions{Format: gdal.VRT}))
 		if err != nil {
+			return domain.Placement{}, err
+		}
+		if err := how.setPoints(placed); err != nil {
 			return domain.Placement{}, err
 		}
 		in = gdal.Input{Path: placed, Upload: true}
@@ -203,7 +215,10 @@ func (r Renderer) position(ctx context.Context, src, tmp string, info domain.Inf
 	}
 
 	west, south, east, north := extent[0], extent[1], extent[2], extent[3]
-	if south >= domain.WorldHalf || north <= -domain.WorldHalf {
+	// The numbers of an image without a real position can also be beyond the east
+	// or west edge. A real position is converted into the world.
+	beside := info.Reason != "" && (west >= domain.WorldHalf || east <= -domain.WorldHalf)
+	if south >= domain.WorldHalf || north <= -domain.WorldHalf || beside {
 		return notPlaced(domain.ReasonOutsideMap)
 	}
 	if east-west >= 0.25*2*domain.WorldHalf {
@@ -319,6 +334,9 @@ func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info doma
 			if err := gdal.SetVRTSource(from, original); err != nil {
 				return 0, err
 			}
+			if err := how.setPoints(from); err != nil {
+				return 0, err
+			}
 			options = gdal.TranslateOptions{Bands: pictureBands(expandedBands)}
 			in = gdal.Input{Path: from, Upload: true}
 		} else {
@@ -331,6 +349,9 @@ func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info doma
 			return 0, err
 		}
 		if err := gdal.SetVRTSource(level, source); err != nil {
+			return 0, err
+		}
+		if err := how.setPoints(level); err != nil {
 			return 0, err
 		}
 		levels++
@@ -353,6 +374,9 @@ func (r Renderer) writeBase(ctx context.Context, src string, info domain.Info, h
 	err = r.gdal().Translate(ctx, upload(src), position,
 		how.assign(gdal.TranslateOptions{Format: gdal.VRT, Size: &gdal.Size{Width: width, Height: height}}))
 	if err != nil {
+		return err
+	}
+	if err := how.setPoints(position); err != nil {
 		return err
 	}
 	if err := gdal.CopyVRTPosition(position, base); err != nil {

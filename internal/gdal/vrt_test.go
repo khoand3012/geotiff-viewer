@@ -49,6 +49,34 @@ func TestSetVRTSourceWithoutSource(t *testing.T) {
 	}
 }
 
+func TestSetVRTGCPProjection(t *testing.T) {
+	const points = `<GCP Id="1"/></GCPList></VRTDataset>`
+	tests := []struct{ name, list, want string }{
+		{"no projection", `<GCPList>`, `<GCPList Projection="EPSG:3857">`},
+		{"another projection", `<GCPList Projection="LOCAL_CS[&quot;a>b&quot;]" dataAxisToSRSAxisMapping="1,2">`,
+			`<GCPList Projection="EPSG:3857" dataAxisToSRSAxisMapping="1,2">`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := vrtFile(t, "a.vrt", "<VRTDataset><SRS>s</SRS>"+tt.list+points)
+			if err := gdal.SetVRTGCPProjection(path, gdal.WebMercator); err != nil {
+				t.Fatalf("SetVRTGCPProjection() error: %v", err)
+			}
+			if want, got := "<VRTDataset><SRS>s</SRS>"+tt.want+points, readFile(t, path); got != want {
+				t.Errorf("file = %s\nwant %s", got, want)
+			}
+		})
+	}
+}
+
+func TestSetVRTGCPProjectionWithoutPoints(t *testing.T) {
+	path := vrtFile(t, "empty.vrt", "<VRTDataset></VRTDataset>")
+	err := gdal.SetVRTGCPProjection(path, gdal.WebMercator)
+	if err == nil || !strings.Contains(err.Error(), "empty.vrt has no control points") {
+		t.Errorf("SetVRTGCPProjection() error = %v", err)
+	}
+}
+
 func TestCopyVRTPosition(t *testing.T) {
 	from := vrtFile(t, "from.vrt", "<VRTDataset>\n<SRS>WGS</SRS>\n<GeoTransform>1, 2</GeoTransform>\n"+
 		"<Metadata><MDI key=\"a\">\xff</MDI><SRS>inner</SRS></Metadata>\n"+

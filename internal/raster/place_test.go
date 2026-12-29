@@ -234,6 +234,10 @@ func TestPrepareMapNotPlaced(t *testing.T) {
 		{"the world from 0 to 360", "EPSG:4326", "0 90 360 -90", domain.ReasonCrosses180},
 		// GDAL cannot convert the image centre, at 105 degrees north.
 		{"the centre north of the pole", "EPSG:4326", "-180 150 180 60", domain.ReasonCrosses180},
+		// Without a real position, the numbers can be beyond the edges of the world,
+		// as Gauss-Krueger numbers are.
+		{"no CRS, east of the map", "", "30000000 400 30000400 0", domain.ReasonNoCRS},
+		{"no CRS, west of the map", "", "-30000400 400 -30000000 0", domain.ReasonNoCRS},
 		{"on the moon", "IAU_2015:30100", "10 20 20 10", domain.ReasonNotConvertible},
 		{"geocentric CRS", "EPSG:4978", "0 400 400 0", domain.ReasonNotConvertible},
 	}
@@ -251,6 +255,19 @@ func TestPrepareMapNotPlaced(t *testing.T) {
 	}
 }
 
+// localCRS has no relation to the earth.
+const localCRS = `LOCAL_CS["site",UNIT["metre",1]]`
+
+// sitePoints gives an image of 400 x 400 pixels control points at its corners:
+// 2.5 units for each pixel, from 1000, 5000 to the east and south.
+func sitePoints() []string {
+	var options []string
+	for _, p := range []string{"0 0 1000 5000", "400 0 2000 5000", "0 400 1000 4000", "400 400 2000 4000"} {
+		options = append(options, append([]string{"-gcp"}, strings.Fields(p)...)...)
+	}
+	return options
+}
+
 // The extents are those of QGIS 3.44.17 in a project in EPSG:3857.
 func TestPrepareMapUnreferenced(t *testing.T) {
 	t.Parallel()
@@ -259,7 +276,6 @@ func TestPrepareMapUnreferenced(t *testing.T) {
 			return translate(t, name, append([]string{"-a_srs", "none"}, options...)...)
 		}
 	}
-	const local = `LOCAL_CS["site",UNIT["metre",1]]`
 	utm := [4]float64{290110, 1632900, 292110, 1634900}
 	tests := []struct {
 		name    string
@@ -276,18 +292,17 @@ func TestPrepareMapUnreferenced(t *testing.T) {
 			domain.ReasonNoCRS, domain.SourceGeotransform, "", utm, 1},
 		{"no CRS, in degrees", noCRS("scene_b_nodata.tif"),
 			domain.ReasonNoCRS, domain.SourceGeotransform, "", [4]float64{120.95, 14.81, 120.99, 14.85}, 0.0001},
-		{"local CRS", func(t *testing.T) string { return translate(t, "scene_c_utm.tif", "-a_srs", local) },
+		{"local CRS", func(t *testing.T) string { return translate(t, "scene_c_utm.tif", "-a_srs", localCRS) },
 			domain.ReasonLocalCRS, domain.SourceGeotransform, "site", utm, 1},
 		{"a CRS without a position", func(t *testing.T) string { return located(t, "EPSG:32651", "") },
 			domain.ReasonNoPosition, domain.SourceGeotransform, "WGS 84 / UTM zone 51N (EPSG:32651)",
 			[4]float64{13192612.68, -401.61, 13193011.61, 0}, 1},
 		{"no CRS, control points", func(t *testing.T) string {
-			var options []string
-			for _, p := range []string{"0 0 1000 5000", "400 0 2000 5000", "0 400 1000 4000", "400 400 2000 4000"} {
-				options = append(options, append([]string{"-gcp"}, strings.Fields(p)...)...)
-			}
-			return translate(t, "scene_a_no_crs.tif", options...)
+			return translate(t, "scene_a_no_crs.tif", sitePoints()...)
 		}, domain.ReasonNoCRS, domain.SourceControlPoints, "", [4]float64{1000, 4000, 2000, 5000}, 1},
+		{"local CRS, control points", func(t *testing.T) string {
+			return translate(t, "scene_a_no_crs.tif", append([]string{"-a_srs", localCRS}, sitePoints()...)...)
+		}, domain.ReasonLocalCRS, domain.SourceControlPoints, "site", [4]float64{1000, 4000, 2000, 5000}, 1},
 		{"no CRS, rotated", func(t *testing.T) string {
 			return translate(t, "scene_a_no_crs.tif", append([]string{"-a_gt"}, strings.Fields("1000 4 1 5000 1 -4")...)...)
 		}, domain.ReasonNoCRS, domain.SourceGeotransform, "", [4]float64{1000, 3400.29, 2999.71, 5400}, 1},
