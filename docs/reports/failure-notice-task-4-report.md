@@ -26,7 +26,7 @@ without {notice} in the fallback:        Tests  1 failed (1)
   Unable to find an element with the text: river.tif could not be downloaded. Please try again.
 ```
 
-The draft is in the temporary folder (`task-4/fallback-test.tsx`). Its core:
+The core of the draft:
 
 ```tsx
 vi.mock('../image/ImageDialog.tsx', () => ({

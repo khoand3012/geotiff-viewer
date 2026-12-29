@@ -30,7 +30,6 @@ export default function ListPage() {
     remove,
     failures,
     dismissFailure,
-    dismissFailures,
   } = all
   const [opened, setOpened] = useState<ImageRecord | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
@@ -41,19 +40,8 @@ export default function ListPage() {
     if (loaded) loadDialog().catch(() => {})
   }, [loaded])
 
-  // The form says why an upload failed. So without the viewer, it counts as seen.
-  // After every render, because a failure can arrive at any time.
-  useEffect(() => {
-    if (!opened && failures.some((failure) => failure.kind === 'upload')) dismissFailures('upload')
-  })
-
   // For the page without a viewer. The viewer has its own notice.
-  const notice = (
-    <FailureNotice
-      failures={failures.filter((failure) => failure.kind === 'download')}
-      onClose={dismissFailure}
-    />
-  )
+  const notice = <FailureNotice failures={failures} onClose={dismissFailure} />
 
   // With these keys, the browser opens the image's own address in a new tab,
   // a new window or as a download.
@@ -107,7 +95,7 @@ export default function ListPage() {
             </>
           }
         >
-          <Suspense fallback={null}>
+          <Suspense fallback={notice}>
             <ImageDialog image={opened} images={all} onClose={close} />
           </Suspense>
         </LoadBoundary>

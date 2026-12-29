@@ -14,7 +14,7 @@ export interface Upload {
   sent: number // the sent part of the file, from 0 to 1
 }
 
-// A failed upload or download that the user has not seen.
+// A failed upload or download that the user has not closed.
 export interface Failure {
   kind: 'upload' | 'download'
   id: string // of the image; empty for an upload
@@ -36,9 +36,8 @@ export interface Images {
   remove(image: ImageRecord): Promise<boolean> // asks first; true when it is gone
   downloads: Downloads['downloads']
   download: Downloads['download']
-  failures: Failure[] // not seen yet, newest last
+  failures: Failure[] // not closed yet, newest last
   dismissFailure(failure: Failure): void
-  dismissFailures(kind?: Failure['kind']): void // without a kind: all
 }
 
 // The list of images, the one upload, the downloads and their failures. It
@@ -59,10 +58,8 @@ export function useImages(): Images {
     addFailure({ kind: 'download', id, name, text: downloadFailedText(name) }),
   )
 
-  // The same list when nothing is removed: an effect that removes failures would
-  // else run for ever.
   function removeFailures(gone: (failure: Failure) => boolean) {
-    setFailures((current) => (current.some(gone) ? current.filter((f) => !gone(f)) : current))
+    setFailures((current) => current.filter((f) => !gone(f)))
   }
 
   // At most one for each kind and image.
@@ -75,10 +72,6 @@ export function useImages(): Images {
 
   function dismissFailure({ kind, id }: Failure) {
     removeFailures((f) => f.kind === kind && f.id === id)
-  }
-
-  function dismissFailures(kind?: Failure['kind']) {
-    removeFailures((f) => !kind || f.kind === kind)
   }
 
   useEffect(() => {
@@ -114,7 +107,7 @@ export function useImages(): Images {
     setUploadMessage(problem)
     if (problem) return null
 
-    dismissFailures('upload')
+    removeFailures((f) => f.kind === 'upload')
     uploading.current = true
     setUpload({ file, sent: 0 })
     try {
@@ -174,6 +167,5 @@ export function useImages(): Images {
     },
     failures,
     dismissFailure,
-    dismissFailures,
   }
 }

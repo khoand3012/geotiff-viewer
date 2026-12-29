@@ -116,13 +116,6 @@ function OneImage({ image, images, children }: Props) {
 
   const drop = useFileDrop(upload)
 
-  // The tab Images says why something failed. So what it shows counts as seen.
-  // After every render, because a failure can arrive at any time.
-  const imagesVisible = tab === 'images' && !collapsed
-  useEffect(() => {
-    if (imagesVisible && images.failures.length > 0) images.dismissFailures()
-  })
-
   let picture
   if (showMap) {
     picture = (
@@ -202,9 +195,7 @@ function OneImage({ image, images, children }: Props) {
         <div className="flex min-w-0 flex-1 flex-col">{picture}</div>
       </div>
       {/* Here, so that it is inside the dialog: nothing outside it can be pressed. */}
-      {!imagesVisible && (
-        <FailureNotice failures={images.failures} onClose={images.dismissFailure} />
-      )}
+      <FailureNotice failures={images.failures} onClose={images.dismissFailure} />
       {drop.dragging && (
         // It takes no events, so that it causes no "drag leave".
         <p className="pointer-events-none absolute inset-0 z-30 m-0 grid place-content-center border-2 border-dashed border-accent bg-[rgb(0_0_0/60%)] text-[1.125rem] font-medium">

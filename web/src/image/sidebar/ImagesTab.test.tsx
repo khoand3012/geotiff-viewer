@@ -49,7 +49,6 @@ function fakeImages(more: Partial<Images> = {}): Images {
     download: vi.fn(),
     failures: [],
     dismissFailure: vi.fn(),
-    dismissFailures: vi.fn(),
     ...more,
   }
 }

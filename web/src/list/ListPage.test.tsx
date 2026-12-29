@@ -133,6 +133,8 @@ function showPage(images: ImageRecord[] = []) {
 const fileInput = () => screen.getByLabelText<HTMLInputElement>(/geotiff file/i)
 const uploadButton = () => screen.getByRole('button', { name: /^upload/i })
 const tiff = (name = 'a.tif') => new File(['data'], name, { type: 'image/tiff' })
+// The toast of a failed upload is an alert too.
+const formAlert = () => within(fileInput().closest('form')!).findByRole('alert')
 const requests = () =>
   fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`)
 
@@ -275,7 +277,7 @@ describe('the whole image', () => {
 
   // The code of the dialog has loaded, and it fails later. So a stand-in starts a
   // download for one image, and throws for another.
-  it('still shows a failed download when the viewer cannot be shown', async () => {
+  it('still shows the toasts when the viewer cannot be shown', async () => {
     vi.resetModules()
     vi.doMock('../image/ImageDialog.tsx', () => ({
       default: ({ image, images }: { image: ImageRecord; images: Images }) => {
@@ -305,6 +307,14 @@ describe('the whole image', () => {
       expect(
         screen.getByText('river.tif could not be downloaded. Please try again.'),
       ).toHaveRole('alert')
+
+      const refused = deferred()
+      fetchMock.mockReturnValueOnce(refused.promise)
+      await user.upload(fileInput(), tiff('new.tif'))
+      await user.click(uploadButton())
+      await act(async () => refused.resolve(json(422, { error: 'Bad file.' })))
+
+      expect(screen.getByText('new.tif could not be uploaded. Bad file.')).toHaveRole('alert')
     } finally {
       vi.doUnmock('../image/ImageDialog.tsx')
       vi.resetModules()
@@ -399,7 +409,7 @@ describe('upload', () => {
     await user.click(uploadButton())
     lastUpload.progress(1, 2)
     answer.resolve(json(422, { error: 'Bad file.' }))
-    await screen.findByRole('alert')
+    await formAlert()
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
 
     fetchMock.mockReturnValueOnce(deferred().promise)
@@ -449,7 +459,7 @@ describe('upload', () => {
     await user.upload(fileInput(), tiff())
     await user.click(uploadButton())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await formAlert()).toHaveTextContent(
       `${notSentText} If the file has changed, choose it again.`,
     )
     expect(fileInput().files).toHaveLength(0)
@@ -467,7 +477,7 @@ describe('upload', () => {
     await user.upload(fileInput(), tiff())
     await user.click(uploadButton())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(await formAlert()).toHaveTextContent(message)
     expect(uploadButton()).toBeEnabled()
   })
 
@@ -483,7 +493,7 @@ describe('upload', () => {
     await user.upload(fileInput(), tiff())
     await user.click(uploadButton())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(notSentText)
+    expect(await formAlert()).toHaveTextContent(notSentText)
     expect(uploadButton()).toBeEnabled()
   })
 
@@ -824,7 +834,17 @@ describe('the viewer and the list', () => {
     expect(screen.getByRole('dialog')).toContainElement(alerts[0])
   })
 
-  it('shows an upload that failed after the viewer is closed only in the form', async () => {
+  // The toast is found by its button: the form says the reason too.
+  const closeToasts = () => screen.queryAllByRole('button', { name: 'Close the message for new.tif' })
+
+  async function failUploadOfTheForm(user: ReturnType<typeof userEvent.setup>) {
+    const fail = failingUpload()
+    await user.upload(fileInput(), tiff('new.tif'))
+    await user.click(uploadButton())
+    await fail()
+  }
+
+  it('shows an upload that failed after the viewer is closed', async () => {
     const user = await open()
     const fail = failingUpload()
     drop(tiff('new.tif'))
@@ -832,27 +852,62 @@ describe('the viewer and the list', () => {
 
     await fail()
 
-    const alerts = screen.getAllByRole('alert')
-    expect(alerts).toHaveLength(1)
-    expect(alerts[0]).toHaveTextContent('Bad file.')
-    expect(fileInput().closest('form')).toContainElement(alerts[0])
-    await user.click(screen.getByRole('link', { name: 'city.tif' }))
-    expect(viewer().queryByRole('alert')).not.toBeInTheDocument()
+    expect(closeToasts()).toHaveLength(1)
+    expect(screen.getByText(uploadFailed)).toHaveRole('alert')
+    expect(within(fileInput().closest('form')!).getByRole('alert')).toHaveTextContent('Bad file.')
   })
 
-  it('does not repeat a failed upload of the form in the viewer', async () => {
+  it('shows a failed upload of the form as a toast', async () => {
     const user = showPage([record('abc', 'river.tif')])
     await screen.findByText('river.tif')
-    const fail = failingUpload()
-    await user.upload(fileInput(), tiff('new.tif'))
-    await user.click(uploadButton())
-    await fail()
-    expect(screen.getByRole('alert')).toHaveTextContent('Bad file.')
+
+    await failUploadOfTheForm(user)
+
+    expect(closeToasts()).toHaveLength(1)
+    expect(screen.getByText(uploadFailed)).toHaveRole('alert')
+  })
+
+  it('keeps the toast when the viewer opens and closes', async () => {
+    const user = showPage([record('abc', 'river.tif')])
+    await screen.findByText('river.tif')
+    await failUploadOfTheForm(user)
 
     await user.click(screen.getByRole('link', { name: 'river.tif' }))
     await screen.findByText('No CRS detected', { selector: '.note' })
 
-    expect(viewer().queryByRole('alert')).not.toBeInTheDocument()
+    expect(closeToasts()).toHaveLength(1)
+    expect(screen.getByRole('dialog')).toContainElement(screen.getByText(uploadFailed))
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(closeToasts()).toHaveLength(1)
+    expect(screen.getByText(uploadFailed)).toHaveRole('alert')
+  })
+
+  // The code of the dialog arrives only at the end.
+  it('shows the toast while the viewer is loading', async () => {
+    vi.resetModules()
+    let arrive!: (module: { default: () => null }) => void
+    const code = new Promise<{ default: () => null }>((resolve) => (arrive = resolve))
+    vi.doMock('../image/ImageDialog.tsx', () => code)
+    try {
+      const FreshListPage = (await import('./ListPage.tsx')).default
+      fetchMock.mockResolvedValueOnce(json(200, [record('abc', 'river.tif')]))
+      const user = userEvent.setup()
+      render(<FreshListPage />)
+      await screen.findByText('river.tif')
+      await failUploadOfTheForm(user)
+
+      await user.click(screen.getByRole('link', { name: 'river.tif' }))
+
+      expect(closeToasts()).toHaveLength(1)
+      expect(screen.getByText(uploadFailed)).toHaveRole('alert')
+    } finally {
+      await act(async () => arrive({ default: () => null }))
+      vi.doUnmock('../image/ImageDialog.tsx')
+      vi.resetModules()
+    }
   })
 
   it('shows a failed upload over the tab Layers', async () => {

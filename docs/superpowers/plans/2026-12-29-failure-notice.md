@@ -191,15 +191,15 @@ export default function FailureNotice(props: { failures: Failure[]; onClose(fail
 **Interfaces:**
 - `FailureNotice` keeps its props. `Images` loses `dismissFailures`, which nothing outside `useImages` needs any more.
 
-- [ ] **Step 1: Change the tests first.** The tests that expect no notice, or a failure that counts as seen, state the old rule. Replace them:
+- [x] **Step 1: Change the tests first.** The tests that expect no notice, or a failure that counts as seen, state the old rule. Replace them:
   - `ImageView.test.tsx`: `shows a failure over the tab %s` for Layers and Images, and with a collapsed sidebar. `keeps the failure when the user changes the tab`. A failure that arrives while the viewer is open is shown on each tab, and leaves the focus, the tab, `mapMounts` and the `zoom` object of the map unchanged.
   - `ListPage.test.tsx`: `shows an upload that failed after the viewer is closed`: one toast with `new.tif could not be uploaded. Bad file.`, and the form still says `Bad file.` `shows a failed upload of the form as a toast`. `keeps the toast when the viewer opens and closes`: exactly one toast each time, inside the dialog while it is open. `shows the toast while the viewer is loading`. The test of the fallback also has a failed upload.
   - `FailureNotice.test.tsx`: both alerts are there, and the newest is the first in the document, because the stack is reversed on the screen.
   - `useImages.test.tsx`: `dismisses one`. The tests that a new upload or download removes its own old failure stay.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement it.** `FailureNotice` is at the bottom right, above the credit of the basemap. It uses `flex-col-reverse` with the newest first in the document, so that a stack that is too high opens at the newest. `ImageView` always shows it, without the effect. `ListPage` shows all failures while `opened` is null, as the fallback of `Suspense`, and in the fallback of `LoadBoundary`, without the effect.
-- [ ] **Step 4: Run all checks.** Expected: PASS.
-- [ ] **Step 5: Commit:** `feat: show every failure as a toast at the bottom right`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement it.** `FailureNotice` is at the bottom right, above the credit of the basemap. It uses `flex-col-reverse` with the newest first in the document, so that a stack that is too high opens at the newest. `ImageView` always shows it, without the effect. `ListPage` shows all failures while `opened` is null, as the fallback of `Suspense`, and in the fallback of `LoadBoundary`, without the effect.
+- [x] **Step 4: Run all checks.** Expected: PASS.
+- [x] **Step 5: Commit:** `feat: show every failure as a toast at the bottom right`
 
 ### Task 5: Documents and check in the browser
 

@@ -38,7 +38,6 @@ const images: Images = {
   download: vi.fn(),
   failures: [],
   dismissFailure: vi.fn(),
-  dismissFailures: vi.fn(),
 }
 
 const onTab = vi.fn()

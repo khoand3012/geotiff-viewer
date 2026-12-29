@@ -18,11 +18,12 @@ describe('FailureNotice', () => {
     expect(container.childNodes).toHaveLength(0)
   })
 
-  it('shows each failure as an alert, in the given order', () => {
+  // The stack is reversed on the screen: the first is at the bottom.
+  it('shows each failure as an alert, the newest first', () => {
     render(<FailureNotice failures={failures} onClose={vi.fn()} />)
 
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual(
-      failures.map((failure) => failure.text),
+      [failures[1].text, failures[0].text],
     )
   })
 

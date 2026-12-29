@@ -387,29 +387,13 @@ describe('failures', () => {
     expect(result.current.failures).toEqual([downloadFailure])
   })
 
-  it('dismisses one, one kind, or all', async () => {
+  it('dismisses one', async () => {
     const result = await start()
-    const both = async () => {
-      await failUpload(result)
-      await startDownload(result)()
-    }
-    await both()
+    await failUpload(result)
+    await startDownload(result)()
 
     act(() => result.current.dismissFailure(result.current.failures[0]))
+
     expect(result.current.failures).toEqual([downloadFailure])
-
-    await both()
-    act(() => result.current.dismissFailures('download'))
-    expect(result.current.failures).toEqual([uploadFailure])
-
-    await both()
-    act(() => result.current.dismissFailures())
-    expect(result.current.failures).toEqual([])
-
-    // Nothing to remove: the same list, so that an effect cannot repeat for ever.
-    const none = result.current.failures
-    act(() => result.current.dismissFailures())
-    act(() => result.current.dismissFailures('upload'))
-    expect(result.current.failures).toBe(none)
   })
 })

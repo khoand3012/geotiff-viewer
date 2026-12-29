@@ -125,7 +125,6 @@ function fakeImages(more: Partial<Images> = {}): Images {
     download: vi.fn(),
     failures: [],
     dismissFailure: vi.fn(),
-    dismissFailures: vi.fn(),
     ...more,
   }
 }
@@ -771,47 +770,39 @@ describe('the viewer with layers', () => {
   const download = { kind: 'download' as const, id: 'def', name: 'def.tif', text: downloadText }
   const hide = () => screen.getByRole('button', { name: 'Hide the sidebar' })
 
-  it('shows a failure over the tab Layers', async () => {
-    await view({ failures: [failure, download] })
+  it.each(['Layers', 'Images'])('shows a failure over the tab %s', async (name) => {
+    const { user } = await view({ failures: [failure, download] })
+
+    await user.click(tab(name))
 
     for (const message of [text, downloadText]) {
       expect(notice(message)).toBeVisible()
       expect(viewer()).toContainElement(notice(message))
     }
-    expect(tab('Layers')).toHaveAttribute('aria-selected', 'true')
+    expect(tab(name)).toHaveAttribute('aria-selected', 'true')
     expect(mapMounts).toBe(1)
   })
 
   it.each(['Layers', 'Images'])(
     'shows a failure with a collapsed sidebar, on the tab %s',
     async (name) => {
-      const { user, images } = await view({ failures: [failure] })
+      const { user } = await view({ failures: [failure] })
       await user.click(tab(name))
-      vi.mocked(images.dismissFailures).mockClear()
 
       await user.click(hide())
 
       expect(notice()).toBeVisible()
-      expect(images.dismissFailures).not.toHaveBeenCalled()
     },
   )
 
-  it('shows no notice while the tab Images is visible, and counts it as seen', async () => {
+  it('keeps the failure when the user changes the tab', async () => {
     const { user, images } = await view({ failures: [failure] })
 
-    await user.click(tab('Images'))
-
-    expect(notice()).not.toBeInTheDocument()
-    expect(images.dismissFailures).toHaveBeenCalledWith()
-  })
-
-  it('counts it as seen when the user opens the tab Images', async () => {
-    const { user, images } = await view({ failures: [failure] })
-    expect(images.dismissFailures).not.toHaveBeenCalled()
-
-    await user.click(tab('Images'))
-
-    expect(images.dismissFailures).toHaveBeenCalledWith()
+    for (const name of ['Images', 'Layers']) {
+      await user.click(tab(name))
+      expect(notice()).toBeVisible()
+    }
+    expect(images.dismissFailure).not.toHaveBeenCalled()
   })
 
   // The failure arrives while the viewer is open.
@@ -823,32 +814,31 @@ describe('the viewer with layers', () => {
       const ImageView = (await import('./ImageView.tsx')).default
       const images = { ...shown.images, failures: [failure] }
       shown.rerender(<ImageView image={record('abc')} images={images} />)
+      await act(async () => {})
     }
     return { ...shown, focused, fail }
   }
 
-  it('counts a failure as seen that arrives on the tab Images', async () => {
-    const { images, fail } = await openThenFail('Images')
-    expect(images.dismissFailures).not.toHaveBeenCalled()
+  it.each(['Layers', 'Images'])(
+    'shows a failure that arrives on the tab %s, and changes nothing else',
+    async (name) => {
+      const { focused, fail } = await openThenFail(name)
+      expect(focused).toBe(tab(name))
+      expect(notice()).not.toBeInTheDocument()
+      const { zoom } = given()
+      const renders = mapProps.length
 
-    await fail()
+      await fail()
 
-    expect(images.dismissFailures).toHaveBeenCalledWith()
-    expect(notice()).not.toBeInTheDocument()
-  })
-
-  it('shows a failure that arrives on the tab Layers, and changes nothing else', async () => {
-    const { focused, fail } = await openThenFail('Layers')
-    expect(focused).toBe(tab('Layers'))
-    expect(notice()).not.toBeInTheDocument()
-
-    await fail()
-
-    expect(notice()).toBeVisible()
-    expect(focused).toHaveFocus()
-    expect(tab('Layers')).toHaveAttribute('aria-selected', 'true')
-    expect(mapMounts).toBe(1)
-  })
+      expect(notice()).toBeVisible()
+      expect(focused).toHaveFocus()
+      expect(tab(name)).toHaveAttribute('aria-selected', 'true')
+      expect(mapMounts).toBe(1)
+      // A new object would move the map.
+      expect(mapProps.length).toBeGreaterThan(renders)
+      expect(given().zoom).toBe(zoom)
+    },
+  )
 
   it('closes one failure', async () => {
     const { user, images } = await view({ failures: [failure] })
