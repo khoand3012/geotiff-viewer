@@ -3,8 +3,9 @@ import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 interface Props {
   x: number // where it opens, in the window
   y: number
-  canZoom: boolean
+  onMap: boolean // else it cannot be zoomed to, and has no display
   onZoom(): void
+  onDisplay(): void
   onProperties(): void
   onClose(returnFocus: boolean): void
 }
@@ -15,7 +16,7 @@ const entry =
   'block w-full border-transparent bg-transparent px-3 text-left aria-disabled:cursor-default aria-disabled:text-disabled'
 
 // Our own menu of a layer, in place of the browser's.
-export default function LayerMenu({ x, y, canZoom, onZoom, onProperties, onClose }: Props) {
+export default function LayerMenu({ x, y, onMap, onZoom, onDisplay, onProperties, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const entries = () => [...menu.current!.querySelectorAll('button')]
 
@@ -75,10 +76,19 @@ export default function LayerMenu({ x, y, canZoom, onZoom, onProperties, onClose
         type="button"
         role="menuitem"
         className={entry}
-        aria-disabled={!canZoom}
-        onClick={canZoom ? onZoom : undefined}
+        aria-disabled={!onMap}
+        onClick={onMap ? onZoom : undefined}
       >
         Zoom to layer
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className={entry}
+        aria-disabled={!onMap}
+        onClick={onMap ? onDisplay : undefined}
+      >
+        Display
       </button>
       <button type="button" role="menuitem" className={entry} onClick={onProperties}>
         Properties

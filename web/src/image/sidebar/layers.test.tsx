@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageRecord, Placement } from '../../shared/api.ts'
+import type { Settings } from './display.ts'
 import { useLayers } from './layers.ts'
 
 function record(id: string): ImageRecord {
@@ -83,7 +84,13 @@ describe('useLayers', () => {
     rerender()
 
     expect(result.current.layers).toEqual([
-      { image: record('a'), visible: true, placement: 'loading' },
+      {
+        image: record('a'),
+        visible: true,
+        placement: 'loading',
+        settings: { type: 'automatic' },
+        display: null,
+      },
     ])
     expect(urls()).toEqual(['/api/images/a/map'])
   })
@@ -311,5 +318,38 @@ describe('useLayers', () => {
 
     await running[0].answer(answer())
     expect(result.current.layers[0].placement).toEqual(notPlaced)
+  })
+})
+
+describe('the display of a layer', () => {
+  const grey: Settings = { type: 'grey', band: 1, range: 'fixed', ranges: [[0, 10]] }
+  const drawn = { tiles: '/api/images/a/tiles/{z}/{x}/{y}?v=1&type=grey', legend: null }
+  const displayOf = (result: ReturnType<typeof show>['result'], id: string) => {
+    const { settings, display } = result.current.layers.find((layer) => layer.image.id === id)!
+    return { settings, display }
+  }
+  const automatic = { settings: { type: 'automatic' }, display: null }
+
+  it('is automatic for a new layer, and changes for one layer only', () => {
+    const { result } = showThree()
+    expect(displayOf(result, 'a')).toEqual(automatic)
+
+    act(() => result.current.setDisplay('b', grey, drawn))
+
+    expect(displayOf(result, 'b')).toEqual({ settings: grey, display: drawn })
+    expect(displayOf(result, 'a')).toEqual(automatic)
+    expect(displayOf(result, 'c')).toEqual(automatic)
+  })
+
+  it('is automatic again for a layer that is added again', () => {
+    const { result } = showThree()
+    act(() => result.current.setDisplay('b', grey, drawn))
+
+    act(() => result.current.remove('b'))
+    // Too late for the layer that is gone: it changes nothing.
+    act(() => result.current.setDisplay('b', grey, drawn))
+    act(() => result.current.add(record('b')))
+
+    expect(displayOf(result, 'b')).toEqual(automatic)
   })
 })

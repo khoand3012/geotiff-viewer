@@ -193,6 +193,26 @@ describe('ImageView', () => {
     expect(zoom).toEqual({ id: 'abc' })
   })
 
+  it('gives the map the address of a display once it is made, and the old one again', async () => {
+    const answer = placed()
+    await show(answer)
+    await screen.findByTestId('map')
+    const tiles = '/api/images/abc/tiles/{z}/{x}/{y}?v=1&type=grey'
+    const numbers = { min: 1, max: 9, mean: 5, stddev: 2, low: 2, high: 8, codes: null }
+    const display = deferred()
+    fetchMock.mockResolvedValueOnce(Response.json(numbers)).mockReturnValueOnce(display.promise)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Display of abc.tif' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), { target: { value: 'grey' } })
+    await act(async () => {})
+    expect(map()).toHaveTextContent(answer.tiles)
+    await act(async () => display.resolve(Response.json({ tiles, legend: null })))
+
+    expect(map()).toHaveTextContent(tiles)
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(map()).toHaveTextContent(answer.tiles)
+  })
+
   // A new object would change the layers, or zoom again.
   it('gives the map the same layers and request again', async () => {
     const ImageView = await loadView()

@@ -377,6 +377,26 @@ describe('the layers', () => {
     expect(layerMap.sourceOf('a')).toBe(a)
   })
 
+  it('gives the source of a layer a new tile address, and makes no new layer', () => {
+    const layerMap = createEmpty()
+    layerMap.setLayers([layer('a'), layer('b')])
+    const source = layerMap.sourceOf('a')!
+    const drawn = layerOf(layerMap, 'a')
+    const setUrl = vi.spyOn(source, 'setUrl')
+    const tiles = '/api/images/a/tiles/{z}/{x}/{y}?v=1&type=grey&band=1&min=0&max=10'
+
+    layerMap.setLayers([layer('a'), layer('b')])
+    expect(setUrl).not.toHaveBeenCalled()
+
+    layerMap.setLayers([layer('a', { tiles }), layer('b')])
+    layerMap.setLayers([layer('a', { tiles }), layer('b')])
+
+    expect(setUrl).toHaveBeenCalledExactlyOnceWith(tiles)
+    expect(source.getUrls()).toEqual([tiles])
+    expect(layerMap.sourceOf('a')).toBe(source)
+    expect(layerOf(layerMap, 'a')).toBe(drawn)
+  })
+
   it('removes a layer and adds a new one', () => {
     const layerMap = createEmpty()
     layerMap.setLayers([layer('a'), layer('b')])

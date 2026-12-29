@@ -16,10 +16,12 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, X } from 'lucide-react'
+import { GripVertical, Palette, X } from 'lucide-react'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { flushSync } from 'react-dom'
 import IconButton from '../../shared/IconButton.tsx'
 import { BADGES } from '../../shared/imageText.ts'
+import DisplayPanel from './DisplayPanel.tsx'
 import LayerMenu from './LayerMenu.tsx'
 import { placedOf, statusText, type Layer, type Layers } from './layers.ts'
 import PropertiesDialog from './PropertiesDialog.tsx'
@@ -38,13 +40,15 @@ interface Menu {
 }
 
 export default function LayersTab({
-  layers: { layers, remove, setVisible, move },
+  layers: { layers, remove, setVisible, move, setDisplay },
   onZoom,
   hidden = false,
 }: Props) {
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
   const [shownId, setShownId] = useState<string | null>(null) // its properties are open
+  // The panel "Display" of one layer, and what gets the focus back from it.
+  const [panel, setPanel] = useState<{ id: string; opener: HTMLElement } | null>(null)
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -86,11 +90,14 @@ export default function LayersTab({
   const layerOf = (id: string | null | undefined) => layers.find((layer) => layer.image.id === id)
   const menuLayer = layerOf(menu?.id)
   const shown = layerOf(shownId)
+  const panelLayer = layerOf(panel?.id)
 
   // What was open for a layer that is gone does not come back with it. A hidden
   // tab closes it too: a hidden window that is still modal blocks the page.
   if (menu && (hidden || !menuLayer)) setMenu(null)
   if (shownId !== null && (hidden || !shown)) setShownId(null)
+  // The panel is not modal, so it stays in a hidden tab.
+  if (panel && !panelLayer) setPanel(null)
   // The row can be removed during its drag. dnd-kit then still waits for keys,
   // and would take the next Escape. Its own cancel key ends the drag, and
   // onDragCancel follows.
@@ -134,49 +141,72 @@ export default function LayersTab({
     setMenu(null)
   }
 
+  function closePanel() {
+    // The list must be shown again before something in it can get the focus.
+    flushSync(() => setPanel(null))
+    panel?.opener.focus({ preventScroll: true })
+  }
+
   return (
     // Everything stays inside the viewer's dialog: nothing outside it can be used.
     <div>
-      {layers.length === 0 ? (
-        <p className="px-3 text-[0.875rem] text-muted">
-          No layers. Add an image from the tab Images.
-        </p>
-      ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          accessibility={{ announcements }}
-          onDragStart={({ active }) => setDraggedId(String(active.id))}
-          onDragEnd={drop}
-          onDragCancel={() => setDraggedId(null)}
-        >
-          <SortableContext
-            items={layers.map((layer) => layer.image.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            <ul className="m-0 list-none p-0">
-              {layers.map((layer) => (
-                <Row
-                  key={layer.image.id}
-                  layer={layer}
-                  onMenu={(event) => openMenu(event, layer.image.id)}
-                  onZoom={() => onZoom(layer.image.id)}
-                  onVisible={(visible) => setVisible(layer.image.id, visible)}
-                  onRemove={() => remove(layer.image.id)}
-                />
-              ))}
-            </ul>
-          </SortableContext>
-        </DndContext>
+      {panel && panelLayer && (
+        <DisplayPanel
+          key={panel.id}
+          layer={panelLayer}
+          hidden={hidden}
+          onChange={(settings, display) => setDisplay(panel.id, settings, display)}
+          onClose={closePanel}
+        />
       )}
+      {/* Kept while the panel takes its place, so that the focus can go back. */}
+      <div hidden={panelLayer !== undefined}>
+        {layers.length === 0 ? (
+          <p className="px-3 text-[0.875rem] text-muted">
+            No layers. Add an image from the tab Images.
+          </p>
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            accessibility={{ announcements }}
+            onDragStart={({ active }) => setDraggedId(String(active.id))}
+            onDragEnd={drop}
+            onDragCancel={() => setDraggedId(null)}
+          >
+            <SortableContext
+              items={layers.map((layer) => layer.image.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <ul className="m-0 list-none p-0">
+                {layers.map((layer) => (
+                  <Row
+                    key={layer.image.id}
+                    layer={layer}
+                    onMenu={(event) => openMenu(event, layer.image.id)}
+                    onZoom={() => onZoom(layer.image.id)}
+                    onVisible={(visible) => setVisible(layer.image.id, visible)}
+                    onRemove={() => remove(layer.image.id)}
+                    onDisplay={(button) => setPanel({ id: layer.image.id, opener: button })}
+                  />
+                ))}
+              </ul>
+            </SortableContext>
+          </DndContext>
+        )}
+      </div>
       {menu && menuLayer && (
         <LayerMenu
           x={menu.x}
           y={menu.y}
-          canZoom={placedOf(menuLayer) !== null}
+          onMap={placedOf(menuLayer) !== null}
           onZoom={() => {
             closeMenu(true)
             onZoom(menu.id)
+          }}
+          onDisplay={() => {
+            closeMenu(true)
+            setPanel({ id: menu.id, opener: menu.row })
           }}
           onProperties={() => {
             // The focus is on the row first, so the window gives it back there.
@@ -197,12 +227,13 @@ interface RowProps {
   onZoom(): void
   onVisible(visible: boolean): void
   onRemove(): void
+  onDisplay(button: HTMLElement): void
 }
 
 const rowButton =
   'min-w-8 border-transparent bg-transparent text-muted pointer-coarse:min-w-11'
 
-function Row({ layer, onMenu, onZoom, onVisible, onRemove }: RowProps) {
+function Row({ layer, onMenu, onZoom, onVisible, onRemove, onDisplay }: RowProps) {
   const { id, original_name: name } = layer.image
   const {
     attributes,
@@ -263,6 +294,15 @@ function Row({ layer, onMenu, onZoom, onVisible, onRemove }: RowProps) {
           ?
         </span>
       )}
+      <IconButton
+        className={rowButton}
+        aria-label={`Display of ${name}`}
+        tooltip="Display"
+        disabled={placed === null}
+        onClick={(event) => onDisplay(event.currentTarget)}
+      >
+        <Palette size={16} />
+      </IconButton>
       <IconButton
         className={rowButton}
         aria-label={`Remove ${name} from the layers`}

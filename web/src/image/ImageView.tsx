@@ -75,7 +75,9 @@ function OneImage({ image, images, children }: Props) {
     () =>
       layers.layers.flatMap((layer) => {
         const placement = placedOf(layer)
-        return placement ? [{ id: layer.image.id, placement, visible: layer.visible }] : []
+        if (!placement) return []
+        const tiles = layer.display?.tiles ?? placement.tiles
+        return [{ id: layer.image.id, placement: { ...placement, tiles }, visible: layer.visible }]
       }),
     [layers.layers],
   )

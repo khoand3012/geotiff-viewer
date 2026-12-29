@@ -46,11 +46,20 @@ const layer = (id: string, more: Partial<Layer> = {}): Layer => ({
   image: record(id),
   visible: true,
   placement: placed(),
+  settings: { type: 'automatic' },
+  display: null,
   ...more,
 })
 
 function fakeLayers(layers: Layer[]) {
-  return { layers, add: vi.fn(), remove: vi.fn(), setVisible: vi.fn(), move: vi.fn() }
+  return {
+    layers,
+    add: vi.fn(),
+    remove: vi.fn(),
+    setVisible: vi.fn(),
+    move: vi.fn(),
+    setDisplay: vi.fn(),
+  }
 }
 
 const onZoom = vi.fn()
@@ -380,6 +389,7 @@ describe('the menu of a row', () => {
 
     expect(within(menu()!).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'Zoom to layer',
+      'Display',
       'Properties',
     ])
     expect(menuItem('Zoom to layer')).toHaveFocus()
@@ -438,6 +448,8 @@ describe('the menu of a row', () => {
     const { user } = show(layer('a'))
     rightClick('a.tif')
 
+    await user.keyboard('{ArrowDown}')
+    expect(menuItem('Display')).toHaveFocus()
     await user.keyboard('{ArrowDown}')
     expect(menuItem('Properties')).toHaveFocus()
     await user.keyboard('{ArrowDown}')
@@ -666,3 +678,103 @@ describe('the properties of a layer', () => {
     expect(screen.getByRole('dialog', { name: 'viewer' })).toContainElement(row('a.tif'))
   })
 })
+
+describe('the panel "Display"', () => {
+  const button = () => screen.getByRole('button', { name: 'Display of river.tif' })
+  const panel = () => screen.queryByRole('group', { name: 'Display of river.tif' })
+  const back = () => screen.getByRole('button', { name: 'Back to the layers' })
+  const list = () => screen.queryByRole('list')
+
+  it('opens from the button of the row, in place of the list', async () => {
+    const { user } = show(layer('river'))
+
+    await user.hover(button())
+    expect(document.querySelector('[data-tooltip]')).toHaveTextContent('Display')
+    await user.click(button())
+
+    expect(panel()).toBeInTheDocument()
+    expect(list()).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Type' })).toHaveFocus()
+
+    await user.click(back())
+    expect(panel()).not.toBeInTheDocument()
+    expect(list()).toBeInTheDocument()
+    expect(button()).toHaveFocus()
+  })
+
+  it('works with the keyboard, and Escape goes back without closing the viewer', async () => {
+    const { user } = show(layer('river'))
+    button().focus()
+    await user.keyboard('{Enter}')
+
+    const escape = pressEscape(screen.getByRole('combobox', { name: 'Type' }))
+
+    expect(escape.defaultPrevented).toBe(true)
+    expect(panel()).not.toBeInTheDocument()
+    expect(button()).toHaveFocus()
+    // Without the panel, Escape is the viewer's again.
+    expect(pressEscape(button()).defaultPrevented).toBe(false)
+  })
+
+  it('takes Escape also when the focus has left it', async () => {
+    const { user } = show(layer('river'))
+    await user.click(button())
+
+    expect(pressEscape(document.body).defaultPrevented).toBe(true)
+    expect(panel()).not.toBeInTheDocument()
+  })
+
+  it('leaves Escape alone while its tab is hidden', async () => {
+    const { user, view, fake } = show(layer('river'))
+    await user.click(button())
+
+    view.rerender(<LayersTab layers={fake} onZoom={onZoom} hidden />)
+
+    expect(pressEscape(document.body).defaultPrevented).toBe(false)
+    expect(panel()).toBeInTheDocument()
+  })
+
+  it('cannot be opened for a layer that is not on the map', () => {
+    show(layer('river', { placement: { placed: false, reason: 'outside_map' } }))
+
+    expect(button()).toBeDisabled()
+    rightClick('river.tif')
+    expect(menuItem('Display')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(menuItem('Display'))
+    expect(panel()).not.toBeInTheDocument()
+  })
+
+  it('opens from the menu, and gives the focus back to the row', async () => {
+    const { user } = show(layer('river'))
+    rightClick('river.tif')
+
+    await user.click(menuItem('Display'))
+
+    expect(menu()).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Type' })).toHaveFocus()
+    await user.click(back())
+    expect(row('river.tif')).toHaveFocus()
+  })
+
+  it('closes when its layer is removed, and does not come back with it', async () => {
+    const { user, view } = show(layer('river'))
+    await user.click(button())
+
+    change(view)
+    expect(panel()).not.toBeInTheDocument()
+    change(view, layer('river'))
+
+    expect(panel()).not.toBeInTheDocument()
+    expect(list()).toBeInTheDocument()
+  })
+
+  it('changes the display of its own layer', async () => {
+    const { user, fake } = show(layer('b'), layer('river'))
+    await user.click(button())
+
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
+
+    expect(fake.setDisplay).toHaveBeenCalledExactlyOnceWith('river', { type: 'automatic' }, null)
+  })
+})
+

@@ -44,6 +44,28 @@ export interface Placed {
 
 export type Placement = Placed | { placed: false; reason: NotPlacedReason }
 
+// The numbers of one band, without NoData and masked pixels.
+export interface BandNumbers {
+  min: number
+  max: number
+  mean: number
+  stddev: number
+  low: number // 2nd percentile
+  high: number // 98th percentile
+  codes: number[] | null // null: other values than a few whole numbers
+}
+
+export interface Legend {
+  kind: 'ramp' | 'classes' | 'codes'
+  entries: { value: number | null; color: string }[]
+}
+
+// What to draw for a display.
+export interface DisplayAnswer {
+  tiles: string // address with {z}, {x} and {y}
+  legend: Legend | null
+}
+
 export interface Config {
   basemap_url: string
   basemap_attribution: string
@@ -94,6 +116,19 @@ export async function getRegion(
 // The place of one image on the world map, or why it has none.
 export async function getPlacement(id: string, signal: AbortSignal): Promise<Placement> {
   return (await send(`/api/images/${encodeURIComponent(id)}/map`, { signal })).json()
+}
+
+export async function getBand(id: string, band: number, signal: AbortSignal): Promise<BandNumbers> {
+  return (await send(`/api/images/${encodeURIComponent(id)}/bands/${band}`, { signal })).json()
+}
+
+// Makes the files of a display. The query has its settings.
+export async function getDisplay(
+  id: string,
+  query: string,
+  signal: AbortSignal,
+): Promise<DisplayAnswer> {
+  return (await send(`/api/images/${encodeURIComponent(id)}/display?${query}`, { signal })).json()
 }
 
 export async function getConfig(signal: AbortSignal): Promise<Config> {

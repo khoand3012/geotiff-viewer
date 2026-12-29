@@ -21,6 +21,7 @@ const layers: Layers = {
   remove: vi.fn(),
   setVisible: vi.fn(),
   move: vi.fn(),
+  setDisplay: vi.fn(),
 }
 
 const images: Images = {
@@ -209,7 +210,12 @@ describe('what is open over the tab Layers', () => {
     pixel_size: null,
     bands_assumed: false,
   }
-  const one: Layers = { ...layers, layers: [{ image, visible: true, placement: 'loading' }] }
+  const one: Layers = {
+    ...layers,
+    layers: [
+      { image, visible: true, placement: 'loading', settings: { type: 'automatic' }, display: null },
+    ],
+  }
 
   const sidebar = (tab: Tab, collapsed: boolean, onCollapsed: (collapsed: boolean) => void) => (
     <Sidebar

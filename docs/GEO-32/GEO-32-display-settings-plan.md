@@ -226,15 +226,15 @@ display: DisplayAnswer | null // null: automatic
 setDisplay(id: string, settings: Settings, display: DisplayAnswer | null): void
 ```
 
-- [ ] **Step 1: Failing tests of `display.ts`:** the four ranges (mean 100, SD 20 gives 60 and 140), and the query of each type.
-- [ ] **Step 2: Run, implement, run.**
-- [ ] **Step 3: Failing tests of `layers.ts` and `mapSetup.ts`:** a new layer is automatic; `setDisplay` changes one layer; a layer that is added again is automatic; `setLayers` with a new address calls `setUrl` of the same source once, and with the same address not at all. OpenLayers keeps the old tiles on the screen while the new ones load.
-- [ ] **Step 4: Implement.** `ImageView` gives the map `display?.tiles ?? placement.tiles`.
-- [ ] **Step 5: Failing tests of the row and the menu:** the button `Display of river.tif` with the tooltip `Display`; disabled when not placed; the menu entry; both open the panel; a removed layer closes it; the focus goes back to the button.
-- [ ] **Step 6: Implement with `IconButton` and `Palette`** (size 16, class `rowButton`), left of "×".
-- [ ] **Step 7: Failing tests of the panel:** the numbers appear after `getBand`; a new number makes the range "Fixed"; the request goes out on blur and Enter, not while typing; `Loading…`; the text after a failure; **a slow first answer does not replace a newer one**; the message for min and max; Escape does not reach the viewer; "Reset".
-- [ ] **Step 8: Implement.** One `AbortController` for the running request. Native `select` and `input` elements with labels.
-- [ ] **Step 9: Run all web checks. Commit:** `feat: choose the bands and the range of a layer`
+- [x] **Step 1: Failing tests of `display.ts`:** the four ranges (mean 100, SD 20 gives 60 and 140), and the query of each type.
+- [x] **Step 2: Run, implement, run.**
+- [x] **Step 3: Failing tests of `layers.ts` and `mapSetup.ts`:** a new layer is automatic; `setDisplay` changes one layer; a layer that is added again is automatic; `setLayers` with a new address calls `setUrl` of the same source once, and with the same address not at all. OpenLayers keeps the old tiles on the screen while the new ones load.
+- [x] **Step 4: Implement.** `ImageView` gives the map `display?.tiles ?? placement.tiles`.
+- [x] **Step 5: Failing tests of the row and the menu:** the button `Display of river.tif` with the tooltip `Display`; disabled when not placed; the menu entry; both open the panel; a removed layer closes it; the focus goes back to the button.
+- [x] **Step 6: Implement with `IconButton` and `Palette`** (size 16, class `rowButton`), left of "×".
+- [x] **Step 7: Failing tests of the panel:** the numbers appear after `getBand`; a new number makes the range "Fixed"; the request goes out on blur and Enter, not while typing; `Loading…`; the text after a failure; **a slow first answer does not replace a newer one**; the message for min and max; Escape does not reach the viewer; "Reset".
+- [x] **Step 8: Implement.** One `AbortController` for the running request. Native `select` and `input` elements with labels.
+- [x] **Step 9: Run all web checks. Commit:** `feat: choose the bands and the range of a layer`
 
 ### Task 4 (GEO-36): Show one band with a colour ramp or classes
 

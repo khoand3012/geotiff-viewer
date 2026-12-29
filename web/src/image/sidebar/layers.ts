@@ -1,12 +1,15 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { ApiError, getPlacement, type ImageRecord, type Placed, type Placement } from '../../shared/api.ts'
+import { ApiError, getPlacement, type DisplayAnswer, type ImageRecord, type Placed, type Placement } from '../../shared/api.ts'
 import { BADGES } from '../../shared/imageText.ts'
+import type { Settings } from './display.ts'
 
 export interface Layer {
   image: ImageRecord
   visible: boolean
   placement: Placement | 'loading' | 'failed' | 'not found'
+  settings: Settings // of the display that is on the map
+  display: DisplayAnswer | null // null: automatic
 }
 
 export interface Layers {
@@ -16,6 +19,7 @@ export interface Layers {
   remove(id: string): void
   setVisible(id: string, visible: boolean): void
   move(id: string, overId: string): void // id takes the place of overId
+  setDisplay(id: string, settings: Settings, display: DisplayAnswer | null): void
 }
 
 export function placedOf({ placement }: Layer): Placed | null {
@@ -36,8 +40,15 @@ type Action =
   | { type: 'show'; id: string; visible: boolean }
   | { type: 'move'; id: string; overId: string }
   | { type: 'answer'; id: string; placement: Layer['placement'] }
+  | { type: 'display'; id: string; settings: Settings; display: DisplayAnswer | null }
 
-const newLayer = (image: ImageRecord): Layer => ({ image, visible: true, placement: 'loading' })
+const newLayer = (image: ImageRecord): Layer => ({
+  image,
+  visible: true,
+  placement: 'loading',
+  settings: { type: 'automatic' },
+  display: null,
+})
 
 function reduce(layers: Layer[], action: Action): Layer[] {
   const at = (id: string) => layers.findIndex((layer) => layer.image.id === id)
@@ -61,6 +72,8 @@ function reduce(layers: Layer[], action: Action): Layer[] {
     }
     case 'answer':
       return change(action.id, { placement: action.placement })
+    case 'display':
+      return change(action.id, { settings: action.settings, display: action.display })
   }
 }
 
@@ -124,5 +137,6 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
     },
     setVisible: (id, visible) => dispatch({ type: 'show', id, visible }),
     move: (id, overId) => dispatch({ type: 'move', id, overId }),
+    setDisplay: (id, settings, display) => dispatch({ type: 'display', id, settings, display }),
   }
 }

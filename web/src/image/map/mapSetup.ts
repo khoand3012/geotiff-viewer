@@ -159,6 +159,9 @@ export function createLayerMap(target: HTMLElement): LayerMap {
           drawn.set(id, tileLayer)
           map.addLayer(tileLayer)
         }
+        // A new display. The layer keeps its old tiles until the new ones are here.
+        const source = tileLayer.getSource()!
+        if (source.getUrls()?.[0] !== placement.tiles) source.setUrl(placement.tiles)
         // Above the basemap, which has none: that counts as 0.
         tileLayer.setZIndex(layers.length - index)
         tileLayer.setVisible(visible)
