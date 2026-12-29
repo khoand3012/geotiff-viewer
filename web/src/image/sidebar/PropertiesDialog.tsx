@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { BADGES, bandText } from '../../shared/imageText.ts'
+import {
+  APPROXIMATE_NOTE,
+  BADGES,
+  bandText,
+  CONTROL_POINTS_NOTE,
+  crsText,
+  pixelSizeText,
+} from '../../shared/imageText.ts'
 import { fileSize } from '../../shared/uploadRules.ts'
 import { placedOf, statusText, type Layer } from './layers.ts'
 
@@ -9,8 +16,8 @@ function positionNotes(layer: Layer): string[] {
   if (!placed) return [statusText(layer)!]
   const notes = []
   if (placed.reason) notes.push(BADGES[placed.reason])
-  if (placed.source === 'control_points') notes.push('Position from control points')
-  if (placed.approximate) notes.push('Approximate position')
+  if (placed.source === 'control_points') notes.push(CONTROL_POINTS_NOTE)
+  if (placed.approximate) notes.push(APPROXIMATE_NOTE)
   return notes.length > 0 ? notes : ['From the file']
 }
 
@@ -32,13 +39,8 @@ export default function PropertiesDialog({ layer, onClose }: { layer: Layer; onC
     ['Bands', bandText(image)],
     ['Data type', image.data_type],
     ['NoData', image.nodata ?? 'Not declared'],
-    ['CRS', placedOf(layer)?.crs ?? image.crs ?? 'No CRS'],
-    [
-      'Pixel size',
-      image.pixel_size
-        ? `${image.pixel_size[0]} × ${image.pixel_size[1]} (CRS units)`
-        : 'Not known',
-    ],
+    ['CRS', crsText(image, placedOf(layer))],
+    ['Pixel size', pixelSizeText(image)],
   ]
 
   return (

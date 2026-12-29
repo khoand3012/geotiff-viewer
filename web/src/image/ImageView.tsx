@@ -1,6 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ApiError, getPlacement, type ImageRecord, type Placement } from '../shared/api.ts'
-import { BADGES, bandText } from '../shared/imageText.ts'
+import {
+  APPROXIMATE_NOTE,
+  BADGES,
+  bandText,
+  CONTROL_POINTS_NOTE,
+  crsText,
+  pixelSizeText,
+} from '../shared/imageText.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
 import PictureViewer from './picture/PictureViewer.tsx'
 
@@ -109,9 +116,9 @@ function OneImage({ image, children }: Props) {
           {answer?.reason && <p className={note}>{BADGES[answer.reason]}</p>}
           {image.bands_assumed && <p className={note}>Band order assumed</p>}
           {placed?.source === 'control_points' && (
-            <p className={note}>Position from control points</p>
+            <p className={note}>{CONTROL_POINTS_NOTE}</p>
           )}
-          {placed?.approximate && <p className={note}>Approximate position</p>}
+          {placed?.approximate && <p className={note}>{APPROXIMATE_NOTE}</p>}
           <dl className="flex flex-wrap gap-x-7 gap-y-2 text-[0.875rem] leading-snug">
             <div>
               <dt className={label}>Size</dt>
@@ -129,15 +136,11 @@ function OneImage({ image, children }: Props) {
             </div>
             <div>
               <dt className={label}>CRS</dt>
-              <dd className={value}>{placed?.crs ?? image.crs ?? 'No CRS'}</dd>
+              <dd className={value}>{crsText(image, placed)}</dd>
             </div>
             <div>
               <dt className={label}>Pixel size</dt>
-              <dd className={value}>
-                {image.pixel_size
-                  ? `${image.pixel_size[0]} × ${image.pixel_size[1]} (CRS units)`
-                  : 'Not known'}
-              </dd>
+              <dd className={value}>{pixelSizeText(image)}</dd>
             </div>
           </dl>
         </div>

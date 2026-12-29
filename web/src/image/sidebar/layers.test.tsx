@@ -32,16 +32,19 @@ interface Request {
 }
 
 let requests: Request[]
+// false: a request does not fail when it is aborted, so its answer comes late.
+let abortFails: boolean
 let fetchMock: Mock<typeof fetch>
 
 beforeEach(() => {
   requests = []
-  // Like fetch: an aborted request fails. A test can also answer it late.
+  abortFails = true
+  // Like fetch: an aborted request fails.
   fetchMock = vi.fn<typeof fetch>(
     (url, init) =>
       new Promise<Response>((resolve, reject) => {
         const signal = init!.signal!
-        signal.addEventListener('abort', () => reject(signal.reason))
+        if (abortFails) signal.addEventListener('abort', () => reject(signal.reason))
         requests.push({
           url: String(url),
           signal,
@@ -127,6 +130,33 @@ describe('useLayers', () => {
 
     act(() => result.current.setVisible('a', true))
     expect(result.current.layers[0].visible).toBe(true)
+  })
+
+  it('ignores the failure of an aborted request, for the same image added again', async () => {
+    const { result } = show()
+
+    await act(async () => {
+      result.current.remove('a')
+      result.current.add(record('a'))
+    })
+
+    expect(requests).toHaveLength(2)
+    expect(result.current.layers[0].placement).toBe('loading')
+    await requests[1].answer(answer())
+    expect(result.current.layers[0].placement).toEqual(notPlaced)
+  })
+
+  it('ignores a late, good answer to an aborted request', async () => {
+    abortFails = false
+    const { result } = show()
+    await act(async () => {
+      result.current.remove('a')
+      result.current.add(record('a'))
+    })
+
+    await requests[0].answer(answer())
+
+    expect(result.current.layers[0].placement).toBe('loading')
   })
 
   it('aborts the request of a removed layer, and ignores a late answer', async () => {

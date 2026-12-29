@@ -1,7 +1,7 @@
-import type { ImageRecord, NotPlacedReason } from './api.ts'
+import type { ImageRecord, NotPlacedReason, Placed } from './api.ts'
 import { bandCount } from './bandCount.ts'
 
-// Why an image is not on the map.
+// Why an image has no real position, or is not on the map at all.
 export const BADGES: Record<NotPlacedReason, string> = {
   no_crs: 'No CRS detected',
   no_position: 'No position in the file',
@@ -16,4 +16,16 @@ export function bandText({ band_count, band_names }: ImageRecord): string {
   const count = bandCount(band_count)
   if (band_names.length === 0) return count
   return `${count} (${band_names.map((name) => name || 'unnamed').join(', ')})`
+}
+
+export const CONTROL_POINTS_NOTE = 'Position from control points'
+export const APPROXIMATE_NOTE = 'Approximate position'
+
+// The CRS of the placement comes first: the record can have none.
+export function crsText(image: ImageRecord, placed: Placed | null): string {
+  return placed?.crs ?? image.crs ?? 'No CRS'
+}
+
+export function pixelSizeText({ pixel_size }: ImageRecord): string {
+  return pixel_size ? `${pixel_size[0]} × ${pixel_size[1]} (CRS units)` : 'Not known'
 }

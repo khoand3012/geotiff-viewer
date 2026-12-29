@@ -5,7 +5,9 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
+  type Announcements,
   type DragEndEvent,
+  type UniqueIdentifier,
 } from '@dnd-kit/core'
 import {
   SortableContext,
@@ -14,7 +16,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { BADGES } from '../../shared/imageText.ts'
 import LayerMenu from './LayerMenu.tsx'
 import { placedOf, statusText, type Layer, type Layers } from './layers.ts'
@@ -33,7 +35,7 @@ interface Menu {
 }
 
 export default function LayersTab({ layers: { layers, remove, setVisible, move }, onZoom }: Props) {
-  const [dragging, setDragging] = useState(false)
+  const [draggedId, setDraggedId] = useState<string | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
   const [shownId, setShownId] = useState<string | null>(null) // its properties are open
   const sensors = useSensors(
@@ -43,6 +45,7 @@ export default function LayersTab({ layers: { layers, remove, setVisible, move }
 
   // Escape only stops the drag, and the viewer stays open. A drag with the
   // pointer leaves that to us.
+  const dragging = draggedId !== null
   useEffect(() => {
     if (!dragging) return
     const keep = (event: KeyboardEvent) => {
@@ -53,7 +56,7 @@ export default function LayersTab({ layers: { layers, remove, setVisible, move }
   }, [dragging])
 
   function drop({ active, over }: DragEndEvent) {
-    setDragging(false)
+    setDraggedId(null)
     if (over && over.id !== active.id) move(String(active.id), String(over.id))
   }
 
@@ -77,6 +80,47 @@ export default function LayersTab({ layers: { layers, remove, setVisible, move }
   const menuLayer = layerOf(menu?.id)
   const shown = layerOf(shownId)
 
+  // What was open for a layer that is gone does not come back with it.
+  if (menu && !menuLayer) setMenu(null)
+  if (shownId !== null && !shown) setShownId(null)
+  // The row can be removed during its drag. dnd-kit then still waits for keys,
+  // and would take the next Escape. Its own cancel key ends the drag, and
+  // onDragCancel follows.
+  const lost = dragging && !layerOf(draggedId)
+  useEffect(() => {
+    if (!lost) return
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' }))
+  }, [lost])
+
+  // The messages of dnd-kit for screen readers, with the name and not the id.
+  // Nothing is said about a layer that is gone.
+  const nameOf = (id: UniqueIdentifier) => layerOf(String(id))?.image.original_name
+  const place = (id: UniqueIdentifier) =>
+    `position ${layers.findIndex((layer) => layer.image.id === id) + 1} of ${layers.length}`
+  const overId = useRef<UniqueIdentifier | null>(null)
+  const announcements: Announcements = {
+    onDragStart({ active }) {
+      overId.current = active.id
+      const name = nameOf(active.id)
+      return name && `Picked up ${name}.`
+    },
+    onDragOver({ active, over }) {
+      // At the start, the row is over itself. That would replace "Picked up".
+      if (!over || over.id === overId.current) return
+      overId.current = over.id
+      const name = nameOf(active.id)
+      return name && `${name} is at ${place(over.id)}.`
+    },
+    onDragEnd({ active, over }) {
+      const name = nameOf(active.id)
+      return name && `${name} was dropped at ${place((over ?? active).id)}.`
+    },
+    onDragCancel({ active }) {
+      const name = nameOf(active.id)
+      return name && `Move cancelled. ${name} is back at its place.`
+    },
+  }
+
   function closeMenu(returnFocus: boolean) {
     if (returnFocus) menu?.row.focus({ preventScroll: true })
     setMenu(null)
@@ -93,9 +137,10 @@ export default function LayersTab({ layers: { layers, remove, setVisible, move }
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
-          onDragStart={() => setDragging(true)}
+          accessibility={{ announcements }}
+          onDragStart={({ active }) => setDraggedId(String(active.id))}
           onDragEnd={drop}
-          onDragCancel={() => setDragging(false)}
+          onDragCancel={() => setDraggedId(null)}
         >
           <SortableContext
             items={layers.map((layer) => layer.image.id)}

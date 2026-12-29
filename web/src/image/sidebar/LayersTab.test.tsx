@@ -81,6 +81,7 @@ function Moving({ start }: { start: Layer[] }) {
 // jsdom has no layout. A row is 40 high and starts at x 10. The menu is
 // 200 by 80.
 let rowRect: ((index: number) => DOMRect) | null
+let menuSize: [number, number]
 
 const rows = () => screen.getAllByRole('listitem')
 const row = (name: string) => screen.getByText(name).closest('li')!
@@ -104,6 +105,27 @@ function rightClick(name: string, x = 50, y?: number) {
   })
 }
 
+// Picks up a row with the keyboard, and presses a key during the drag.
+async function grab(name: string) {
+  handle(name).focus()
+  fireEvent.keyDown(handle(name), { key: ' ', code: 'Space' })
+  await tick()
+}
+
+async function press(name: string, key: string, code = key) {
+  fireEvent.keyDown(handle(name), { key, code })
+  await tick()
+}
+
+async function pickUpWithPointer(name: string) {
+  fireEvent.pointerDown(handle(name), { isPrimary: true, button: 0, clientX: 20, clientY: 20 })
+  await tick()
+}
+
+// The tab again, with other layers.
+const change = (view: ReturnType<typeof show>['view'], ...layers: Layer[]) =>
+  view.rerender(<LayersTab layers={fakeLayers(layers)} onZoom={onZoom} />)
+
 function pressEscape(target: Element) {
   const event = createEvent.keyDown(target, { key: 'Escape', code: 'Escape' })
   fireEvent(target, event)
@@ -113,8 +135,9 @@ function pressEscape(target: Element) {
 beforeEach(() => {
   onZoom.mockReset()
   rowRect = null
+  menuSize = [200, 80]
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    if (this.getAttribute('role') === 'menu') return new DOMRect(0, 0, 200, 80)
+    if (this.getAttribute('role') === 'menu') return new DOMRect(0, 0, ...menuSize)
     const item = this.closest('li')
     if (!item) return new DOMRect()
     const index = [...item.parentElement!.children].indexOf(item)
@@ -192,17 +215,6 @@ describe('the rows', () => {
 })
 
 describe('dragging with the keyboard', () => {
-  async function grab(name: string) {
-    handle(name).focus()
-    fireEvent.keyDown(handle(name), { key: ' ', code: 'Space' })
-    await tick()
-  }
-
-  async function press(name: string, key: string, code = key) {
-    fireEvent.keyDown(handle(name), { key, code })
-    await tick()
-  }
-
   it('moves a row down', async () => {
     render(<Moving start={[layer('a'), layer('b'), layer('c')]} />)
 
@@ -235,6 +247,107 @@ describe('dragging with the keyboard', () => {
     expect(escape.defaultPrevented).toBe(true)
     expect(handle('a.tif')).not.toHaveAttribute('aria-pressed')
     expect(fake.move).not.toHaveBeenCalled()
+  })
+})
+
+describe('after a drag', () => {
+  it('leaves Escape to the viewer, and opens the menu again', async () => {
+    show(layer('a'), layer('b'))
+
+    await grab('a.tif')
+    await press('a.tif', 'ArrowDown')
+    await press('a.tif', ' ', 'Space')
+
+    expect(pressEscape(document.body).defaultPrevented).toBe(false)
+    rightClick('a.tif')
+    expect(menu()).toBeInTheDocument()
+  })
+
+  it('does the same when the last row is removed during a drag', async () => {
+    const { view } = show(layer('a'))
+    await grab('a.tif')
+
+    change(view)
+    await tick()
+
+    expect(pressEscape(document.body).defaultPrevented).toBe(false)
+  })
+
+  it.each([
+    ['keyboard', grab],
+    ['pointer', pickUpWithPointer],
+  ])('does the same when the row is removed during a %s drag', async (_, pickUp) => {
+    const { view } = show(layer('a'), layer('b'))
+    await pickUp('a.tif')
+
+    change(view, layer('b'))
+    await tick()
+
+    expect(pressEscape(document.body).defaultPrevented).toBe(false)
+    rightClick('b.tif')
+    expect(menu()).toBeInTheDocument()
+  })
+})
+
+describe('the messages for screen readers', () => {
+  // The names differ from the ids, which must not be heard.
+  const river = () => layer('7f3a', { image: record('7f3a', { original_name: 'river.tif' }) })
+  const town = () => layer('9c1b', { image: record('9c1b', { original_name: 'town.tif' }) })
+
+  // Every message of dnd-kit, in order.
+  function listen() {
+    const heard: string[] = []
+    const observer = new MutationObserver(() => {
+      const text = screen.queryByRole('status')?.textContent
+      if (text && text !== heard.at(-1)) heard.push(text)
+    })
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true })
+    return heard
+  }
+
+  it('use the file name for a move', async () => {
+    const heard = listen()
+    show(river(), town())
+
+    await grab('river.tif')
+    await press('river.tif', 'ArrowDown')
+    await press('river.tif', 'ArrowUp')
+    await press('river.tif', 'ArrowDown')
+    await press('river.tif', ' ', 'Space')
+
+    expect(heard).toEqual([
+      'Picked up river.tif.',
+      'river.tif is at position 2 of 2.',
+      // Back at its own place, the position is said again.
+      'river.tif is at position 1 of 2.',
+      'river.tif is at position 2 of 2.',
+      'river.tif was dropped at position 2 of 2.',
+    ])
+  })
+
+  it('use the file name for a move that is cancelled', async () => {
+    const heard = listen()
+    show(river(), town())
+
+    await grab('river.tif')
+    pressEscape(handle('river.tif'))
+    await tick()
+
+    expect(heard.at(-1)).toBe('Move cancelled. river.tif is back at its place.')
+  })
+
+  it('name no id when the layer is gone', async () => {
+    const heard = listen()
+    const { view } = show(river(), town())
+    await grab('river.tif')
+
+    change(view, town())
+    await tick()
+    pressEscape(document.body)
+    await tick()
+
+    expect(heard.length).toBeGreaterThan(0)
+    expect(heard.join(' ')).not.toMatch(/7f3a|9c1b/)
   })
 })
 
@@ -295,6 +408,32 @@ describe('the menu of a row', () => {
     expect(menu()).toHaveStyle({ left: '824px', top: '688px' })
   })
 
+  it('starts at the edge when it is larger than the window', () => {
+    menuSize = [2000, 1000]
+    show(layer('a'))
+
+    rightClick('a.tif')
+
+    expect(menu()).toHaveStyle({ left: '0px', top: '0px' })
+  })
+
+  it('keeps the focus on a press on its edge', () => {
+    show(layer('a'))
+    rightClick('a.tif')
+
+    expect(fireEvent.mouseDown(menu()!)).toBe(false)
+  })
+
+  it('does not come back with a layer that was gone', () => {
+    const { view } = show(layer('a'))
+    rightClick('a.tif')
+
+    change(view)
+    change(view, layer('a'))
+
+    expect(menu()).not.toBeInTheDocument()
+  })
+
   it('moves with the arrow keys', async () => {
     const { user } = show(layer('a'))
     rightClick('a.tif')
@@ -336,6 +475,8 @@ describe('the menu of a row', () => {
 
     fireEvent.pointerDown(document.body)
     expect(menu()).not.toBeInTheDocument()
+    // The press chooses where the focus goes.
+    expect(row('a.tif')).not.toHaveFocus()
   })
 
   it('closes with a scroll', () => {
@@ -448,6 +589,22 @@ describe('the properties of a layer', () => {
 
     expect(term('Position')).toHaveTextContent('Outside the map area')
     expect(term('CRS')).toHaveTextContent('EPSG:4326')
+  })
+
+  it('open with the focus on the row, where the browser gives it back', async () => {
+    await open(layer('a'))
+
+    // The name is in the window too.
+    expect(rows()[0]).toHaveFocus()
+  })
+
+  it('do not come back with a layer that was gone', async () => {
+    const { view } = await open(layer('a'))
+
+    change(view)
+    change(view, layer('a'))
+
+    expect(properties()).not.toBeInTheDocument()
   })
 
   it('close with their button', async () => {
