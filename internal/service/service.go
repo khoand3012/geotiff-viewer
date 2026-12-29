@@ -83,6 +83,11 @@ func (s *Service) Thumbnail(img domain.Image) (*os.File, error) {
 	return os.Open(filepath.Join(s.imageDir(img.ID), domain.ThumbnailFile))
 }
 
+// Original opens the uploaded file of an image. The caller closes it.
+func (s *Service) Original(img domain.Image) (*os.File, error) {
+	return os.Open(filepath.Join(s.imageDir(img.ID), originalFile))
+}
+
 // imageDir is the folder of one image. id must be an id that Upload made, never
 // text from a request.
 func (s *Service) imageDir(id string) string {

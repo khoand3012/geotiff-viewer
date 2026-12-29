@@ -138,7 +138,7 @@ git commit -m "feat: place images without a position as QGIS does"
   - `GET /api/images/{id}/file` → 200 with the original, 404 `Image not found.`
   - `func (s *Service) Original(img domain.Image) (*os.File, error)`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 - `TestMap/without a CRS`: `scene_a_no_crs.tif` gives `placed` true, `reason` `no_crs`, `crs` null, and `tiles`. The keys of a normal image are the same as now, without `reason`.
 - `TestMap/not placed`: use a file that crosses 180° (`-a_srs EPSG:4326 -a_ullr 179 -10 181 -12`, made with `gdaltest`).
@@ -148,21 +148,21 @@ git commit -m "feat: place images without a position as QGIS does"
   - `Range: bytes=0-3` gives 206 and four bytes.
   - An unknown and a hidden image give 404 `Image not found.`
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `go test ./internal/api/ -run "TestMap|TestDownload"`
 Expected: FAIL
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Use `mime.FormatMediaType` for the header and `http.ServeContent` for the body, as `picture` does. Share the code with `picture`.
 
-- [ ] **Step 4: Run everything**
+- [x] **Step 4: Run everything**
 
 Run: `go test ./...`, `go vet ./...`, `gofmt -l cmd internal`
 Expected: all pass, no output from the last two
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal

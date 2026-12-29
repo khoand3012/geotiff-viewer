@@ -67,8 +67,9 @@ func crsName(wkt string) *string {
 	return &m[1]
 }
 
-// inDegrees says that the horizontal positions of a CRS are angles. The CRS can
-// be inside a compound or bound CRS. A projected CRS has a CRS in degrees inside.
+// inDegrees says that a CRS is geographic or geodetic, and not projected. Its
+// positions are angles, or metres when it is geocentric. The CRS can be inside a
+// compound or bound CRS. A projected CRS has a CRS in degrees inside.
 func inDegrees(wkt string) bool {
 	has := func(keywords ...string) bool {
 		return slices.ContainsFunc(keywords, func(k string) bool { return strings.Contains(wkt, k+"[") })

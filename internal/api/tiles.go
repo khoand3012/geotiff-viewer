@@ -12,7 +12,8 @@ const tileVersion = "1"
 // mapAnswer is the answer of /map for an image that can be placed.
 type mapAnswer struct {
 	Placed      bool       `json:"placed"`
-	CRS         string     `json:"crs"`
+	Reason      string     `json:"reason,omitempty"` // why the place is not a real one
+	CRS         *string    `json:"crs"`
 	Source      string     `json:"source"`
 	Approximate bool       `json:"approximate"`
 	Extent      [4]float64 `json:"extent"`
@@ -42,9 +43,14 @@ func (h *handler) mapInfo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, notPlacedAnswer{Reason: p.Reason})
 		return
 	}
+	var crs *string // null when the file has none
+	if p.CRS != "" {
+		crs = &p.CRS
+	}
 	writeJSON(w, http.StatusOK, mapAnswer{
 		Placed:      true,
-		CRS:         p.CRS,
+		Reason:      p.Reason,
+		CRS:         crs,
 		Source:      p.Source,
 		Approximate: p.Approximate,
 		Extent:      p.Extent,

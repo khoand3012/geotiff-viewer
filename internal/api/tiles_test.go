@@ -27,6 +27,16 @@ func (a app) uploadFile(t *testing.T, name string) domain.Image {
 	return domain.Image(decode[imageAnswer](t, a.upload(t, name, readFile(t, testdata(name))), http.StatusCreated))
 }
 
+// uploadNotPlaced uploads a file that cannot be placed: it crosses the 180°
+// line.
+func (a app) uploadNotPlaced(t *testing.T) domain.Image {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "crosses_180.tif")
+	gdaltest.Run(t, "gdal_translate", "-a_srs", "EPSG:4326", "-a_ullr", "179", "-10", "181", "-12",
+		testdata("scene_a_no_crs.tif"), path)
+	return domain.Image(decode[imageAnswer](t, a.upload(t, "crosses_180.tif", readFile(t, path)), http.StatusCreated))
+}
+
 // checkPrepared checks that the folder of an image holds one "map" folder and
 // no unfinished one, or neither when want is false.
 func (a app) checkPrepared(t *testing.T, id string, want bool) {
@@ -72,11 +82,25 @@ func TestMap(t *testing.T) {
 		}
 	})
 
-	t.Run("not placed", func(t *testing.T) {
+	t.Run("without a CRS", func(t *testing.T) {
 		other := a.uploadFile(t, "scene_a_no_crs.tif")
 		got := decode[map[string]any](t, a.get("/api/images/"+other.ID+"/map"), http.StatusOK)
-		if len(got) != 2 || got["placed"] != false || got["reason"] != "no_crs" {
-			t.Errorf("answer = %v, want only placed false and reason no_crs", got)
+		if got["placed"] != true || got["reason"] != "no_crs" {
+			t.Errorf("answer = %v, want placed, reason no_crs", got)
+		}
+		if crs, ok := got["crs"]; !ok || crs != nil {
+			t.Errorf("answer = %v, want crs null", got)
+		}
+		if tiles := "/api/images/" + other.ID + "/tiles/{z}/{x}/{y}?v=1"; got["tiles"] != tiles {
+			t.Errorf("tiles = %v, want %q", got["tiles"], tiles)
+		}
+	})
+
+	t.Run("not placed", func(t *testing.T) {
+		other := a.uploadNotPlaced(t)
+		got := decode[map[string]any](t, a.get("/api/images/"+other.ID+"/map"), http.StatusOK)
+		if len(got) != 2 || got["placed"] != false || got["reason"] != "crosses_180" {
+			t.Errorf("answer = %v, want only placed false and reason crosses_180", got)
 		}
 	})
 
@@ -173,6 +197,8 @@ func TestTiles(t *testing.T) {
 	twin := a.uploadImage(t)
 	place := decode[mapAnswer](t, a.get("/api/images/"+twin.ID+"/map"), http.StatusOK)
 	touching := tileOf(img.ID, place.MinZoom, place.Extent)
+	// Uploaded here: making the file must not use the folder that get checks.
+	notPlaced := a.uploadNotPlaced(t)
 	tmp := tempFolder(t)
 
 	get := func(t *testing.T, path string) *httptest.ResponseRecorder {
@@ -233,9 +259,8 @@ func TestTiles(t *testing.T) {
 	})
 
 	t.Run("not placed", func(t *testing.T) {
-		other := a.uploadFile(t, "scene_a_no_crs.tif")
 		for _, tile := range []string{"0/0/0", "14/1/1"} {
-			checkNoTile(t, "/api/images/"+other.ID+"/tiles/"+tile, http.StatusNotFound, "This map tile does not exist.")
+			checkNoTile(t, "/api/images/"+notPlaced.ID+"/tiles/"+tile, http.StatusNotFound, "This map tile does not exist.")
 		}
 	})
 

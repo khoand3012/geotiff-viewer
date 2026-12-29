@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"maps"
+	"mime"
 	"net/http"
 	"os"
 	"time"
@@ -47,6 +49,7 @@ func New(svc *service.Service, cfg Config) http.Handler {
 	mux.HandleFunc("DELETE /api/images/{id}", h.hide)
 	mux.HandleFunc("GET /api/images/{id}/thumbnail", h.picture(svc.Thumbnail))
 	mux.HandleFunc("GET /api/images/{id}/preview", h.picture(svc.Preview))
+	mux.HandleFunc("GET /api/images/{id}/file", h.download)
 	mux.HandleFunc("GET /api/images/{id}/region", h.region)
 	mux.HandleFunc("GET /api/images/{id}/map", h.mapInfo)
 	mux.HandleFunc("GET /api/images/{id}/tiles/{z}/{x}/{y}", h.tile)
@@ -137,24 +140,43 @@ func (h *handler) hide(w http.ResponseWriter, r *http.Request) {
 // picture serves one of the WebP files of an image, which open opens.
 func (h *handler) picture(open func(domain.Image) (*os.File, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		img, ok := h.find(w, r)
-		if !ok {
-			return
+		if img, ok := h.find(w, r); ok {
+			sendImageFile(w, r, img, open, http.Header{"Content-Type": {"image/webp"}})
 		}
-		file, err := open(img)
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		defer file.Close()
-		info, err := file.Stat()
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		w.Header().Set("Content-Type", "image/webp")
-		http.ServeContent(w, r, "", info.ModTime(), file)
 	}
+}
+
+// download sends the original file, to be saved under the name that it had.
+func (h *handler) download(w http.ResponseWriter, r *http.Request) {
+	img, ok := h.find(w, r)
+	if !ok {
+		return
+	}
+	// FormatMediaType encodes a name that cannot stand in a header as it is.
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": img.OriginalName})
+	sendImageFile(w, r, img, h.service.Original, http.Header{
+		"Content-Type":        {"image/tiff"},
+		"Content-Disposition": {disposition},
+	})
+}
+
+// sendImageFile sends a file of an image in parts, and answers ranges. header is
+// set only when the file is open, so that an error answer does not have it.
+func sendImageFile(w http.ResponseWriter, r *http.Request, img domain.Image,
+	open func(domain.Image) (*os.File, error), header http.Header) {
+	file, err := open(img)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	maps.Copy(w.Header(), header)
+	http.ServeContent(w, r, "", info.ModTime(), file)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

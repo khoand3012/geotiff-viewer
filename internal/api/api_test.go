@@ -6,12 +6,14 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -355,6 +357,57 @@ func TestDeleteImage(t *testing.T) {
 	}
 	checkError(t, a.delete("/api/images/"+first.ID), http.StatusNotFound, "Image not found.")
 	checkError(t, a.delete("/api/images/nope"), http.StatusNotFound, "Image not found.")
+}
+
+func TestDownload(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	source := readFile(t, testdata("scene_c_utm.tif"))
+	upload := func(t *testing.T, name string) string {
+		t.Helper()
+		img := decode[imageAnswer](t, a.upload(t, name, source), http.StatusCreated)
+		return "/api/images/" + img.ID + "/file"
+	}
+
+	for _, name := range []string{"scene.tif", "Ảnh vệ tinh.tif", `a"b;c.tif`} {
+		t.Run(name, func(t *testing.T) {
+			rec := a.get(upload(t, name))
+			if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/tiff" {
+				t.Fatalf("download = %d %q, want 200 image/tiff", rec.Code, rec.Header().Get("Content-Type"))
+			}
+			if !bytes.Equal(rec.Body.Bytes(), source) {
+				t.Error("body differs from the uploaded file")
+			}
+			header := rec.Header().Get("Content-Disposition")
+			kind, params, err := mime.ParseMediaType(header)
+			if err != nil || kind != "attachment" || params["filename"] != name {
+				t.Errorf("Content-Disposition = %q (%v), want attachment with %q", header, err, name)
+			}
+		})
+	}
+
+	t.Run("range", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, upload(t, "scene.tif"), nil)
+		req.Header.Set("Range", "bytes=0-3")
+		rec := httptest.NewRecorder()
+		a.handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusPartialContent || !bytes.Equal(rec.Body.Bytes(), source[:4]) {
+			t.Errorf("range = %d %q, want 206 %q", rec.Code, rec.Body, source[:4])
+		}
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		hidden := upload(t, "hidden.tif")
+		if rec := a.delete(strings.TrimSuffix(hidden, "/file")); rec.Code != http.StatusNoContent {
+			t.Fatalf("delete = %d", rec.Code)
+		}
+		for _, path := range []string{"/api/images/nope/file", hidden} {
+			rec := a.get(path)
+			checkError(t, rec, http.StatusNotFound, "Image not found.")
+			if got := rec.Header().Get("Content-Disposition"); got != "" {
+				t.Errorf("%s: Content-Disposition = %q, want none", path, got)
+			}
+		}
+	})
 }
 
 // The web pages read these names.
