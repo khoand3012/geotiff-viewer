@@ -29,10 +29,12 @@ interface Props {
   zoom: ZoomRequest | null
 }
 
-// The requested zoom needs the size of the frame. Until then, it waits.
+// The requested zoom needs its layer and the size of the frame. Until both are
+// there, it waits.
 function zoomWhenSized(layerMap: LayerMap, waiting: { current: string | null }) {
   const size = layerMap.map.getSize()
   if (waiting.current === null || !size?.[0] || !size[1]) return
+  if (!layerMap.sourceOf(waiting.current)) return
   layerMap.fitLayer(waiting.current)
   waiting.current = null
 }
@@ -62,6 +64,11 @@ export default function MapView({ layers, zoom }: Props) {
     const layerMap = createLayerMap(targetRef.current!)
     const { map } = layerMap
     mapRef.current = layerMap
+    // The whole world. Without a view, a map that is never fitted draws
+    // nothing, not even the basemap. The largest resolution is twice the world.
+    const view = map.getView()
+    view.setCenter([0, 0])
+    view.setResolution(view.getMaxResolution() / 2)
     const watched = watchedRef.current
     let stopBasemap: (() => void) | undefined
 
@@ -95,6 +102,8 @@ export default function MapView({ layers, zoom }: Props) {
     layerMap.setLayers(layers)
     for (const [id, stop] of watched) {
       if (layers.some((layer) => layer.id === id)) continue
+      // A removed layer ends its request.
+      if (waitingRef.current === id) waitingRef.current = null
       stop()
       watched.delete(id)
       setLayerFailed(id, false)
@@ -106,6 +115,7 @@ export default function MapView({ layers, zoom }: Props) {
         watchTiles(layerMap.sourceOf(id)!, (isFailed) => setLayerFailed(id, isFailed)),
       )
     }
+    zoomWhenSized(layerMap, waitingRef)
   }, [layers, setLayerFailed])
 
   // After the layers: a request can name a layer that is new in the same render.

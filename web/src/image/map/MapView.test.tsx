@@ -323,6 +323,49 @@ describe('MapView', () => {
     expect(last().fitLayer).not.toHaveBeenCalled()
   })
 
+  it('keeps a request until its layer is on the map', async () => {
+    made.size = [1000, 500]
+    const toNew = { id: 'new' }
+    const view = await show(one, toNew)
+    expect(last().fitLayer).not.toHaveBeenCalled()
+
+    view.rerender(<MapView layers={[layer('new'), ...one]} zoom={toNew} />)
+
+    expect(last().fitLayer).toHaveBeenCalledExactlyOnceWith('new')
+    view.rerender(<MapView layers={[layer('new', false), ...one]} zoom={toNew} />)
+    expect(last().fitLayer).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops a waiting request for a newer one', async () => {
+    made.size = [1000, 500]
+    const view = await show(one, { id: 'new' })
+
+    view.rerender(<MapView layers={one} zoom={toOne} />)
+    view.rerender(<MapView layers={[layer('new'), ...one]} zoom={toOne} />)
+
+    expect(last().fitLayer).toHaveBeenCalledExactlyOnceWith('abc')
+  })
+
+  it('ends the request of a removed layer', async () => {
+    const view = await show()
+
+    view.rerender(<MapView layers={[]} zoom={toOne} />)
+    view.rerender(<MapView layers={one} zoom={toOne} />)
+    resize(last().imageMap, 1000, 500)
+
+    expect(last().fitLayer).not.toHaveBeenCalled()
+  })
+
+  // Without a view, OpenLayers draws nothing, not even the basemap.
+  it('starts with the whole world', async () => {
+    made.size = [1000, 500]
+    await show([], null)
+
+    const view = last().imageMap.map.getView()
+    expect(view.getCenter()).toEqual([0, 0])
+    expect(view.getResolution()).toBeCloseTo((2 * 20037508.342789244) / 512, 6)
+  })
+
   it('cannot fit when no layer is visible', async () => {
     const view = await show()
     expect(fitButton()).toBeEnabled()

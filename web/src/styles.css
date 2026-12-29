@@ -150,7 +150,9 @@
     overflow-wrap: anywhere;
   }
 
-  /* The dialog of the whole image appears. ImageDialog.tsx uses it. */
+  /* The dialog of the whole image appears. ImageDialog.tsx uses it. Only the
+     opacity: a transform, also one that stays at the end, would move the menu
+     of a layer. */
   @keyframes appear {
     from {
       opacity: 0;

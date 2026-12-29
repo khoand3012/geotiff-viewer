@@ -12,6 +12,8 @@ const ImageDialog = lazy(loadDialog)
 const detail = 'm-0 text-[0.875rem] text-muted tabular-nums' // the lines under the name on a card
 
 export default function ListPage() {
+  // Also for the viewer, so that its upload goes on when it closes.
+  const all = useImages()
   const {
     images,
     loaded,
@@ -23,7 +25,7 @@ export default function ListPage() {
     setUploadMessage,
     removeFailed,
     remove,
-  } = useImages()
+  } = all
   const [opened, setOpened] = useState<ImageRecord | null>(null)
 
   // Gets the code of the dialog early, so that the first click does not wait.
@@ -72,7 +74,7 @@ export default function ListPage() {
           }
         >
           <Suspense fallback={null}>
-            <ImageDialog image={opened} onClose={() => setOpened(null)} />
+            <ImageDialog image={opened} images={all} onClose={() => setOpened(null)} />
           </Suspense>
         </LoadBoundary>
       )}

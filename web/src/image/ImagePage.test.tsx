@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageRecord } from '../shared/api.ts'
 import ImagePage from './ImagePage.tsx'
@@ -35,8 +35,13 @@ function json(status: number, body: unknown): Response {
 let fetchMock: Mock<typeof fetch>
 
 beforeEach(() => {
-  // The answer for the map position, unless a test gives another one.
-  fetchMock = vi.fn<typeof fetch>(async () => json(200, { placed: false, reason: 'no_crs' }))
+  // The answer for the list, the settings and else the map position, unless a
+  // test gives another one.
+  fetchMock = vi.fn<typeof fetch>(async (url) => {
+    if (url === '/api/images') return json(200, [record({ id: 'def', original_name: 'city.tif' })])
+    if (url === '/api/config') return json(200, { max_file_bytes: 12_000_000 })
+    return json(200, { placed: false, reason: 'no_crs' })
+  })
   vi.stubGlobal('fetch', fetchMock)
   // jsdom has no ResizeObserver.
   vi.stubGlobal(
@@ -59,7 +64,7 @@ async function showImage(more: Partial<ImageRecord> = {}) {
   fetchMock.mockResolvedValueOnce(json(200, image))
   render(<ImagePage id="abc" />)
   await screen.findByRole('heading', { level: 1, name: image.original_name })
-  await screen.findByText('No CRS detected') // the picture comes with it
+  await screen.findByText('No CRS detected', { selector: '.note' }) // the picture comes with it
 }
 
 // The text of the value next to a label.
@@ -81,8 +86,19 @@ describe('the image page', () => {
     expect(document.title).toBe('river.tif')
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/api/images/abc',
+      '/api/images',
+      '/api/config',
       '/api/images/abc/map',
     ])
+  })
+
+  it('has the sidebar, with the uploaded images', async () => {
+    await showImage()
+
+    expect(screen.getByRole('tab', { name: 'Layers' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Images' }))
+    expect(screen.getByRole('button', { name: 'city.tif' })).toBeInTheDocument()
+    expect(screen.getByText('GeoTIFF file (.tif or .tiff, up to 12 MB)')).toBeInTheDocument()
   })
 
   it('has the zoom buttons over the picture', async () => {

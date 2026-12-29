@@ -184,7 +184,7 @@ describe('the whole image', () => {
     const user = showPage([record('abc', 'river.tif'), record('def', 'city.tif')])
     await user.click(await screen.findByRole('link', { name: 'river.tif' }))
     await screen.findByRole('dialog') // its code is a separate file
-    await screen.findByText('No CRS detected') // the picture comes with it
+    await screen.findByText('No CRS detected', { selector: '.note' }) // the picture comes with it
     return user
   }
 
@@ -215,14 +215,25 @@ describe('the whole image', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('closes with a click next to it, but not when a drag ends there', async () => {
+  it('covers the whole screen, and stays open with a click at its edge', async () => {
     const user = await open()
     const dialog = screen.getByRole('dialog')
-    fireEvent.pointerDown(within(dialog).getByRole('img'), { pointerId: 1, button: 2 })
-    fireEvent.click(dialog)
-    expect(dialog).toBeInTheDocument()
+    expect(dialog).toHaveClass('m-0', 'h-dvh', 'max-h-none', 'w-full', 'max-w-none')
     await user.click(dialog)
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(dialog).toBeInTheDocument()
+  })
+
+  it('closes only "Properties" with Escape there', async () => {
+    const user = await open()
+    fireEvent.contextMenu(screen.getByRole('checkbox', { name: 'Show river.tif' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Properties' }))
+    const [viewer, properties] = screen.getAllByRole<HTMLDialogElement>('dialog')
+
+    // What Escape does in the browser.
+    fireEvent(properties, new Event('cancel', { cancelable: true }))
+    act(() => properties.close())
+
+    expect(screen.getAllByRole('dialog')).toEqual([viewer])
   })
 
   it('keeps the list and a running upload when the code of the dialog cannot be loaded', async () => {
@@ -558,6 +569,113 @@ describe('delete', () => {
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(removeFailedText))
     expect(screen.getByText('river.tif')).toBeInTheDocument()
+  })
+})
+
+describe('the viewer and the list', () => {
+  // With the viewer of river.tif open.
+  async function open() {
+    const user = showPage([record('abc', 'river.tif'), record('def', 'city.tif')])
+    await user.click(await screen.findByRole('link', { name: 'river.tif' }))
+    await screen.findByRole('dialog')
+    await screen.findByText('No CRS detected', { selector: '.note' })
+    return user
+  }
+
+  const viewer = () => within(screen.getByRole('dialog'))
+  // Also while the tab Images is shown.
+  const layerNames = () =>
+    viewer()
+      .queryAllByRole('checkbox', { hidden: true })
+      .map((box) => box.getAttribute('aria-label'))
+  const drop = (...files: File[]) =>
+    fireEvent.drop(viewer().getByRole('tablist'), { dataTransfer: { types: ['Files'], files } })
+  const card = (name: string) => screen.queryByRole('link', { name })
+
+  // An upload that ends when the test says so.
+  function slowUpload() {
+    const answer = deferred()
+    fetchMock.mockReturnValueOnce(answer.promise)
+    return () => act(async () => answer.resolve(json(201, record('2', 'new.tif'))))
+  }
+
+  it('makes a dropped file the top layer and a card of the list', async () => {
+    await open()
+    const end = slowUpload()
+
+    drop(tiff('new.tif'))
+    expect(viewer().getByRole('progressbar')).toBeInTheDocument()
+    await end()
+
+    expect(layerNames()).toEqual(['Show new.tif', 'Show river.tif'])
+    expect(card('new.tif')).toBeInTheDocument()
+  })
+
+  it('refuses a file during an upload', async () => {
+    await open()
+    const end = slowUpload()
+    drop(tiff('new.tif'))
+
+    drop(tiff('other.tif'))
+
+    expect(viewer().getByRole('alert')).toHaveTextContent('Wait until the running upload is finished.')
+    await end()
+    expect(requests().filter((request) => request.startsWith('POST'))).toHaveLength(1)
+  })
+
+  it('goes on with an upload after the viewer is closed', async () => {
+    const user = await open()
+    const end = slowUpload()
+    drop(tiff('new.tif'))
+
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await end()
+
+    expect(card('new.tif')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('adds no layer to a viewer that was opened during the upload', async () => {
+    const user = await open()
+    const end = slowUpload()
+    drop(tiff('new.tif'))
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await user.click(screen.getByRole('link', { name: 'city.tif' }))
+
+    await end()
+
+    expect(layerNames()).toEqual(['Show city.tif'])
+    await user.click(viewer().getByRole('tab', { name: 'Images' }))
+    expect(viewer().getByRole('button', { name: 'new.tif' })).toBeInTheDocument()
+  })
+
+  it('makes no layer of an upload from the form of the list', async () => {
+    const user = showPage([record('abc', 'river.tif')])
+    await screen.findByText('river.tif')
+    const end = slowUpload()
+    await user.upload(fileInput(), tiff('new.tif'))
+    await user.click(uploadButton())
+    await user.click(screen.getByRole('link', { name: 'river.tif' }))
+    await screen.findByRole('dialog')
+
+    await end()
+
+    expect(layerNames()).toEqual(['Show river.tif'])
+  })
+
+  it('removes the layer and the card of an image that is deleted in the viewer', async () => {
+    const user = await open()
+    vi.stubGlobal('confirm', () => true)
+    await user.click(viewer().getByRole('tab', { name: 'Images' }))
+    await user.click(viewer().getByRole('button', { name: 'city.tif' }))
+    expect(layerNames()).toEqual(['Show city.tif', 'Show river.tif'])
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    await user.click(viewer().getByRole('button', { name: 'Delete city.tif' }))
+
+    expect(layerNames()).toEqual(['Show river.tif'])
+    expect(card('city.tif')).not.toBeInTheDocument()
+    expect(card('river.tif')).toBeInTheDocument()
   })
 })
 

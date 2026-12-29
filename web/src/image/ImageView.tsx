@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ApiError, getPlacement, type ImageRecord, type Placement } from '../shared/api.ts'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { ImageRecord } from '../shared/api.ts'
 import {
   APPROXIMATE_NOTE,
   BADGES,
@@ -9,9 +9,13 @@ import {
   pixelSizeText,
 } from '../shared/imageText.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
+import type { Images } from '../shared/useImages.ts'
 import PictureViewer from './picture/PictureViewer.tsx'
+import { placedOf, useLayers, type Layer } from './sidebar/layers.ts'
+import Sidebar, { type Tab } from './sidebar/Sidebar.tsx'
+import { useFileDrop } from './sidebar/useFileDrop.ts'
 
-// The map and OpenLayers are loaded only when an image is placed.
+// The map and OpenLayers are loaded only when it is shown.
 const MapView = lazy(() => import('./map/MapView.tsx'))
 
 const centred = 'absolute inset-0 m-0 grid place-content-center' // a text in the empty frame
@@ -48,68 +52,101 @@ function PlainPicture({ image, message }: { image: ImageRecord; message: string 
 
 interface Props {
   image: ImageRecord
+  images: Images // of the page, so that an upload outlives the viewer
   children?: ReactNode
 }
 
-// The details and the picture. The parent gives the height. Children, such as
-// a close button, go at the end of the details.
+// The details, the sidebar and the map or the picture. The parent gives the
+// height. Children, such as a close button, go at the end of the details.
 export default function ImageView(props: Props) {
-  // The key removes the answer, the map and the messages of the image before.
+  // The key removes the layers, the map and the messages of the image before.
   return <OneImage key={props.image.id} {...props} />
 }
 
-function OneImage({ image, children }: Props) {
-  // null until the answer is here.
-  const [placement, setPlacement] = useState<Placement | 'failed' | 'not found' | null>(null)
+function OneImage({ image, images, children }: Props) {
+  const layers = useLayers(image)
+  const [tab, setTab] = useState<Tab>('layers')
+  const [reveal, setReveal] = useState<object | null>(null)
+  // A new object moves the map, so it is changed only to zoom.
+  const [zoom, setZoom] = useState({ id: image.id })
 
-  useEffect(() => {
-    const controller = new AbortController()
-    getPlacement(image.id, controller.signal).then(
-      (answer) => {
-        if (!controller.signal.aborted) setPlacement(answer)
-      },
-      (error) => {
-        if (controller.signal.aborted) return
-        // 404 means that someone has removed the image from the list.
-        setPlacement(error instanceof ApiError && error.status === 404 ? 'not found' : 'failed')
-      },
-    )
-    return () => controller.abort()
-  }, [image.id])
-
-  const answer = typeof placement === 'string' ? null : placement
+  // The header is about the clicked image, also when its layer is gone. So the
+  // last answer for it stays.
+  const own = layers.layers.find((layer) => layer.image.id === image.id)
+  const [last, setLast] = useState<Layer['placement']>('loading')
+  if (own && own.placement !== 'loading' && own.placement !== last) setLast(own.placement)
+  const answer = typeof last === 'string' ? null : last
   const placed = answer?.placed ? answer : null
-  // The same objects in each render: a new request would zoom again.
-  const layers = useMemo(
-    () => (placed ? [{ id: image.id, placement: placed, visible: true }] : []),
-    [image.id, placed],
+
+  // The same list until a layer changes, as the map needs.
+  const mapLayers = useMemo(
+    () =>
+      layers.layers.flatMap((layer) => {
+        const placement = placedOf(layer)
+        return placement ? [{ id: layer.image.id, placement, visible: layer.visible }] : []
+      }),
+    [layers.layers],
   )
-  const zoom = useMemo(() => ({ id: image.id }), [image.id])
+
+  // Without its own layer, the frame shows the map. A map that is shown also
+  // stays while the only layer is added again: a new one would load all again.
+  const [hadMap, setHadMap] = useState(false)
+  const showMap = mapLayers.length > 0 || !own || (hadMap && own.placement === 'loading')
+  if (showMap !== hadMap) setHadMap(showMap)
+
+  // An upload can end after the viewer is closed.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  function open(added: ImageRecord) {
+    layers.add(added)
+    setZoom({ id: added.id })
+  }
+
+  async function upload(files: File[]) {
+    // The progress and the messages are in this tab.
+    setTab('images')
+    setReveal({})
+    if (files.length > 1) {
+      images.setUploadMessage('Drop one file at a time.')
+      return
+    }
+    const added = await images.startUpload(files[0])
+    if (added && mounted.current) open(added)
+  }
+
+  const drop = useFileDrop(upload)
 
   let picture
-  if (placement === null) {
-    picture = waiting
-  } else if (placement === 'not found') {
-    picture = removed
-  } else if (placement === 'failed') {
-    picture = <PlainPicture image={image} message="The map position could not be loaded." />
-  } else if (placement.placed) {
+  if (showMap) {
     picture = (
       <LoadBoundary
         fallback={<PlainPicture image={image} message="The map could not be loaded." />}
       >
         <Suspense fallback={waiting}>
-          <MapView layers={layers} zoom={zoom} />
+          <MapView layers={mapLayers} zoom={zoom} />
         </Suspense>
       </LoadBoundary>
     )
+  } else if (own.placement === 'loading') {
+    picture = waiting
+  } else if (own.placement === 'not found') {
+    picture = removed
+  } else if (own.placement === 'failed') {
+    picture = <PlainPicture image={image} message="The map position could not be loaded." />
   } else {
     picture = <PictureViewer image={image} />
   }
 
   return (
-    // The picture takes the space that the details leave.
-    <div className="flex h-full flex-col">
+    // The row below takes the space that the details leave. A dropped file is
+    // uploaded wherever it lands in the viewer.
+    <div className="relative flex h-full flex-col" {...drop.handlers}>
       <header className="flex items-start gap-4 border-b border-b-line bg-surface px-5 py-3 max-sm:px-4">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-10 gap-y-3">
           <h1 className="text-[1.125rem] wrap-anywhere">{image.original_name}</h1>
@@ -146,7 +183,27 @@ function OneImage({ image, children }: Props) {
         </div>
         {children}
       </header>
-      {picture}
+      {/* In a narrow window, the sidebar lies over the picture. */}
+      <div className="relative flex min-h-0 flex-1">
+        <Sidebar
+          tab={tab}
+          onTab={setTab}
+          reveal={reveal}
+          images={images}
+          layers={layers}
+          onZoom={(id) => setZoom({ id })}
+          onOpen={open}
+          onFiles={upload}
+          onRemoved={(deleted) => layers.remove(deleted.id)}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">{picture}</div>
+      </div>
+      {drop.dragging && (
+        // It takes no events, so that it causes no "drag leave".
+        <p className="pointer-events-none absolute inset-0 z-30 m-0 grid place-content-center border-2 border-dashed border-accent bg-[rgb(0_0_0/60%)] text-[1.125rem] font-medium">
+          Drop the file to upload it
+        </p>
+      )}
     </div>
   )
 }

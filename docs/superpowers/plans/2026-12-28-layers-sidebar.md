@@ -471,7 +471,7 @@ git commit -m "feat: add the tab for images and the sidebar"
 - Consumes: everything of Tasks 3 to 6
 - Produces: `ImageView({ image, images, children })`, `ImageDialog({ image, images, onClose })` with `images: Images`. `ImagePage` calls `useImages()` itself. `ImageView` holds the chosen tab of the sidebar; it starts on `layers`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 What the area next to the sidebar shows, first match wins:
 
@@ -495,21 +495,21 @@ What the area next to the sidebar shows, first match wins:
 - The modal has the size of the whole screen. A click at its edge does not close it: remove the test and the code for "next to it". "Close" and Escape still close it.
 - Escape in `Properties` closes only `Properties`.
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run in `web/`: `npm test`
 Expected: FAIL
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `ImageView` has the key `image.id`, as now, so that each opened image starts with one layer. Give `MapView` stable `layers` and `zoom` objects (`useMemo`, state): a new `zoom` object moves the map. Check that the viewer is still mounted before it adds an uploaded image.
 
-- [ ] **Step 4: Run everything**
+- [x] **Step 4: Run everything**
 
 Run in `web/`: `npm test`, `npm run lint`, `npm run build`
 Expected: all pass. OpenLayers and `@dnd-kit` are not in the first file of the page.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web

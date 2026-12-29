@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useEffect } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageRecord, NotPlacedReason, Placed, Placement } from '../shared/api.ts'
+import type { Images } from '../shared/useImages.ts'
 import type { ZoomRequest } from './map/MapView.tsx'
 import type { MapLayer } from './map/mapSetup.ts'
 
@@ -107,7 +108,28 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const loadView = async () => (await import('./ImageView.tsx')).default
+// The list of images of a page, with no image and no upload.
+function fakeImages(more: Partial<Images> = {}): Images {
+  return {
+    images: [],
+    loaded: true,
+    loadFailed: false,
+    maxFileBytes: null,
+    upload: null,
+    uploadMessage: null,
+    startUpload: vi.fn(async () => null),
+    setUploadMessage: vi.fn(),
+    removeFailed: false,
+    remove: vi.fn(async () => true),
+    ...more,
+  }
+}
+
+async function loadView() {
+  const View = (await import('./ImageView.tsx')).default
+  const images = fakeImages()
+  return ({ image }: { image: ImageRecord }) => <View image={image} images={images} />
+}
 
 async function show(answer: Placement, more: Partial<ImageRecord> = {}) {
   const ImageView = await loadView()
@@ -116,7 +138,11 @@ async function show(answer: Placement, more: Partial<ImageRecord> = {}) {
 }
 
 const requests = () => fetchMock.mock.calls.map(([url]) => url)
-const picture = () => screen.queryByRole('img')
+// Not the mark "?" of a layer, which is an image too.
+const picture = () => screen.queryByRole('img', { name: /\.tif$/ })
+// The texts of the header and of the frame. A layer row can say the same.
+const note = { selector: '.note' }
+const loading = () => screen.queryByText('Loading…', { selector: '.picture p' })
 const map = () => screen.queryByTestId('map')
 const crs = () => screen.getByText('CRS', { selector: 'dt' }).nextElementSibling
 const expectNoBadge = () => {
@@ -129,7 +155,7 @@ describe('ImageView', () => {
     fetchMock.mockReturnValue(new Promise(() => {}))
     render(<ImageView image={record('abc', { crs: 'EPSG:4326' })} />)
 
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(loading()).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'abc.tif' })).toBeInTheDocument()
     expect(crs()).toHaveTextContent('EPSG:4326')
     expect(picture()).not.toBeInTheDocument()
@@ -144,7 +170,7 @@ describe('ImageView', () => {
 
     expect(await screen.findByTestId('map')).toHaveTextContent(answer.tiles)
     expect(picture()).not.toBeInTheDocument()
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(loading()).not.toBeInTheDocument()
     expect(crs()).toHaveTextContent('EPSG:32651')
     expect(screen.queryByText(controlText)).not.toBeInTheDocument()
     expect(screen.queryByText(approximateText)).not.toBeInTheDocument()
@@ -195,7 +221,7 @@ describe('ImageView', () => {
   it.each(badges)('shows the plain picture and a badge for %s', async (reason, text) => {
     await show(notPlaced(reason), { crs: 'EPSG:4326' })
 
-    expect(await screen.findByText(text)).toHaveClass('note')
+    expect(await screen.findByText(text, note)).toHaveClass('note')
     expect(picture()).toHaveAttribute('src', '/api/images/abc/preview')
     expect(map()).not.toBeInTheDocument()
     expect(crs()).toHaveTextContent('EPSG:4326')
@@ -209,7 +235,7 @@ describe('ImageView', () => {
       await show(placed({ reason: reason as Placed['reason'], crs: null }))
 
       expect(await screen.findByTestId('map')).toBeInTheDocument()
-      expect(screen.getByText(text)).toHaveClass('note')
+      expect(screen.getByText(text, note)).toHaveClass('note')
       expect(picture()).not.toBeInTheDocument()
       expect(crs()).toHaveTextContent('No CRS')
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
@@ -219,7 +245,7 @@ describe('ImageView', () => {
   it('asks for no map code and no settings for an image that is not placed', async () => {
     await show(notPlaced('no_position'), { bands_assumed: true })
 
-    expect(await screen.findByText('No position in the file')).toBeInTheDocument()
+    expect(await screen.findByText('No position in the file', note)).toBeInTheDocument()
     expect(screen.getByText('Band order assumed')).toBeInTheDocument()
     expect(crs()).toHaveTextContent('No CRS')
     await act(async () => {})
@@ -238,7 +264,7 @@ describe('ImageView', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(positionText)
     expect(picture()).toHaveAttribute('src', '/api/images/abc/preview')
     expect(map()).not.toBeInTheDocument()
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(loading()).not.toBeInTheDocument()
     expectNoBadge()
     expect(mapLoads).toBe(0)
   })
@@ -250,7 +276,7 @@ describe('ImageView', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Image not found')
     expect(screen.queryByText(positionText)).not.toBeInTheDocument()
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(loading()).not.toBeInTheDocument()
     expect(picture()).not.toBeInTheDocument()
     expect(map()).not.toBeInTheDocument()
     expectNoBadge()
@@ -296,10 +322,10 @@ describe('ImageView', () => {
     expect(map()).not.toBeInTheDocument()
     expect(screen.queryByText(controlText)).not.toBeInTheDocument()
     expect(screen.queryByText(approximateText)).not.toBeInTheDocument()
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(loading()).toBeInTheDocument()
     expect(crs()).toHaveTextContent('No CRS')
     await act(async () => second.resolve(Response.json(notPlaced('no_crs'))))
-    expect(await screen.findByText('No CRS detected')).toBeInTheDocument()
+    expect(await screen.findByText('No CRS detected', note)).toBeInTheDocument()
     expect(map()).not.toBeInTheDocument()
     expect(picture()).toHaveAttribute('src', '/api/images/def/preview')
   })
@@ -324,11 +350,11 @@ describe('ImageView', () => {
     const view = render(<ImageView image={record('abc')} />)
     fetchMock.mockResolvedValueOnce(Response.json(notPlaced('no_crs')))
     view.rerender(<ImageView image={record('def')} />)
-    await screen.findByText('No CRS detected')
+    await screen.findByText('No CRS detected', note)
 
     await act(async () => first.resolve(Response.json(placed())))
 
-    expect(screen.getByText('No CRS detected')).toBeInTheDocument()
+    expect(screen.getByText('No CRS detected', note)).toBeInTheDocument()
     expect(map()).not.toBeInTheDocument()
     expect(crs()).toHaveTextContent('No CRS')
     expect(mapLoads).toBe(0)
@@ -356,5 +382,283 @@ describe('ImageView', () => {
     expect(requests()).toEqual(['/api/images/abc/map'])
     expect(error).not.toHaveBeenCalled()
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+describe('the viewer with layers', () => {
+  // The answers for the map position, by the id of the image.
+  let positions: Record<string, Placement | Promise<Response>>
+  const at = (id: string) => placed({ tiles: `/${id}` })
+
+  beforeEach(() => {
+    positions = { abc: at('abc'), def: at('def'), ghi: at('ghi') }
+    fetchMock.mockImplementation(async (url) => {
+      const answer = positions[String(url).split('/')[3]]
+      return answer instanceof Promise ? answer : Response.json(answer)
+    })
+    // jsdom's dialog cannot open or close.
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+    }
+  })
+
+  const others = [record('def'), record('ghi')]
+
+  async function view(more: Partial<Images> = {}, strict = false) {
+    const ImageView = (await import('./ImageView.tsx')).default
+    const images = fakeImages({ images: [record('abc'), ...others], ...more })
+    const user = userEvent.setup({ applyAccept: false })
+    const element = <ImageView image={record('abc')} images={images} />
+    const shown = render(strict ? <StrictMode>{element}</StrictMode> : element)
+    await act(async () => {})
+    return { user, images, ...shown }
+  }
+
+  type User = Awaited<ReturnType<typeof view>>['user']
+
+  // A click on the image in the tab Images.
+  async function add(user: User, id: string) {
+    await user.click(screen.getByRole('tab', { name: 'Images' }))
+    await user.click(screen.getByRole('button', { name: `${id}.tif` }))
+    await act(async () => {})
+  }
+
+  async function remove(user: User, id: string) {
+    await user.click(screen.getByRole('tab', { name: 'Layers' }))
+    await user.click(screen.getByRole('button', { name: `Remove ${id}.tif from the layers` }))
+  }
+
+  const given = () => mapProps.at(-1)!
+  const ids = () => given().layers.map((layer) => layer.id)
+  const heading = () => screen.getByRole('heading', { level: 1 })
+  const tab = (name: string) => screen.getByRole('tab', { name })
+  const viewer = () => heading().closest('header')!.parentElement!
+  const tiff = (name = 'new.tif') => new File(['data'], name)
+  const dragged = (files: File[], types = ['Files']) => ({ dataTransfer: { types, files } })
+  const drop = (...files: File[]) => act(async () => void fireEvent.drop(viewer(), dragged(files)))
+
+  it('opens on the tab Layers, with the clicked image as the only layer', async () => {
+    await view()
+
+    expect(tab('Layers')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('checkbox', { name: 'Show abc.tif' })).toBeChecked()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+  })
+
+  it('adds an opened image on top and zooms to it, and keeps the header', async () => {
+    positions.def = placed({ tiles: '/def', reason: 'no_crs', crs: null })
+    const { user } = await view()
+
+    await add(user, 'def')
+
+    expect(ids()).toEqual(['def', 'abc'])
+    expect(given().zoom).toEqual({ id: 'def' })
+    expect(heading()).toHaveTextContent('abc.tif')
+    expect(crs()).toHaveTextContent('EPSG:32651')
+    expect(screen.queryByText('No CRS detected', note)).not.toBeInTheDocument()
+    expect(mapMounts).toBe(1)
+  })
+
+  it('only zooms to an image that is a layer already', async () => {
+    const { user } = await view()
+    await add(user, 'def')
+    const { layers, zoom } = given()
+
+    await user.click(screen.getByRole('button', { name: 'abc.tif' }))
+
+    expect(given().zoom).toEqual({ id: 'abc' })
+    expect(given().layers).toBe(layers)
+    await user.click(screen.getByRole('button', { name: 'def.tif' }))
+    expect(given().zoom).not.toBe(zoom)
+    expect(requests()).toEqual(['/api/images/abc/map', '/api/images/def/map'])
+  })
+
+  it('zooms with "Zoom to layer"', async () => {
+    await view()
+    const { zoom } = given()
+
+    fireEvent.contextMenu(screen.getByRole('listitem'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Zoom to layer' }))
+
+    expect(given().zoom).toEqual({ id: 'abc' })
+    expect(given().zoom).not.toBe(zoom)
+  })
+
+  it('shows the map for a second image that is placed, and zooms to it', async () => {
+    positions.abc = notPlaced('outside_map')
+    const second = deferred()
+    positions.def = second.promise
+    const { user } = await view()
+
+    await add(user, 'def')
+    // The plain picture stays while the position of the other one loads.
+    expect(picture()).toHaveAttribute('src', '/api/images/abc/preview')
+    expect(map()).not.toBeInTheDocument()
+    await act(async () => second.resolve(Response.json(at('def'))))
+
+    expect(await screen.findByTestId('map')).toBeInTheDocument()
+    expect(ids()).toEqual(['def'])
+    expect(given().zoom).toEqual({ id: 'def' })
+    expect(picture()).not.toBeInTheDocument()
+    expect(screen.getByText('Outside the map area', note)).toBeInTheDocument()
+  })
+
+  it('goes back to the plain picture without a placed layer', async () => {
+    positions.abc = notPlaced('outside_map')
+    const { user } = await view()
+    await add(user, 'def')
+
+    await remove(user, 'def')
+
+    expect(map()).not.toBeInTheDocument()
+    expect(picture()).toHaveAttribute('src', '/api/images/abc/preview')
+  })
+
+  it('keeps the map and the header after the clicked image is removed', async () => {
+    positions.abc = placed({ tiles: '/abc', source: 'control_points', approximate: true })
+    const { user } = await view()
+
+    await remove(user, 'abc')
+
+    expect(ids()).toEqual([])
+    expect(mapMounts).toBe(1)
+    expect(map()).toBeInTheDocument()
+    expect(heading()).toHaveTextContent('abc.tif')
+    expect(crs()).toHaveTextContent('EPSG:32651')
+    expect(screen.getByText(controlText)).toBeInTheDocument()
+    expect(screen.getByText(approximateText)).toBeInTheDocument()
+  })
+
+  it('shows the map without layers when an image that is not placed is removed', async () => {
+    positions.abc = notPlaced('crosses_180')
+    const { user } = await view()
+
+    await remove(user, 'abc')
+
+    expect(await screen.findByTestId('map')).toBeInTheDocument()
+    expect(ids()).toEqual([])
+    expect(picture()).not.toBeInTheDocument()
+    expect(screen.getByText('Crosses the 180° line', note)).toBeInTheDocument()
+  })
+
+  // The same map: another one would load all again and lose the view.
+  it('keeps the map while the only layer is added again', async () => {
+    const { user } = await view()
+    await remove(user, 'abc')
+    const again = deferred()
+    positions.abc = again.promise
+
+    await add(user, 'abc')
+    expect(map()).toBeInTheDocument()
+    expect(crs()).toHaveTextContent('EPSG:32651')
+    await act(async () => again.resolve(Response.json(at('abc'))))
+
+    expect(ids()).toEqual(['abc'])
+    expect(mapMounts).toBe(1)
+  })
+
+  it('keeps the map when layers are hidden and removed', async () => {
+    const { user } = await view()
+    await add(user, 'def')
+
+    await user.click(tab('Layers'))
+    await user.click(screen.getByRole('checkbox', { name: 'Show def.tif' }))
+    expect(given().layers[0].visible).toBe(false)
+    await remove(user, 'def')
+
+    expect(ids()).toEqual(['abc'])
+    expect(mapMounts).toBe(1)
+  })
+
+  it('removes the layer of a deleted image, also of the clicked one', async () => {
+    const { user, images } = await view()
+
+    await user.click(tab('Images'))
+    await user.click(screen.getByRole('button', { name: 'Delete abc.tif' }))
+
+    expect(images.remove).toHaveBeenCalledExactlyOnceWith(record('abc'))
+    expect(ids()).toEqual([])
+    expect(heading()).toHaveTextContent('abc.tif')
+  })
+
+  it.each([
+    ['dropped', (file: File) => drop(file)],
+    [
+      'chosen',
+      async (file: File, user: User) => {
+        await user.click(tab('Images'))
+        await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, file)
+        await act(async () => {})
+      },
+    ],
+  ])('makes a %s file the top layer and zooms to it', async (_, give) => {
+    const startUpload = vi.fn(async () => record('def'))
+    const { user } = await view({ startUpload })
+    const file = tiff()
+
+    await give(file, user)
+
+    expect(startUpload).toHaveBeenCalledExactlyOnceWith(file)
+    expect(tab('Images')).toHaveAttribute('aria-selected', 'true')
+    expect(ids()).toEqual(['def', 'abc'])
+    expect(given().zoom).toEqual({ id: 'def' })
+  })
+
+  it('adds the uploaded image in StrictMode too', async () => {
+    await view({ startUpload: async () => record('def') }, true)
+
+    await drop(tiff())
+
+    expect(ids()).toEqual(['def', 'abc'])
+  })
+
+  it('adds nothing when the upload fails or is refused', async () => {
+    await view()
+
+    await drop(tiff())
+
+    expect(tab('Images')).toHaveAttribute('aria-selected', 'true')
+    expect(ids()).toEqual(['abc'])
+  })
+
+  it('refuses two files at once', async () => {
+    const { images } = await view()
+
+    await drop(tiff('a.tif'), tiff('b.tif'))
+
+    expect(images.startUpload).not.toHaveBeenCalled()
+    expect(images.setUploadMessage).toHaveBeenCalledExactlyOnceWith('Drop one file at a time.')
+    expect(tab('Images')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('opens a collapsed sidebar for a dropped file', async () => {
+    const { user } = await view()
+    await user.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+
+    await drop(tiff())
+
+    expect(tab('Images')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Upload a GeoTIFF' })).toBeVisible()
+  })
+
+  it('says where to drop while a file is over the viewer, not for text', async () => {
+    await view()
+    const hint = () => screen.queryByText('Drop the file to upload it')
+
+    fireEvent.dragEnter(viewer(), dragged([], ['text/plain']))
+    expect(hint()).not.toBeInTheDocument()
+    fireEvent.dragEnter(screen.getByRole('tablist'), dragged([]))
+    expect(hint()).toBeInTheDocument()
+    fireEvent.dragLeave(viewer(), { relatedTarget: null })
+    expect(hint()).not.toBeInTheDocument()
+  })
+
+  it('has the sidebar next to the map, in a frame that can hold it', async () => {
+    await view()
+
+    const row = screen.getByRole('tablist').closest('header ~ div')!
+    expect(row).toHaveClass('relative', 'min-h-0', 'flex-1')
+    expect(row).toContainElement(screen.getByTestId('map'))
+    expect(within(viewer()).getByRole('tabpanel')).toBeInTheDocument()
   })
 })

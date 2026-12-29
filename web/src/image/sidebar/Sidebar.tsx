@@ -12,6 +12,7 @@ interface Props extends Omit<ImagesTabProps, 'images'> {
   images: Images
   layers: Layers
   onZoom(id: string): void
+  reveal?: object | null // a new object opens a collapsed sidebar
 }
 
 const tabs = [
@@ -21,8 +22,14 @@ const tabs = [
 
 // The two tabs next to the map. No transform, filter, perspective or contain
 // here: the menu of a layer is placed in the window.
-export default function Sidebar({ tab, onTab, layers, onZoom, ...imagesProps }: Props) {
+export default function Sidebar(props: Props) {
+  const { tab, onTab, layers, onZoom, reveal, ...imagesProps } = props
   const [collapsed, setCollapsed] = useState(false)
+  const [revealed, setRevealed] = useState(reveal)
+  if (reveal !== revealed) {
+    setRevealed(reveal)
+    setCollapsed(false)
+  }
   const id = useId()
   const buttons = useRef(new Map<Tab, HTMLButtonElement>())
 
@@ -83,7 +90,7 @@ export default function Sidebar({ tab, onTab, layers, onZoom, ...imagesProps }: 
         </button>
       </div>
       <div {...panel('layers')}>
-        <LayersTab layers={layers} onZoom={onZoom} />
+        <LayersTab layers={layers} onZoom={onZoom} hidden={collapsed || tab !== 'layers'} />
       </div>
       <div {...panel('images')}>
         <ImagesTab {...imagesProps} />

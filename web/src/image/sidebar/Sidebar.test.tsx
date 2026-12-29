@@ -1,8 +1,8 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Images } from '../../shared/useImages.ts'
 import type { Layers } from './layers.ts'
 import Sidebar, { type Tab } from './Sidebar.tsx'
@@ -141,5 +141,80 @@ describe('collapsing', () => {
     expect(tab('Images')).toHaveAttribute('aria-selected', 'true')
     expect(upload).toBeVisible()
     expect(onTab).not.toHaveBeenCalled()
+  })
+})
+
+describe('what is open over the tab Layers', () => {
+  const image = {
+    id: 'abc',
+    original_name: 'abc.tif',
+    uploaded_at: '2026-12-25T08:30:15Z',
+    file_size: 1000,
+    width: 480,
+    height: 480,
+    band_count: 1,
+    band_names: [],
+    data_type: 'uint8',
+    nodata: null,
+    crs: null,
+    pixel_size: null,
+    bands_assumed: false,
+  }
+  const one: Layers = { ...layers, layers: [{ image, visible: true, placement: 'loading' }] }
+
+  const bar = (tab: Tab, reveal?: object) => (
+    <Sidebar
+      tab={tab}
+      onTab={onTab}
+      reveal={reveal}
+      images={images}
+      layers={one}
+      onZoom={vi.fn()}
+      onOpen={vi.fn()}
+      onFiles={vi.fn()}
+      onRemoved={vi.fn()}
+    />
+  )
+  const collapse = () => fireEvent.click(screen.getByRole('button', { name: 'Hide the sidebar' }))
+  const openMenu = () => fireEvent.contextMenu(screen.getByRole('listitem'))
+
+  beforeEach(() => {
+    // jsdom's dialog cannot open.
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+    }
+  })
+
+  // A hidden dialog that is still modal would block the whole page.
+  it.each(['another tab', 'collapsing'])('closes with %s, and stays closed', (how) => {
+    for (const properties of [false, true]) {
+      const view = render(bar('layers'))
+      openMenu()
+      if (properties) fireEvent.click(screen.getByRole('menuitem', { name: 'Properties' }))
+      expect(document.querySelector(properties ? 'dialog' : '[role="menu"]')).not.toBeNull()
+
+      if (how === 'collapsing') collapse()
+      else view.rerender(bar('images'))
+
+      expect(document.querySelector('dialog, [role="menu"]')).toBeNull()
+      if (how === 'collapsing') {
+        fireEvent.click(screen.getByRole('button', { name: 'Show the sidebar' }))
+      } else {
+        view.rerender(bar('layers'))
+      }
+      expect(document.querySelector('dialog, [role="menu"]')).toBeNull()
+      view.unmount()
+    }
+  })
+
+  it('opens again when the viewer asks to see it', () => {
+    const view = render(bar('images'))
+    collapse()
+
+    view.rerender(bar('images', {}))
+
+    expect(screen.getByRole('tablist')).toBeInTheDocument()
+    collapse()
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
   })
 })

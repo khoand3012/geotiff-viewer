@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getImage, type ImageRecord } from '../shared/api.ts'
+import { useImages } from '../shared/useImages.ts'
 import ImageView from './ImageView.tsx'
 
 // One image at its own address. The list shows the same view in a dialog.
@@ -17,6 +18,9 @@ export default function ImagePage({ id }: { id: string }) {
         setFailure(error instanceof ApiError && error.status === 404 ? 'not found' : 'not loaded'),
     )
   }, [id])
+
+  // For the sidebar. After the effect above, so that the image is asked first.
+  const images = useImages()
 
   if (failure === 'not found') {
     return (
@@ -45,7 +49,7 @@ export default function ImagePage({ id }: { id: string }) {
   return (
     // With `image-page`, styles.css keeps no room for a scroll bar.
     <main className="image-page h-dvh max-w-none p-0">
-      <ImageView image={image} />
+      <ImageView image={image} images={images} />
     </main>
   )
 }

@@ -25,6 +25,7 @@ import PropertiesDialog from './PropertiesDialog.tsx'
 interface Props {
   layers: Layers
   onZoom(id: string): void
+  hidden?: boolean // the tab is not shown
 }
 
 interface Menu {
@@ -34,7 +35,11 @@ interface Menu {
   row: HTMLElement // gets the focus back
 }
 
-export default function LayersTab({ layers: { layers, remove, setVisible, move }, onZoom }: Props) {
+export default function LayersTab({
+  layers: { layers, remove, setVisible, move },
+  onZoom,
+  hidden = false,
+}: Props) {
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
   const [shownId, setShownId] = useState<string | null>(null) // its properties are open
@@ -80,9 +85,10 @@ export default function LayersTab({ layers: { layers, remove, setVisible, move }
   const menuLayer = layerOf(menu?.id)
   const shown = layerOf(shownId)
 
-  // What was open for a layer that is gone does not come back with it.
-  if (menu && !menuLayer) setMenu(null)
-  if (shownId !== null && !shown) setShownId(null)
+  // What was open for a layer that is gone does not come back with it. A hidden
+  // tab closes it too: a hidden window that is still modal blocks the page.
+  if (menu && (hidden || !menuLayer)) setMenu(null)
+  if (shownId !== null && (hidden || !shown)) setShownId(null)
   // The row can be removed during its drag. dnd-kit then still waits for keys,
   // and would take the next Escape. Its own cancel key ends the drag, and
   // onDragCancel follows.

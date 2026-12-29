@@ -36,7 +36,7 @@ describe('App', () => {
     showAt('/images/abc')
     // The same text while the code of the page loads, and then the image.
     expect(screen.getByText('Loading…')).toBeInTheDocument()
-    await waitFor(() => expect(requests()).toEqual(['/api/images/abc']))
+    await waitFor(() => expect(requests()).toEqual(['/api/images/abc', '/api/images', '/api/config']))
     expect(screen.getByText('Loading…')).toBeInTheDocument()
   })
 
