@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"geotiff-viewer/internal/domain"
 	"geotiff-viewer/internal/gdal"
@@ -90,13 +91,33 @@ func (r Renderer) PrepareDisplay(ctx context.Context, src, dir string, _ domain.
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(small); err != nil {
-		return err
-	}
+	// Nothing needs the file any more, so it can stay when it cannot be removed.
+	_ = os.Remove(small)
 	if err := r.writeBase(ctx, src, info, how, picture, pictureFile, tmp); err != nil {
 		return err
 	}
-	return os.Rename(tmp, folder)
+	return renameRetry(ctx, tmp, folder, os.Rename)
+}
+
+// renameWaits are the pauses before a refused rename is tried again.
+var renameWaits = []time.Duration{20, 50, 100, 200, 400, 800}
+
+// renameRetry renames a folder that was just written. Windows can refuse that
+// for a short time, for example while a virus scanner reads a new file.
+func renameRetry(ctx context.Context, from, to string, rename func(from, to string) error) error {
+	err := rename(from, to)
+	for _, wait := range renameWaits {
+		if !errors.Is(err, os.ErrPermission) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait * time.Millisecond):
+		}
+		err = rename(from, to)
+	}
+	return err
 }
 
 // DisplayTile is Tile for the display d, which PrepareDisplay made in dir.

@@ -113,7 +113,7 @@ Each display has a folder `data/images/{id}/displays/{key}/`. The key is a hash 
 
 For hillshade, the level files hold the elevation as Float32, with NoData −99999 in masked places, and `picture.tif` holds elevation too.
 
-- The folder is made under a temporary name and then renamed, under the lock of the image, as `map/` is now.
+- The folder is made under a temporary name and then renamed. The displays of an image have their own lock, not the lock of the image, so that the map does not wait.
 - When an eleventh display is made, the oldest is deleted. It is renamed first. If that fails because a tile is being read, it stays until the next time. A tile whose folder is gone makes it again.
 - "Automatic" uses the present files and commands. They do not change.
 
@@ -251,6 +251,7 @@ Each step can be used alone. The plan makes tickets from them.
 - Zoomed-out smooth tiles average colours, not values. The difference is small, but the legend is exact only at closer zooms.
 - Settings cannot be saved or shared.
 - No value under the mouse.
+- For Float64 data with a very narrow range (for example 1000.000001 to 1000.000003), GDAL calculates the lookup table with less precision.
 
 ## Documents to correct
 

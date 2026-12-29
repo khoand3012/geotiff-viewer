@@ -51,5 +51,6 @@ func (d Display) Legend() *Legend {
 	if low == high {
 		entries = []LegendEntry{{Value: low, Color: "#808080"}}
 	}
-	return &Legend{Kind: string(d.Type), Entries: entries}
+	// Grey is a ramp from black to white.
+	return &Legend{Kind: "ramp", Entries: entries}
 }

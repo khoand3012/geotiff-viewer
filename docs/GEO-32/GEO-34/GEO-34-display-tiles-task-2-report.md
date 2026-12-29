@@ -72,3 +72,12 @@
 - Two requests at the same time and a removal during a read are tested with a fake renderer, not with GDAL.
 - "A hidden image" of step 8 is tested in the API (404 `Image not found.`): the service gets a record only for an image that is not hidden.
 - Only Windows.
+
+## Fixes after review
+
+- The legend of a grey display has the kind `ramp`, not `grey`: the design has only ramp, classes and codes. Tests corrected first; they failed with `Kind:grey`.
+- A refused rename of a display folder (`os.ErrPermission`) is tried again after 20, 50, 100, 200, 400 and 800 ms (`renameRetry` in `raster/display.go`). `rename_test.go` failed first with `undefined: renameRetry`. `PrepareMap` is not changed: it needs its own ticket.
+- A `small.vrt` that cannot be removed no longer fails the preparation. No test: the failure cannot be made from outside.
+- A long comment line in `tile.go` is wrapped.
+- Design ("Files") and step 9 of the plan: the displays of an image have their own lock. Design, "Known limits": the precision of the lookup table for a very narrow Float64 range (from the review; I did not check it).
+- `gofmt -l cmd internal`: nothing. `go vet ./...`: ok. `CGO_ENABLED=0 go test -count=1 ./...`, once: all packages `ok`. No 500 and no refused rename in this run.

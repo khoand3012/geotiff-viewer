@@ -105,14 +105,14 @@ func TestDisplayLookup(t *testing.T) {
 }
 
 func TestDisplayLegend(t *testing.T) {
-	want := &domain.Legend{Kind: "grey", Entries: []domain.LegendEntry{
+	want := &domain.Legend{Kind: "ramp", Entries: []domain.LegendEntry{
 		{Value: 80, Color: "#000000"}, {Value: 716, Color: "#ffffff"},
 	}}
 	if got := grey(1, 80, 716).Legend(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Legend() = %+v, want %+v", got, want)
 	}
 	// One value has one colour, as on the map.
-	want = &domain.Legend{Kind: "grey", Entries: []domain.LegendEntry{{Value: 7, Color: "#808080"}}}
+	want = &domain.Legend{Kind: "ramp", Entries: []domain.LegendEntry{{Value: 7, Color: "#808080"}}}
 	if got := grey(1, 7, 7).Legend(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Legend() of one value = %+v, want %+v", got, want)
 	}

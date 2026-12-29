@@ -34,7 +34,7 @@ func TestDisplay(t *testing.T) {
 		// The order of the parameters does not matter; the answer has one order.
 		{"grey", "max=716&band=1&type=grey&min=80.0",
 			`{"tiles":"` + tiles + `type=grey\u0026band=1\u0026min=80\u0026max=716",` +
-				`"legend":{"kind":"grey","entries":[{"value":80,"color":"#000000"},{"value":716,"color":"#ffffff"}]}}`},
+				`"legend":{"kind":"ramp","entries":[{"value":80,"color":"#000000"},{"value":716,"color":"#ffffff"}]}}`},
 		{"rgb", "type=rgb&band=3&min=0&max=1000&band=2&min=10&max=2000&band=1&min=20&max=3000",
 			`{"tiles":"` + tiles + `type=rgb\u0026band=3\u0026band=2\u0026band=1\u0026min=0\u0026max=1000` +
 				`\u0026min=10\u0026max=2000\u0026min=20\u0026max=3000","legend":null}`},

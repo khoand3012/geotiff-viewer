@@ -29,8 +29,8 @@ func (r Renderer) tile(ctx context.Context, folder string, p domain.Placement, z
 	})
 }
 
-// tileSource chooses the file of the map folder or of a display for the tiles of zoom z, and
-// how to resample it. Level k is the largest level whose pixels are not larger
+// tileSource chooses the file of the map folder or of a display for the tiles of
+// zoom z, and how to resample it. Level k is the largest level whose pixels are not larger
 // than the pixels of the tile. When it is not made, the small preview is used.
 func tileSource(p domain.Placement, z int) (file string, resampling gdal.Resampling) {
 	k := max(0, int(math.Floor(math.Log2(domain.PixelWidth(z)/p.Resolution))))
