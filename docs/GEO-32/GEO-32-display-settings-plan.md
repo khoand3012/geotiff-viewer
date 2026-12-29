@@ -97,7 +97,7 @@ func Codes(values, mask []float64, most int) []int
 
 // gdal
 type Statistics struct{ Min, Max, Mean, StdDev float64 }
-func (c Client) Statistics(ctx context.Context, in Input, band int) (s Statistics, ok bool, err error)
+func (c Client) Statistics(ctx context.Context, in Input, band, alpha int) (s Statistics, ok bool, err error)
 // new in TranslateOptions:
 NoOverviews bool // -oo OVERVIEW_LEVEL=NONE
 
@@ -223,7 +223,7 @@ export function queryOf(settings: Settings): string // '' for automatic
 // sidebar/layers.ts: new in Layer and Layers
 settings: Settings
 display: DisplayAnswer | null // null: automatic
-setDisplay(id: string, settings: Settings, display: DisplayAnswer | null): void
+requestDisplay(id: string, draft: Draft): void // the request belongs to the layer, not to the panel
 ```
 
 - [x] **Step 1: Failing tests of `display.ts`:** the four ranges (mean 100, SD 20 gives 60 and 140), and the query of each type.
@@ -248,7 +248,7 @@ setDisplay(id: string, settings: Settings, display: DisplayAnswer | null): void
 
 **Files:** create `internal/domain/ramps.go`, `web/src/image/sidebar/Legend.tsx`. Modify the display files of tasks 2 and 3, `internal/gdal/translate.go` and `warp.go` (`Lossless`).
 
-**Interfaces, produces:** `DisplayRamp`, and in `Display`: `Ramp string`, `Reverse bool`, `Limits []float64`. `func EqualLimits(low, high float64, n int) []float64`, `func QuantileLimits(sorted []float64, n int) []float64`, `func Diverging(low, high, middle float64) (float64, float64)`. In the API: `ramp`, `reverse`, `limits`, or `classes` with `mode`. In `Settings`: the type `ramp`.
+**Interfaces, produces:** `DisplayRamp`, and in `Display`: `Ramp string`, `Reverse bool`, `Limits []float64`. `func EqualLimits(low, high float64, n int) []float64`, `func QuantileLimits(sorted []float64, n int) []float64`. In the API: `ramp`, `reverse`, `limits`, or `classes` with `mode`. In `Settings`: the type `ramp`.
 
 The stops, from low to high. The first three have 17 stops from Matplotlib, the last two 9 from ColorBrewer:
 
@@ -261,13 +261,13 @@ RdBu    #b2182b #d6604d #f4a582 #fddbc7 #f7f7f7 #d1e5f0 #92c5de #4393c3 #2166ac
 BrBG    #8c510a #bf812d #dfc27d #f6e8c3 #f5f5f5 #c7eae5 #80cdc1 #35978f #01665e
 ```
 
-- [ ] **Step 1: Failing tests of `domain`:** equal limits of 0–100 in 4 classes are 25, 50, 75; quantile limits of 1 to 100 in 4 classes put 25 values in each; equal neighbours among quantile limits are joined, so there can be fewer classes; diverging −40 to 90 around 0 is −90 to 90; reverse; the colours of `n` classes are the ramp at `i / (n − 1)`; class entries are the limit and `math.Nextafter(limit, +Inf)`.
+- [ ] **Step 1: Failing tests of `domain`:** equal limits of 0–100 in 4 classes are 25, 50, 75; quantile limits of 1 to 100 in 4 classes put 25 values in each; equal neighbours among quantile limits are joined, so there can be fewer classes; reverse; the colours of `n` classes are the ramp at `i / (n − 1)`; class entries are the limit and `math.Nextafter(limit, +Inf)`.
 - [ ] **Step 2: Run, implement, run.**
 - [ ] **Step 3: Failing tests with GDAL:** 299.5, 300, 300.0001, 500 and 501 with the limits 300 and 500 are in the classes 1, 1, 2, 2, 3; a class tile in WebP has only class colours, also from `base.vrt`; a smooth tile has the colour of the ramp ± 3 because of the WebP quality; an internal mask is transparent.
 - [ ] **Step 4: Implement.** `Lossless` is `-co LOSSLESS=YES` in place of `QUALITY`. Classes use `near` for all tiles.
 - [ ] **Step 5: Failing tests of the API:** `classes=5&mode=quantile` gives an address with `limits` and without `classes`; that address has the same legend; limits that do not rise, more than 8 limits and an unknown ramp give 400.
 - [ ] **Step 6: Implement. Run all Go checks.**
-- [ ] **Step 7: Failing web tests:** ramp and class controls; the middle value only for RdBu and BrBG; the legend for ramp and classes, with text for screen readers; no legend for Automatic and Colour; `This band has only one value.`
+- [ ] **Step 7: Failing web tests:** ramp and class controls; the middle value only for RdBu and BrBG, and −40 to 90 around 0 becomes −90 to 90 (the page calculates it and sends min and max); the legend for ramp and classes, with text for screen readers; no legend for Automatic and Colour; `This band has only one value.`
 - [ ] **Step 8: Implement.** The choice of the ramp shows a strip with its colours. Run all checks.
 - [ ] **Step 9: Commit:** `feat: show one band with a colour ramp or classes`
 
