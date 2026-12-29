@@ -87,7 +87,7 @@ If you change `BASEMAP_URL`, change `BASEMAP_ATTRIBUTION` too.
 
 An image with a position in its file opens on a street map, at its true place. You can zoom and pan with the mouse, two fingers or the buttons "+", "−" and "Fit". The map cannot be rotated.
 
-The button below them changes the street map between raster (ready-made pictures) and vector (drawn by the browser, sharp at every zoom). The browser remembers your choice. The images do not change.
+The button to the right of "Fit" changes the street map between raster (ready-made pictures) and vector (drawn by the browser, sharp at every zoom). The browser remembers your choice. The images do not change.
 
 **An image without a CRS or a position is also on the map, but its place is not real.** As in QGIS, the numbers of the file are used as metres on the map. An image with no CRS and no position starts at 0,0, in the sea near Africa, with one metre for each pixel. A local coordinate system is read the same way. A file with a CRS but no position uses pixel numbers as coordinates of that CRS. A badge says why the place is not real, and the layer has a "?".
 

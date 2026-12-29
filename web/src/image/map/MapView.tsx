@@ -192,37 +192,32 @@ export default function MapView({ layers, zoom }: Props) {
           </p>
         )}
       </div>
-      {/* Between the two bars, a drag moves the map. */}
-      <div className="pointer-events-none absolute top-4 right-4 flex flex-col items-end gap-2 *:pointer-events-auto">
-        <div className="zoom static">
-          <IconButton
-            aria-label="Zoom in"
-            tooltip="Zoom in"
-            onClick={() => mapRef.current?.zoomBy(1)}
-          >
-            <Plus size={18} />
-          </IconButton>
-          <IconButton
-            aria-label="Zoom out"
-            tooltip="Zoom out"
-            onClick={() => mapRef.current?.zoomBy(-1)}
-          >
-            <Minus size={18} />
-          </IconButton>
-          <button type="button" disabled={nothingToFit} onClick={() => mapRef.current?.fitTop()}>
-            Fit
-          </button>
-        </div>
+      <div className="zoom">
+        <IconButton
+          aria-label="Zoom in"
+          tooltip="Zoom in"
+          onClick={() => mapRef.current?.zoomBy(1)}
+        >
+          <Plus size={18} />
+        </IconButton>
+        <IconButton
+          aria-label="Zoom out"
+          tooltip="Zoom out"
+          onClick={() => mapRef.current?.zoomBy(-1)}
+        >
+          <Minus size={18} />
+        </IconButton>
+        <button type="button" disabled={nothingToFit} onClick={() => mapRef.current?.fitTop()}>
+          Fit
+        </button>
         {hasVector && (
-          <div className="zoom static">
-            <IconButton
-              aria-label={basemap === 'raster' ? 'Show the vector map' : 'Show the raster map'}
-              tooltip={basemap === 'raster' ? 'Show the vector map' : 'Show the raster map'}
-              onClick={changeBasemap}
-            >
-              {basemap === 'raster' ? <Spline size={18} /> : <Grid3x3 size={18} />}
-            </IconButton>
-          </div>
+          <IconButton
+            aria-label={basemap === 'raster' ? 'Show the vector map' : 'Show the raster map'}
+            tooltip={basemap === 'raster' ? 'Show the vector map' : 'Show the raster map'}
+            onClick={changeBasemap}
+          >
+            {basemap === 'raster' ? <Spline size={18} /> : <Grid3x3 size={18} />}
+          </IconButton>
         )}
       </div>
     </div>
