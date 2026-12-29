@@ -22,3 +22,14 @@ The implementation plan is a work list, not a source of truth. When you find a d
 For every change that needs a plan, use the skill [build-plan](.claude/skills/build-plan/SKILL.md). It uses the agents in `.claude/agents/`: `implementer`, `task-reviewer` and `branch-reviewer`. Make a small change directly, with a test.
 
 The user decides about the approach. Stop, explain the reason and wait for the answer before you change it.
+
+## Task board
+
+The work is tracked in Paca, project "GeoTIFF Viewer" (tasks `GEO-…`), with the `paca` MCP tools.
+
+- Before you start work, find its task and set it to In Progress. If there is none, create it. A small fix without a plan needs no task.
+- When the owner approves a plan, add an epic for it and one item for each task of the plan. Look for existing tasks first.
+- Set a task to Done only when its work is merged into `main`. Set an epic to Done when all its items are Done.
+- When a decision changes the work, correct the task too.
+- Only the session that leads the work changes the board, not the agents that it starts.
+- The board shows progress. It is not a source of truth. If Paca cannot be reached, continue and tell the owner.
