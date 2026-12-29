@@ -150,16 +150,16 @@ export default function FailureNotice(props: { failures: Failure[]; onClose(fail
 - [x] **Step 1: Move `collapsed` without a new behaviour.** `OneImage` holds it next to `tab`, and `upload()` calls `setCollapsed(false)` in place of `setReveal({})`. In `Sidebar.test.tsx`, hold `collapsed` in the test components. Replace the test `opens again when the viewer asks to see it` with `is open or closed as the viewer says`. The test `opens a collapsed sidebar for a dropped file` in `ImageView.test.tsx` stays as it is.
 - [x] **Step 2: Run all web tests.** Expected: PASS.
 - [x] **Step 3: Commit:** `refactor: hold the collapsed sidebar in the viewer`
-- [ ] **Step 4: Write the failing tests** in `ImageView.test.tsx`. The fake `Images` has one failure of an upload with the text `new.tif could not be uploaded. Bad file.`:
+- [x] **Step 4: Write the failing tests** in `ImageView.test.tsx`. The fake `Images` has one failure of an upload with the text `new.tif could not be uploaded. Bad file.`:
   - `shows a failure over the tab Layers`: the alert is visible and inside the viewer. The tab Layers is still chosen, and `mapMounts` is still 1.
   - `shows a failure with a collapsed sidebar`: also when the chosen tab is Images.
   - `shows no notice while the tab Images is visible, and counts it as seen`: no such alert, and `dismissFailures` was called without a kind.
   - `counts it as seen when the user opens the tab Images`: `dismissFailures` is called only after the click on the tab.
   - `closes one failure`: `dismissFailure` was called with it.
-- [ ] **Step 5: Run them.** Expected: FAIL, there is no alert.
-- [ ] **Step 6: Implement it.** The tab Images is visible when `tab === 'images' && !collapsed`. While it is visible and there are failures, an effect calls `dismissFailures()`. Otherwise, `FailureNotice` is shown inside the element that takes the dropped files, so that it is inside the `<dialog>`.
-- [ ] **Step 7: Run all checks.** Expected: PASS.
-- [ ] **Step 8: Commit:** `fix: show a failed upload or download over the viewer`
+- [x] **Step 5: Run them.** Expected: FAIL, there is no alert.
+- [x] **Step 6: Implement it.** The tab Images is visible when `tab === 'images' && !collapsed`. While it is visible and there are failures, an effect calls `dismissFailures()`. Otherwise, `FailureNotice` is shown inside the element that takes the dropped files, so that it is inside the `<dialog>`.
+- [x] **Step 7: Run all checks.** Expected: PASS.
+- [x] **Step 8: Commit:** `fix: show a failed upload or download over the viewer`
 
 ### Task 4: The notice on the list page
 

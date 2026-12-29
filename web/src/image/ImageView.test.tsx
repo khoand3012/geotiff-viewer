@@ -763,6 +763,59 @@ describe('the viewer with layers', () => {
     expect(hint()).not.toBeInTheDocument()
   })
 
+  const text = 'new.tif could not be uploaded. Bad file.'
+  const failure = { kind: 'upload' as const, id: '', name: 'new.tif', text }
+  // The tab Images has other alerts, so the notice is found by its text.
+  const notice = () => screen.queryByText(text, { selector: '[role="alert"]' })
+  const hide = () => screen.getByRole('button', { name: 'Hide the sidebar' })
+
+  it('shows a failure over the tab Layers', async () => {
+    await view({ failures: [failure] })
+
+    expect(notice()).toBeVisible()
+    expect(viewer()).toContainElement(notice())
+    expect(tab('Layers')).toHaveAttribute('aria-selected', 'true')
+    expect(mapMounts).toBe(1)
+  })
+
+  it.each(['Layers', 'Images'])(
+    'shows a failure with a collapsed sidebar, on the tab %s',
+    async (name) => {
+      const { user } = await view({ failures: [failure] })
+      await user.click(tab(name))
+
+      await user.click(hide())
+
+      expect(notice()).toBeVisible()
+    },
+  )
+
+  it('shows no notice while the tab Images is visible, and counts it as seen', async () => {
+    const { user, images } = await view({ failures: [failure] })
+
+    await user.click(tab('Images'))
+
+    expect(notice()).not.toBeInTheDocument()
+    expect(images.dismissFailures).toHaveBeenCalledWith()
+  })
+
+  it('counts it as seen when the user opens the tab Images', async () => {
+    const { user, images } = await view({ failures: [failure] })
+    expect(images.dismissFailures).not.toHaveBeenCalled()
+
+    await user.click(tab('Images'))
+
+    expect(images.dismissFailures).toHaveBeenCalledWith()
+  })
+
+  it('closes one failure', async () => {
+    const { user, images } = await view({ failures: [failure] })
+
+    await user.click(screen.getByRole('button', { name: 'Close the message for new.tif' }))
+
+    expect(images.dismissFailure).toHaveBeenCalledExactlyOnceWith(failure)
+  })
+
   it('has the sidebar next to the map, in a frame that can hold it', async () => {
     await view()
 
