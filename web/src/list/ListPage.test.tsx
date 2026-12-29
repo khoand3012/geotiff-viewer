@@ -820,7 +820,7 @@ describe('the viewer and the list', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('says it only once while the viewer is open', async () => {
+  it('shows one toast for a failed download in the viewer', async () => {
     const user = await open()
     const fail = await startDownload(user)
     await user.click(viewer().getByRole('tab', { name: 'Layers' }))

@@ -206,6 +206,8 @@ As a user, I want to upload, download and delete images in the viewer, so that I
 - [x] A file that is dropped on the upload button or the map is uploaded and becomes the top layer.
 - [x] An upload continues after the viewer closes.
 - [x] A downloaded file is byte for byte the uploaded file.
+- [x] An upload or a "Save as" download that fails shows a message, also when the tab Images is hidden or the viewer is closed.
+- [x] A running download still says "Saving…" after the viewer is closed and opened again, and cannot be started twice.
 - [x] `REQUIREMENTS.md` and `README.md` describe the layers, the sidebar and the download.
 
 In the tab Images:
@@ -215,6 +217,8 @@ In the tab Images:
 - A dropped file opens this tab, also when the sidebar was collapsed. Only one file at a time, and one upload at a time. The checks and messages are those of story 1.
 - "Download" saves the original file with its original name, as decided in section 2.
 - "Delete" asks the same question as in story 4, and also removes the layer of that image.
+
+A failed upload or download shows a toast at the bottom right of the screen, on the list page and in the viewer. It has the name of the file and the reason, and stays until the user closes it, tries again or deletes the image. The messages in the tab Images and in the upload form stay too. A refused file, such as a wrong file type, has no toast.
 
 ## 5. How to display the image
 

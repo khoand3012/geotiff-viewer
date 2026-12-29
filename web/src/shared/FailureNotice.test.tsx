@@ -1,3 +1,4 @@
+import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -20,8 +21,9 @@ describe('FailureNotice', () => {
 
   // The stack is reversed on the screen: the first is at the bottom.
   it('shows each failure as an alert, the newest first', () => {
-    render(<FailureNotice failures={failures} onClose={vi.fn()} />)
+    const { container } = render(<FailureNotice failures={failures} onClose={vi.fn()} />)
 
+    expect(container.firstChild).toHaveClass('flex-col-reverse')
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual(
       [failures[1].text, failures[0].text],
     )

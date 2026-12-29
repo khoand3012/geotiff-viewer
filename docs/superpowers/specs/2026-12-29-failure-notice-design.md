@@ -1,6 +1,6 @@
 # Notice for failed uploads and downloads: design
 
-Status: **approved by the owner**, 29 December 2026. Not built yet. The plan is [Failure notice](../plans/2026-12-29-failure-notice.md). The owner chose the notice over opening the tab Images again.
+Status: **approved by the owner**, 29 December 2026. **Built.** The plan is [Failure notice](../plans/2026-12-29-failure-notice.md). The owner chose the notice over opening the tab Images again.
 
 **Changed by the owner on 29 December 2026, after the reviews of tasks 3 and 4:** a toast at the bottom right of the screen for every failure. Before, the notice was in the middle and was left out when the tab Images or the upload form showed the message. But that message can be scrolled out of view, and then nothing visible said that something failed.
 
@@ -112,7 +112,8 @@ A refused file ("Drop one file at a time.", a wrong file type, a running upload)
 - Leaving or reloading the page stops an upload and a "Save as" download, without a notice.
 - Without the "Save as" window (Firefox, Safari, and other computers over plain HTTP), the browser does the download. The page cannot know if it fails.
 - A failed "Save as" can still lose a file that the user replaces. See [the layers and sidebar design](2026-12-28-layers-sidebar-design.md).
-- In a narrow window, the notice can cover a message of the map until it is closed.
+- In a narrow window, the notice can cover a message of the map or a part of the sidebar until it is closed.
+- A screen reader can read an open notice again when the viewer opens or closes, because the notice then moves to another place in the page.
 - When a failure is shown and the user then drops a refused file, the message in the tab Images changes, but the notice of the failure stays.
 - While "Properties" is open, a notice is behind it and can be closed only afterwards.
 

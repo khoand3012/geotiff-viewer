@@ -4,7 +4,7 @@
 
 **Goal:** the user always sees when an upload or a "Save as" download fails, also when the tab Images is hidden or the viewer is closed.
 
-**Architecture:** the state of the downloads moves from the row to the page, in a new hook that `useImages` uses. `useImages` also holds the failures that the user has not seen. One small component shows them, in the viewer and on the list page.
+**Architecture:** the state of the downloads moves from the row to the page, in a new hook that `useImages` uses. `useImages` also holds the failures that the user has not closed. One small component shows them, in the viewer and on the list page.
 
 **Tech Stack:** React 19, TypeScript, Tailwind, Vitest with Testing Library. No new package.
 
@@ -39,7 +39,7 @@ Status: **approved by the owner**, 29 December 2026. After tasks 3 and 4, the ow
 | --- | --- |
 | `web/src/shared/useDownloads.ts`, `useDownloads.test.tsx` (new) | The state of each running or failed download |
 | `web/src/shared/FailureNotice.tsx`, `FailureNotice.test.tsx` (new) | Shows the failures. Knows nothing about tabs |
-| `web/src/shared/useImages.ts` | Uses `useDownloads`, and holds the failures that were not seen |
+| `web/src/shared/useImages.ts` | Uses `useDownloads`, and holds the failures that were not closed |
 | `web/src/shared/imageText.ts` | The text of a failed download, used by the row and the notice |
 | `web/src/image/sidebar/ImagesTab.tsx` | The row reads its download from `Images` |
 | `web/src/image/sidebar/Sidebar.tsx` | `collapsed` comes from the viewer. No `reveal` |
@@ -206,16 +206,16 @@ export default function FailureNotice(props: { failures: Failure[]; onClose(fail
 **Files:**
 - Modify: `REQUIREMENTS.md`, the design and this plan. `README.md` only if a sentence is no longer true.
 
-- [ ] **Step 1: Look at it in the browser.** Use the built page, a port other than 8080 and a temporary `DATA_DIR`. Never use the owner's `data/` or `.env`.
+- [x] **Step 1: Look at it in the browser.** Use the built page, a port other than 8080 and a temporary `DATA_DIR`. Never use the owner's `data/` or `.env`.
   - An upload fails with the tab Layers open and with a collapsed sidebar: stop the server during the upload.
   - The map does not move when the notice appears. The credit of the basemap stays visible.
   - The notice can be closed with the mouse and the keyboard, and Escape still closes the viewer.
   - Two notices, one with a name of 200 characters, in a window 375 pixels wide.
   - A download that fails after the viewer is closed. The "Save as" window belongs to the system and cannot be used by an agent. So replace `window.showSaveFilePicker` in the page with a fake that fails while it writes, and say in the report that the real window was not used.
-- [ ] **Step 2: Update `REQUIREMENTS.md`, story 8.** Add these criteria:
+- [x] **Step 2: Update `REQUIREMENTS.md`, story 8.** Add these criteria:
   - `- [x] An upload or a "Save as" download that fails shows a message, also when the tab Images is hidden or the viewer is closed.`
   - `- [x] A running download still says "Saving…" after the viewer is closed and opened again, and cannot be started twice.`
   
   Below the rules of the tab Images, add one rule about the notice: where it is, that it stays until it is closed, and what removes it.
-- [ ] **Step 3: Set the status** of the design to "Built", and tick the boxes of this plan.
-- [ ] **Step 4: Commit:** `docs: describe the notice for failed uploads and downloads`
+- [x] **Step 3: Set the status** of the design to "Built", and tick the boxes of this plan.
+- [x] **Step 4: Commit:** `docs: describe the notice for failed uploads and downloads`
