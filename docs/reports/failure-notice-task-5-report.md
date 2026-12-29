@@ -5,6 +5,7 @@ Built page, port 8099, temporary `DATA_DIR`, two files of `testdata/`. The toast
 | Check | Result |
 | --- | --- |
 | A broken file is dropped, tab Layers | Toast at the bottom right with the name and the reason. The tab and the focus stay. The map has the same place, size and picture |
+| The server is stopped during an upload of 4.7 GB, tab Layers | Toast: "large.tif could not be uploaded. The upload did not finish. …" |
 | Tab Images, and a collapsed sidebar | The toast is there, once |
 | The viewer closes with an open toast | The toast stays, on the list page |
 | A download fails after the viewer is closed | Second toast, below the first |
@@ -15,6 +16,5 @@ Built page, port 8099, temporary `DATA_DIR`, two files of `testdata/`. The toast
 **Not checked**
 
 - The real "Save as" window: `showSaveFilePicker` was replaced in the page by a fake that fails.
-- The upload failed because of the server's answer 422. It was not stopped in the middle by ending the server.
 - A real tile server: the basemap address was a local one without tiles, so that no position left the computer.
 - A real screen reader, and a touch screen.
