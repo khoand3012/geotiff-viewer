@@ -19,18 +19,29 @@ The implementation plan is a work list, not a source of truth. When you find a d
 
 ## Workflow
 
-For every change that needs a plan, use the skill [build-plan](.claude/skills/build-plan/SKILL.md). It uses the agents in `.claude/agents/`: `implementer`, `task-reviewer` and `branch-reviewer`. Make a small change directly, with a test.
+For every change that needs a plan, use the skill [build-plan](.claude/skills/build-plan/SKILL.md). It uses the agents in `.claude/agents/`: `implementer`, `task-reviewer` and `branch-reviewer`. Make a small change directly, with a ticket and a test.
 
 The user decides about the approach. Stop, explain the reason and wait for the answer before you change it.
 
 ## Task board
 
-The work is tracked in Paca, project "GeoTIFF Viewer" (tasks `GEO-…`), with the `paca` MCP tools.
+The work is tracked in Paca, project "GeoTIFF Viewer" (tickets `GEO-…`), with the `paca` MCP tools.
 
-- Before you start work, find its task and set it to In Progress. If there is none, create it. A small fix without a plan needs no task.
-- When a design starts, add an epic for it, because its documents need the ID. When the owner approves the plan, add one item for each task of the plan. Look for existing tasks first.
-- The documents of an epic are in `docs/<epic ID>/`, with a subfolder for each ticket. The skill build-plan has the rule for their names.
-- Set a task to Done only when its work is merged into `main`. Set an epic to Done when all its items are Done.
-- When a decision changes the work, correct the task too.
+**Every change needs a ticket**, also a small fix and work that is added later. Only a question or a check that changes nothing needs none.
+
+For a new idea of the user that needs a plan, in this order:
+
+1. Create an epic. Its ID names the documents.
+2. Write the design (the spec). Wait for approval, then update the epic to match it.
+3. Propose a plan that defines the tickets: title, type, description and acceptance criteria. Wait for approval.
+4. Create these tickets in Paca, under the epic. Only then start to build.
+5. Set a ticket to In Progress when its work starts, and to Done when its work is merged into `main`. Set an epic to Done when all its tickets are Done.
+
+Rules:
+
+- **Small fix that needs no plan:** write no design and no plan, and create no epic. Create a ticket to log it, with a short description and acceptance criteria, then make the fix. Put it under the epic that it belongs to, or under none if no epic fits.
+- **Additional work:** if the user asks for it, create a ticket before you start. If you or an agent found it, propose the ticket and wait. Put it under the epic that it belongs to, and set that epic back to In Progress if it was Done. If no epic fits and it is not a small fix, ask the user. A fix that a ticket needs to meet its own criteria belongs to that ticket.
+- Look for an existing ticket before you create one. When a decision changes the work, correct the ticket too.
+- The documents are in `docs/<epic ID>/`, with a subfolder for each ticket. The skill build-plan has the rule for their names.
 - Only the session that leads the work changes the board, not the agents that it starts.
-- The board shows progress. It is not a source of truth. If Paca cannot be reached, continue and tell the owner.
+- The board shows progress. It is not a source of truth. If Paca cannot be reached, tell the user and ask before you continue.
