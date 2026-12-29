@@ -37,3 +37,22 @@ Three new fields in the fake `Images` of `ImageView.test.tsx`, `ImagesTab.test.t
 - The look in a browser: the notice is not on the screen before tasks 3 and 4. This includes the height above the credit, long names, narrow windows and scrolling of a high stack. Task 5 checks these.
 - As only the messages take the pointer, a high stack scrolls with the wheel or a finger on a message, or with the keyboard. Its scroll bar probably cannot be dragged.
 - No backend checks: only `web/` changed.
+
+## Fixes after review
+
+Two tests added to `useImages.test.tsx`. No code changed.
+
+- `keeps the failure of another image`: two images with a failed download. Dismissing one, saving one again and deleting one each leave the other.
+- `keeps the failure of a download when an upload starts`.
+
+The code was already right, so both passed at once: `Tests 25 passed (25)`. Each breakage was then made in `useImages.ts` for one run of that test file, and the file was restored:
+
+| Breakage | Result | Failed test |
+| --- | --- | --- |
+| `addFailure` filters by `kind` only | 1 failed, 24 passed | `keeps the failure of another image` |
+| `dismissFailure` filters by `kind` only | 1 failed, 24 passed | `keeps the failure of another image` |
+| `download` wrapper without `f.id === image.id` | 1 failed, 24 passed | `keeps the failure of another image` |
+| `remove` without `f.id === id` | 1 failed, 24 passed | `keeps the failure of another image` |
+| `dismissFailures()` in `startUpload` | 1 failed, 24 passed | `keeps the failure of a download when an upload starts` |
+
+After that, `git diff` of `useImages.ts` was empty. `npm test`: `Tests 407 passed (407)`. `npm run lint` and `npm run build`: exit 0.

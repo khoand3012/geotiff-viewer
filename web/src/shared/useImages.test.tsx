@@ -346,6 +346,47 @@ describe('failures', () => {
     expect(result.current.failures).toEqual([])
   })
 
+  it('keeps the failure of another image', async () => {
+    const two = [record('1', 'old.tif'), record('2', 'two.tif')]
+    fetchMock.mockImplementation(async (url) =>
+      url === '/api/config' ? json(200, { max_file_bytes: 5_000_000 }) : json(200, two),
+    )
+    const result = await start()
+    const second = {
+      kind: 'download',
+      id: '2',
+      name: 'two.tif',
+      text: 'two.tif could not be downloaded. Please try again.',
+    }
+    const failSecond = async () => {
+      vi.mocked(saveImage).mockResolvedValueOnce('failed')
+      await act(async () => void (await result.current.download(result.current.images[1])))
+    }
+    await startDownload(result)()
+    await failSecond()
+    expect(result.current.failures).toEqual([downloadFailure, second])
+
+    act(() => result.current.dismissFailure(result.current.failures[0]))
+    expect(result.current.failures).toEqual([second])
+
+    await startDownload(result)()
+    const end = startDownload(result) // saves the first image again
+    expect(result.current.failures).toEqual([second])
+
+    await end()
+    await removeFirst(result)
+    expect(result.current.failures).toEqual([second])
+  })
+
+  it('keeps the failure of a download when an upload starts', async () => {
+    const result = await start()
+    await startDownload(result)()
+
+    act(() => void result.current.startUpload(tiff()))
+
+    expect(result.current.failures).toEqual([downloadFailure])
+  })
+
   it('dismisses one, one kind, or all', async () => {
     const result = await start()
     const both = async () => {
