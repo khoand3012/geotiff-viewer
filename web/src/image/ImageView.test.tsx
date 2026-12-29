@@ -123,6 +123,9 @@ function fakeImages(more: Partial<Images> = {}): Images {
     remove: vi.fn(async () => true),
     downloads: new Map(),
     download: vi.fn(),
+    failures: [],
+    dismissFailure: vi.fn(),
+    dismissFailures: vi.fn(),
     ...more,
   }
 }

@@ -116,26 +116,26 @@ dismissFailures(kind?: Failure['kind']): void // without a kind: all
 export default function FailureNotice(props: { failures: Failure[]; onClose(failure: Failure): void })
 ```
 
-- [ ] **Step 1: Write the failing tests** in `useImages.test.tsx`, with `saveImage` mocked:
+- [x] **Step 1: Write the failing tests** in `useImages.test.tsx`, with `saveImage` mocked:
   - `adds a failure for an upload that fails`: after the answer 422 with `Bad file.`, `failures` equals `[{ kind: 'upload', id: '', name: 'a.tif', text: 'a.tif could not be uploaded. Bad file.' }]`. `uploadMessage` is still `Bad file.`
   - `adds no failure for a refused file`: a wrong type, an empty file, a file that is too large, and a second upload. `failures` stays `[]`.
   - `removes the failure of the upload when a new one starts`, and `keeps it when the new file is refused`.
   - `adds a failure for a download, newest last, and removes it when that image is saved again`: the text is `old.tif could not be downloaded. Please try again.`
   - `removes the failure of a deleted image`, and `adds none when the image is deleted during the save`.
   - `dismisses one, one kind, or all`.
-- [ ] **Step 2: Run them.** `npm --prefix web test -- src/shared/useImages.test.tsx`. Expected: FAIL, `failures` is undefined.
-- [ ] **Step 3: Implement the failures in `useImages`.** At most one failure for each kind and id. `dismissFailures` returns the same list from its state change when there is nothing to remove, so that an effect that calls it cannot repeat for ever.
-- [ ] **Step 4: Run them again.** Expected: PASS.
-- [ ] **Step 5: Write the failing tests** in `FailureNotice.test.tsx`:
+- [x] **Step 2: Run them.** `npm --prefix web test -- src/shared/useImages.test.tsx`. Expected: FAIL, `failures` is undefined.
+- [x] **Step 3: Implement the failures in `useImages`.** At most one failure for each kind and id. `dismissFailures` returns the same list from its state change when there is nothing to remove, so that an effect that calls it cannot repeat for ever.
+- [x] **Step 4: Run them again.** Expected: PASS.
+- [x] **Step 5: Write the failing tests** in `FailureNotice.test.tsx`:
   - `shows nothing without a failure`: the container is empty.
   - `shows each failure as an alert, in the given order`: two `role="alert"` elements with the two texts.
   - `closes the one that was pressed`: the button `Close the message for b.tif` calls `onClose` once with that failure.
   - `does not take the focus`: `document.body` still has it after the notice appears.
-- [ ] **Step 6: Run them.** Expected: FAIL, the module does not exist.
-- [ ] **Step 7: Implement `FailureNotice`.** The layout is `fixed`, in the middle at the bottom, above the credit of the basemap, with `z-20`: below the text for a dragged file (`z-30`) and the tooltips (`z-50`). Only the messages take pointer events, not the space around them. A long name breaks (`wrap-anywhere`). The stack is at most half of the window high, and then it scrolls. Use the class `message` for the text, and `IconButton` with the icon `X` and the tooltip `Close`.
-- [ ] **Step 8: Add the new fields** to the fake `Images` of the other test files: `failures: []`, `dismissFailure: vi.fn()`, `dismissFailures: vi.fn()`.
-- [ ] **Step 9: Run all checks.** Expected: PASS.
-- [ ] **Step 10: Commit:** `feat: remember failed uploads and downloads, and add a notice for them`
+- [x] **Step 6: Run them.** Expected: FAIL, the module does not exist.
+- [x] **Step 7: Implement `FailureNotice`.** The layout is `fixed`, in the middle at the bottom, above the credit of the basemap, with `z-20`: below the text for a dragged file (`z-30`) and the tooltips (`z-50`). Only the messages take pointer events, not the space around them. A long name breaks (`wrap-anywhere`). The stack is at most half of the window high, and then it scrolls. Use the class `message` for the text, and `IconButton` with the icon `X` and the tooltip `Close`.
+- [x] **Step 8: Add the new fields** to the fake `Images` of the other test files: `failures: []`, `dismissFailure: vi.fn()`, `dismissFailures: vi.fn()`.
+- [x] **Step 9: Run all checks.** Expected: PASS.
+- [x] **Step 10: Commit:** `feat: remember failed uploads and downloads, and add a notice for them`
 
 ### Task 3: The notice in the viewer
 

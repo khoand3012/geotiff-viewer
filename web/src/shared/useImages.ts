@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, deleteImage, getConfig, listImages, uploadImage, type ImageRecord } from './api.ts'
+import { downloadFailedText } from './imageText.ts'
 import { problemWith } from './uploadRules.ts'
 import { useDownloads, type Downloads } from './useDownloads.ts'
 
@@ -11,6 +12,14 @@ const notSent =
 export interface Upload {
   file: File
   sent: number // the sent part of the file, from 0 to 1
+}
+
+// A failed upload or download that the user has not seen.
+export interface Failure {
+  kind: 'upload' | 'download'
+  id: string // of the image; empty for an upload
+  name: string // of the file
+  text: string // the whole message, with the name
 }
 
 export interface Images {
@@ -27,10 +36,14 @@ export interface Images {
   remove(image: ImageRecord): Promise<boolean> // asks first; true when it is gone
   downloads: Downloads['downloads']
   download: Downloads['download']
+  failures: Failure[] // not seen yet, newest last
+  dismissFailure(failure: Failure): void
+  dismissFailures(kind?: Failure['kind']): void // without a kind: all
 }
 
-// The list of images, the one upload and the downloads. It belongs to a page, so
-// that they go on when the part that started them disappears.
+// The list of images, the one upload, the downloads and their failures. It
+// belongs to a page, so that they go on when the part that started them
+// disappears.
 export function useImages(): Images {
   const [images, setImages] = useState<ImageRecord[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -41,7 +54,32 @@ export function useImages(): Images {
   const [removeFailed, setRemoveFailed] = useState(false)
   // Two calls can come before React renders again. The state is then old.
   const uploading = useRef(false)
-  const { downloads, download, forget } = useDownloads()
+  const [failures, setFailures] = useState<Failure[]>([])
+  const { downloads, download, forget } = useDownloads(({ id, original_name: name }) =>
+    addFailure({ kind: 'download', id, name, text: downloadFailedText(name) }),
+  )
+
+  // The same list when nothing is removed: an effect that removes failures would
+  // else run for ever.
+  function removeFailures(gone: (failure: Failure) => boolean) {
+    setFailures((current) => (current.some(gone) ? current.filter((f) => !gone(f)) : current))
+  }
+
+  // At most one for each kind and image.
+  function addFailure(failure: Failure) {
+    setFailures((current) => [
+      ...current.filter((f) => f.kind !== failure.kind || f.id !== failure.id),
+      failure,
+    ])
+  }
+
+  function dismissFailure({ kind, id }: Failure) {
+    removeFailures((f) => f.kind === kind && f.id === id)
+  }
+
+  function dismissFailures(kind?: Failure['kind']) {
+    removeFailures((f) => !kind || f.kind === kind)
+  }
 
   useEffect(() => {
     listImages().then(
@@ -76,6 +114,7 @@ export function useImages(): Images {
     setUploadMessage(problem)
     if (problem) return null
 
+    dismissFailures('upload')
     uploading.current = true
     setUpload({ file, sent: 0 })
     try {
@@ -86,7 +125,10 @@ export function useImages(): Images {
       setUploadMessage((message) => (message === busy ? null : message))
       return image
     } catch (error) {
-      setUploadMessage(error instanceof ApiError && error.message ? error.message : notSent)
+      const message = error instanceof ApiError && error.message ? error.message : notSent
+      setUploadMessage(message)
+      const text = `${file.name} could not be uploaded. ${message}`
+      addFailure({ kind: 'upload', id: '', name: file.name, text })
       return null
     } finally {
       uploading.current = false
@@ -108,6 +150,8 @@ export function useImages(): Images {
     }
     setImages((current) => current.filter((i) => i.id !== id))
     forget(id)
+    // Also one that was added while the server deleted the image.
+    removeFailures((f) => f.kind === 'download' && f.id === id)
     return true
   }
 
@@ -123,6 +167,13 @@ export function useImages(): Images {
     removeFailed,
     remove,
     downloads,
-    download,
+    // Not async: nothing may be awaited before the "Save as" window.
+    download(image) {
+      removeFailures((f) => f.kind === 'download' && f.id === image.id)
+      return download(image)
+    },
+    failures,
+    dismissFailure,
+    dismissFailures,
   }
 }

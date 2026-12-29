@@ -52,6 +52,7 @@ class FakeRequest extends EventTarget {
 }
 
 beforeEach(() => {
+  vi.mocked(saveImage).mockReset()
   uploads = []
   fetchMock = vi.fn<typeof fetch>(async (url) =>
     url === '/api/config' ? json(200, { max_file_bytes: 5_000_000 }) : json(200, [record('1', 'old.tif')]),
@@ -211,5 +212,163 @@ describe('remove', () => {
     expect(gone).toBe(false)
     expect(result.current.images).toHaveLength(1)
     expect(result.current.removeFailed).toBe(true)
+  })
+})
+
+describe('failures', () => {
+  const uploadFailure = {
+    kind: 'upload',
+    id: '',
+    name: 'a.tif',
+    text: 'a.tif could not be uploaded. Bad file.',
+  }
+  const downloadFailure = {
+    kind: 'download',
+    id: '1',
+    name: 'old.tif',
+    text: 'old.tif could not be downloaded. Please try again.',
+  }
+
+  type Result = Awaited<ReturnType<typeof start>>
+
+  async function failUpload(result: Result) {
+    act(() => void result.current.startUpload(tiff()))
+    await act(async () => uploads.at(-1)!.answer(422, { error: 'Bad file.' }))
+  }
+
+  // Starts the download of the first image. The returned function ends it.
+  function startDownload(result: Result) {
+    let end!: (result: 'failed') => void
+    vi.mocked(saveImage).mockReturnValueOnce(new Promise((resolve) => (end = resolve)))
+    act(() => void result.current.download(result.current.images[0]))
+    return () => act(async () => end('failed'))
+  }
+
+  it('adds a failure for an upload that fails', async () => {
+    const result = await start()
+
+    await failUpload(result)
+
+    expect(result.current.failures).toEqual([uploadFailure])
+    expect(result.current.uploadMessage).toBe('Bad file.')
+  })
+
+  it('adds no failure for a refused file', async () => {
+    const result = await start()
+    const refused = [
+      new File(['data'], 'photo.png'),
+      new File([], 'a.tif'),
+      new File([new Uint8Array(5_000_001)], 'a.tif'),
+    ]
+    for (const file of refused) {
+      await act(async () => void (await result.current.startUpload(file)))
+      expect(result.current.failures).toEqual([])
+    }
+    act(() => void result.current.startUpload(tiff('a.tif')))
+    await act(async () => void (await result.current.startUpload(tiff('b.tif'))))
+
+    expect(result.current.uploadMessage).toBe(waitText)
+    expect(result.current.failures).toEqual([])
+  })
+
+  it('removes the failure of the upload when a new one starts', async () => {
+    const result = await start()
+    await failUpload(result)
+
+    act(() => void result.current.startUpload(tiff('b.tif')))
+
+    expect(result.current.failures).toEqual([])
+  })
+
+  it('keeps it when the new file is refused', async () => {
+    const result = await start()
+    await failUpload(result)
+
+    await act(async () => void (await result.current.startUpload(new File([], 'b.tif'))))
+
+    expect(result.current.failures).toEqual([uploadFailure])
+  })
+
+  it('adds a failure for a download, newest last, and removes it when that image is saved again', async () => {
+    const result = await start()
+    await failUpload(result)
+    const end = startDownload(result)
+
+    await end()
+    expect(result.current.failures).toEqual([uploadFailure, downloadFailure])
+
+    startDownload(result)
+    expect(result.current.failures).toEqual([uploadFailure])
+  })
+
+  async function removeFirst(result: Result, answer = new Response(null, { status: 204 })) {
+    vi.stubGlobal('confirm', () => true)
+    fetchMock.mockResolvedValueOnce(answer)
+    await act(async () => void (await result.current.remove(result.current.images[0])))
+  }
+
+  it('removes the failure of a deleted image', async () => {
+    const result = await start()
+    await failUpload(result)
+    await startDownload(result)()
+
+    await removeFirst(result)
+
+    expect(result.current.failures).toEqual([uploadFailure])
+  })
+
+  it('adds none when the image is deleted during the save', async () => {
+    const result = await start()
+    const end = startDownload(result)
+    await removeFirst(result)
+
+    await end()
+
+    expect(result.current.failures).toEqual([])
+  })
+
+  it('removes one that was added while the server deleted the image', async () => {
+    const result = await start()
+    const end = startDownload(result)
+    let answer!: (response: Response) => void
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    vi.stubGlobal('confirm', () => true)
+    let gone!: Promise<boolean>
+    act(() => void (gone = result.current.remove(result.current.images[0])))
+    await end()
+    expect(result.current.failures).toEqual([downloadFailure])
+
+    await act(async () => {
+      answer(new Response(null, { status: 204 }))
+      await gone
+    })
+
+    expect(result.current.failures).toEqual([])
+  })
+
+  it('dismisses one, one kind, or all', async () => {
+    const result = await start()
+    const both = async () => {
+      await failUpload(result)
+      await startDownload(result)()
+    }
+    await both()
+
+    act(() => result.current.dismissFailure(result.current.failures[0]))
+    expect(result.current.failures).toEqual([downloadFailure])
+
+    await both()
+    act(() => result.current.dismissFailures('download'))
+    expect(result.current.failures).toEqual([uploadFailure])
+
+    await both()
+    act(() => result.current.dismissFailures())
+    expect(result.current.failures).toEqual([])
+
+    // Nothing to remove: the same list, so that an effect cannot repeat for ever.
+    const none = result.current.failures
+    act(() => result.current.dismissFailures())
+    act(() => result.current.dismissFailures('upload'))
+    expect(result.current.failures).toBe(none)
   })
 })
