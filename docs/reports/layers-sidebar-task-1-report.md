@@ -105,3 +105,41 @@ Results, `CGO_ENABLED=0`:
 - `commands.golden`: no change in this commit. From the start of the task, it only gained lines in `no CRS: PrepareMap`.
 
 Not checked: frontend (not changed), a running server, QGIS.
+
+## Fixes after review: the findings of the task review
+
+### A CRS in degrees without a position
+
+Now never drawn, whatever its size. `inDegrees` in `raster/info.go` decides it from the WKT, before any warp: `GEOGCRS`, `GEODCRS` or `GEOGCS`, and no `PROJCRS` or `PROJCS`. `no_crs` and `local_crs` did not change.
+
+Before the code, `TestPrepareMapDegreesWithoutPosition`:
+
+```
+FAIL EPSG:4326 80x80       {Placed:true Reason:no_position ...}
+FAIL EPSG:4326 300x80      {Placed:true Reason:no_position ...}
+FAIL EPSG:4326+5773 80x80  {Placed:true Reason:no_position CRS:WGS 84 + EGM96 height ...}
+PASS EPSG:32651+5773
+```
+
+### No test for the CRS of the points in the level files
+
+New test: `TestTile/local CRS, control points, no colour table`, with `checkSameColour`. With `how.setPoints(level)` removed for a moment:
+
+```
+tile_test.go:341: Tile(17, 65541, 65521) error: gdalwarp: ... ERROR 6: Cannot find coordinate operations ...
+--- FAIL: TestTile/local_CRS,_control_points,_no_colour_table
+```
+
+With the call back: `ok`.
+
+### Degrees without a CRS (minor)
+
+The tile test now asks for an opaque pixel with the colour of the preview. It passed at once: the code was right.
+
+### `assign` and `setPoints` on `expanded-K.vrt`
+
+Redundant, and removed. The level file is made from `expanded-K.vrt` and then gets its own CRS, corners and points. Only the pixels of `expanded-K.vrt` are read. The brief named these files too; the review asked for this decision.
+
+### Results, `CGO_ENABLED=0`
+
+`go test ./...`: only `TestMap/not_placed` and `TestTiles/not_placed` in `internal/api` fail (Task 2). All other packages pass. `go vet ./...` and `gofmt -l cmd internal`: no output. `commands.golden` did not change.

@@ -1,6 +1,7 @@
 package raster
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -125,13 +126,18 @@ type placing struct {
 
 // placingOf places an image without a position as QGIS does: its numbers are
 // metres on the map, or, when it has a CRS, its pixel numbers are coordinates of
-// that CRS. So the image has a source and also keeps its reason.
+// that CRS. So the image has a source and also keeps its reason. With a CRS in
+// degrees, pixel numbers give a shape without meaning, so there is no source.
 func placingOf(meta gdal.Info, info domain.Info) placing {
 	how := placing{source: info.Source}
 	switch info.Reason {
 	case domain.ReasonNoCRS, domain.ReasonLocalCRS:
 		how.crs = gdal.WebMercator
 	case domain.ReasonNoPosition:
+		// The CRS of the control points counts when the file has no other.
+		if inDegrees(cmp.Or(meta.WKT, meta.ControlWKT)) {
+			return how
+		}
 	default:
 		return how
 	}
@@ -285,7 +291,8 @@ func (r Renderer) centrePixelWidth(ctx context.Context, in gdal.Input, info doma
 }
 
 // writeVRTs writes the level files and base.vrt in tmp, which becomes the map
-// folder. It returns the number of levels. Every file has the position of how.
+// folder. It returns the number of levels. Each level and base.vrt have the
+// position of how.
 func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info domain.Info, how placing) (int, error) {
 	data, err := os.ReadFile(filepath.Join(dir, displayFile))
 	if err != nil {
@@ -328,13 +335,11 @@ func (r Renderer) writeVRTs(ctx context.Context, src, dir, tmp string, info doma
 			from := filepath.Join(tmp, source)
 			expand := expanded(gdal.VRT, d.Bands[0])
 			expand.Size = size
-			if err := r.gdal().Translate(ctx, upload(src), from, how.assign(expand)); err != nil {
+			// The position of this file does not count: the level file gets its own.
+			if err := r.gdal().Translate(ctx, upload(src), from, expand); err != nil {
 				return 0, err
 			}
 			if err := gdal.SetVRTSource(from, original); err != nil {
-				return 0, err
-			}
-			if err := how.setPoints(from); err != nil {
 				return 0, err
 			}
 			options = gdal.TranslateOptions{Bands: pictureBands(expandedBands)}

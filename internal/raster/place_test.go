@@ -444,6 +444,34 @@ func TestPrepareMapOldFolder(t *testing.T) {
 	})
 }
 
+// Pixel numbers as degrees give a shape without meaning. A small image would
+// fit on the map, and is not drawn either.
+func TestPrepareMapDegreesWithoutPosition(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ crs, width, height string }{
+		{"EPSG:4326", "80", "80"},
+		{"EPSG:4326", "300", "80"},
+		{"EPSG:4326+5773", "80", "80"}, // with a height system
+	} {
+		t.Run(tt.crs+" "+tt.width+"x"+tt.height, func(t *testing.T) {
+			t.Parallel()
+			got, _ := place(t, translate(t, "scene_a_no_crs.tif", "-a_srs", tt.crs, "-outsize", tt.width, tt.height))
+			if want := (domain.Placement{Reason: domain.ReasonNoPosition}); got != want {
+				t.Errorf("PrepareMap() = %+v, want %+v", got, want)
+			}
+		})
+	}
+
+	// A projected CRS with a height system is in metres.
+	t.Run("EPSG:32651+5773", func(t *testing.T) {
+		t.Parallel()
+		got, _ := place(t, located(t, "EPSG:32651+5773", ""))
+		if !got.Placed || got.Reason != domain.ReasonNoPosition {
+			t.Errorf("PrepareMap() = %+v, want placed, reason no_position", got)
+		}
+	})
+}
+
 // cancelledInWork is a context that is cancelled from the moment PrepareMap
 // has made its temporary folder in dir. A command that starts then is stopped.
 type cancelledInWork struct {

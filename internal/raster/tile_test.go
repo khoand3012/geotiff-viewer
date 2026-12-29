@@ -290,12 +290,13 @@ func TestTile(t *testing.T) {
 		if !p.Placed {
 			t.Fatalf("PrepareMap() = %+v, want placed", p)
 		}
-		path, _, _ := tileAt(t, dir, p, 32, (p.Extent[0]+p.Extent[2])/2, (p.Extent[1]+p.Extent[3])/2)
-		data := rawPixels(t, path)
-		if len(data) == 4*domain.TileSize*domain.TileSize &&
-			bytes.Equal(data[3*domain.TileSize*domain.TileSize:], make([]byte, domain.TileSize*domain.TileSize)) {
-			t.Error("the tile is completely transparent")
+		// The preview has the size of the image.
+		mx, my := p.Extent[0]+240*p.Resolution, p.Extent[3]-240*p.Resolution
+		path, col, row := tileAt(t, dir, p, 32, mx, my)
+		if got := pixel(t, path, col, row); len(got) == 4 && got[3] != 255 {
+			t.Errorf("pixel = %v, want opaque", got)
 		}
+		checkSameColour(t, path, col, row, filepath.Join(dir, "preview.webp"), 240, 240)
 	})
 
 	// The points of each level need the CRS of the map, or GDAL cannot warp it.
@@ -326,6 +327,19 @@ func TestTile(t *testing.T) {
 		if !used["level-0.vrt"] || !used["level-1.vrt"] {
 			t.Errorf("tiles used %v, want both levels", used)
 		}
+	})
+
+	// Without a colour table, the level files read the upload itself.
+	t.Run("local CRS, control points, no colour table", func(t *testing.T) {
+		t.Parallel()
+		src := translate(t, "scene_a_no_crs.tif", append([]string{"-a_srs", localCRS}, sitePoints()...)...)
+		p, dir := place(t, src)
+		if !p.Placed || p.Source != domain.SourceControlPoints {
+			t.Fatalf("PrepareMap() = %+v, want placed by control points", p)
+		}
+		// Pixel (240, 240).
+		path, col, row := tileAt(t, dir, p, p.MaxZoom, 1600, 4400)
+		checkSameColour(t, path, col, row, filepath.Join(dir, "preview.webp"), 240, 240)
 	})
 
 	t.Run("far from the image", func(t *testing.T) {

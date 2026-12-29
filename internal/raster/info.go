@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 
 	"geotiff-viewer/internal/domain"
@@ -64,6 +65,15 @@ func crsName(wkt string) *string {
 		return nil
 	}
 	return &m[1]
+}
+
+// inDegrees says that the horizontal positions of a CRS are angles. The CRS can
+// be inside a compound or bound CRS. A projected CRS has a CRS in degrees inside.
+func inDegrees(wkt string) bool {
+	has := func(keywords ...string) bool {
+		return slices.ContainsFunc(keywords, func(k string) bool { return strings.Contains(wkt, k+"[") })
+	}
+	return has("GEOGCRS", "GEODCRS", "GEOGCS") && !has("PROJCRS", "PROJCS")
 }
 
 // isLocal says that a CRS has no relation to the earth.
