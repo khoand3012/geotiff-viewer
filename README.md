@@ -119,7 +119,7 @@ docker run --rm --init --name geotiff-viewer-backup --network none -v geotiff-vi
 set -eu
 [ -f /data/viewer.db ] && find /data/images -name original.tif | grep -q . || { echo STOP: the volume has no database or no image. Nothing was changed. >&2; exit 1; }
 cd /backup
-tar -C /data --exclude=./viewer.db -cf new.tar .
+tar -C /data --exclude=./viewer.db --exclude=./restore.tmp --exclude=./copy.tmp -cf new.tar .
 tar -C /data -rf new.tar ./viewer.db
 [ ! -f geotiff-viewer.tar ] || mv geotiff-viewer.tar geotiff-viewer-older.tar
 mv new.tar geotiff-viewer.tar
@@ -147,6 +147,7 @@ stop() { echo STOP: $* >&2; exit 1; }
 [ -f /backup/geotiff-viewer.tar ] || stop there is no file backup/geotiff-viewer.tar. Nothing was changed.
 cat /backup/geotiff-viewer.tar | tar -t > /tmp/list || stop the backup file is broken. Nothing was changed.
 tail -n 1 /tmp/list | grep -qx ./viewer.db || stop the backup file is not complete. Nothing was changed.
+grep -q /original.tif$ /tmp/list || stop the backup file has no image. Nothing was changed.
 cd /data
 rm -rf viewer.db viewer.db-journal images copy.tmp restore.tmp
 echo OK
@@ -164,6 +165,7 @@ stop() { echo STOP: $* >&2; exit 1; }
 rm -rf viewer.db-journal images restore.tmp
 mkdir restore.tmp
 tar -C restore.tmp -xf /backup/geotiff-viewer.tar || stop the restore failed. See the message above.
+rm -rf restore.tmp/restore.tmp restore.tmp/copy.tmp
 find restore.tmp -mindepth 1 -maxdepth 1 ! -name viewer.db -exec mv -t . {} +
 mv restore.tmp/viewer.db .
 rmdir restore.tmp
@@ -172,7 +174,7 @@ echo DONE
 '
 ```
 
-If it stops before `DONE`, run it again. If it says that the volume has a database, the app was started in between: run the check again, then this command.
+After `DONE`, start the app. If it stops before `DONE`, run it again. If it says that the volume has a database, the app was started in between: stop it with `docker compose stop`, run the check again, then this command.
 
 To restore the older backup, move `geotiff-viewer.tar` to another folder and give `geotiff-viewer-older.tar` its name.
 

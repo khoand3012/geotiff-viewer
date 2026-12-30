@@ -105,3 +105,26 @@ Tries: the same setup as in step 2, with the blocks taken from the two documents
 All `geo49copy*` objects were removed by name. Only documents changed, so no tests of the code were run.
 
 Not checked: pasting into an interactive window (standard input was used), a failing `docker compose stop`, Ctrl+C during a backup or a restore (`docker kill` was used).
+
+## Fixes after the second review
+
+From f5341f7. Only the backup section of `README.md` and this report changed.
+
+| Finding | Fix |
+| --- | --- |
+| N1: an archive with `restore.tmp` made every restore fail, after the delete | The backup leaves out `./restore.tmp` and `./copy.tmp`. The restore removes `restore.tmp/restore.tmp` and `restore.tmp/copy.tmp` after it extracted, for archives that have them already |
+| N2: "run the check again" while the app runs | The text says to stop the app first, and to start it after `DONE` |
+| N3: an archive without images passed the check | The check wants a line that ends with `/original.tif`, before the delete |
+
+Tries, in PowerShell 5.1 and in Git Bash, with the blocks taken from `README.md`:
+
+| Case | Result |
+| --- | --- |
+| Restore killed, app started, upload, backup, check, restore | Only `restore.tmp` after the kill. No `.tmp` entry in the new archive. `OK`, `DONE`, no `.tmp` folder left, the app lists the uploaded image |
+| An archive made the old way, with `restore.tmp`, `restore.tmp/restore.tmp` and `copy.tmp` | `OK`, `DONE`; the volume has only `images`, `viewer.db` and its journal |
+| An archive with only `./viewer.db` | `STOP: the backup file has no image`, the volume unchanged |
+| Normal backup and restore | `DONE`, `OK`, `DONE`; same files as before |
+
+A first run of the first case failed to upload: the test gave `curl` a path that it could not read. The backup then said `STOP` (no image) and kept the earlier file. It was run again with the right path.
+
+All `geo49copy*` objects were removed by name. Only documents changed, so no tests of the code were run.
