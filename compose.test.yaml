@@ -1,0 +1,56 @@
+# The Go checks on Linux with GDAL: "make test", or
+#   docker compose -f compose.test.yaml run --rm --build go
+name: geotiff-viewer-test
+
+services:
+  go:
+    build:
+      context: .
+      target: checks
+    # So that Ctrl+C stops the checks.
+    init: true
+    # Only what the checks read, so that data/ and .env are not in the container.
+    volumes:
+      - ./cmd:/src/cmd:ro
+      - ./internal:/src/internal:ro
+      - ./testdata:/src/testdata:ro
+      # A Go test compares its colour ramps with those of the pages.
+      - ./web/src:/src/web/src:ro
+      - ./go.mod:/src/go.mod:ro
+      - ./go.sum:/src/go.sum:ro
+      - ./.env.example:/src/.env.example:ro
+      - modules:/go/pkg/mod
+      - build-cache:/cache/go-build
+    # The checks run at the same time. Each writes to a file, so that its output
+    # stays in one piece. "$$" is a "$" for the shell. -count=1: Go does not see
+    # that GDAL changed, and would show old results as "(cached)".
+    command:
+      - sh
+      - -c
+      - |
+        gofmt -l cmd internal >/tmp/gofmt 2>&1 & gofmt=$$!
+        go vet ./... >/tmp/vet 2>&1 & vet=$$!
+        go test -count=1 ./... >/tmp/test 2>&1 & tests=$$!
+
+        failed=
+        report() { # name, then 0 when it passed
+          echo "== $$1"
+          cat "/tmp/$$1"
+          if [ "$$2" != 0 ]; then failed="$$failed $$1"; fi
+        }
+        wait $$gofmt; status=$$?
+        # gofmt -l ends with 0 also when it names files.
+        if [ -s /tmp/gofmt ]; then status=1; fi
+        report gofmt $$status
+        wait $$vet; report vet $$?
+        wait $$tests; report test $$?
+
+        if [ -n "$$failed" ]; then
+          echo "FAILED:$$failed"
+          exit 1
+        fi
+        echo "All checks passed."
+
+volumes:
+  modules:
+  build-cache:

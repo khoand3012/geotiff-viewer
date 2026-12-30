@@ -69,13 +69,13 @@ All are under the epic GEO-49.
 
 **Produces:** the stage `checks` and the user `10001:10001`, which task 2 uses too.
 
-- [ ] **Step 1:** Write the stage `checks`: the GDAL image, `/usr/local/go` copied from `golang:1.27.5`, a user with the number 10001, and folders of this user for the Go caches. `CGO_ENABLED=0`.
-- [ ] **Step 2:** Write `compose.test.yaml` (`name: geotiff-viewer-test`, service `go`): the project read-only at `/src`, and named volumes for the two caches. Its command runs all three checks, also when an earlier one fails, and ends with an error if one failed. `gofmt -l` always ends with 0, so its output must be tested.
-- [ ] **Step 3:** Run it: `docker compose -f compose.test.yaml run --rm --build go`. **Expected:** exactly `TestCancelWhileToolRuns`, `TestTimeLimitWhileToolRuns` and `TestCheckEachTool` fail.
-- [ ] **Step 4:** Correct these tests: the fake tools have no file extension. Run again: PASS.
-- [ ] **Step 5:** Remove `renameRetry`, `renameWaits` and `rename_test.go` (`PrepareDisplay` uses `os.Rename`), `wsaeAddrInUse`, and the `runtime.GOOS == "windows"` part of `TestDisplayLimitFolderInUse`. That test must now expect what Linux does: the folder in use is removed at once, and ten are left. Correct the NaN comment in `statistics.go`; its code stays.
-- [ ] **Step 6:** Add `make test`. Check that the command gives an error for a wrong format, a `go vet` finding and a failing test, one after the other, and undo each.
-- [ ] **Step 7:** Run all. **Commit:** `test: run the Go checks on Linux in Docker`
+- [x] **Step 1:** Write the stage `checks`: the GDAL image, `/usr/local/go` copied from `golang:1.27.5`, a user with the number 10001, and folders of this user for the Go caches. `CGO_ENABLED=0`.
+- [x] **Step 2:** Write `compose.test.yaml` (`name: geotiff-viewer-test`, service `go`): the project read-only at `/src`, and named volumes for the two caches. Its command runs all three checks, also when an earlier one fails, and ends with an error if one failed. `gofmt -l` always ends with 0, so its output must be tested.
+- [x] **Step 3:** Run it: `docker compose -f compose.test.yaml run --rm --build go`. **Expected:** exactly `TestCancelWhileToolRuns`, `TestTimeLimitWhileToolRuns` and `TestCheckEachTool` fail.
+- [x] **Step 4:** Correct these tests: the fake tools have no file extension. Run again: PASS.
+- [x] **Step 5:** Remove `renameRetry`, `renameWaits` and `rename_test.go` (`PrepareDisplay` uses `os.Rename`), `wsaeAddrInUse`, and the `runtime.GOOS == "windows"` part of `TestDisplayLimitFolderInUse`. That test must now expect what Linux does: the folder in use is removed at once, and ten are left. Correct the NaN comment in `statistics.go`; its code stays.
+- [x] **Step 6:** Add `make test`. Check that the command gives an error for a wrong format, a `go vet` finding and a failing test, one after the other, and undo each.
+- [x] **Step 7:** Run all. **Commit:** `test: run the Go checks on Linux in Docker`
 
 ### Task 2 (GEO-51): Start the app with only Docker
 

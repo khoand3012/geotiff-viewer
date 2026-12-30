@@ -22,10 +22,6 @@ import (
 
 const readHeaderTimeout = 10 * time.Second
 
-// wsaeAddrInUse is the Windows error for an address that is in use. On Windows
-// it does not match syscall.EADDRINUSE.
-const wsaeAddrInUse = syscall.Errno(10048)
-
 func main() {
 	cfg, err := config.Load(".env")
 	if err != nil {
@@ -47,7 +43,7 @@ func main() {
 	}
 
 	listener, err := net.Listen("tcp", cfg.Addr)
-	if errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, wsaeAddrInUse) {
+	if errors.Is(err, syscall.EADDRINUSE) {
 		fail("The address " + cfg.Addr + " is already in use. Is the server already running?")
 	}
 	if err != nil {

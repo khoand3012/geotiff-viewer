@@ -105,7 +105,7 @@ func (c Client) statistics(ctx context.Context, in Input) (s Statistics, ok, fin
 	}
 	var values [4]float64
 	for i, name := range []string{"MINIMUM", "MAXIMUM", "MEAN", "STDDEV"} {
-		// On Windows GDAL writes NaN as "-nan(ind)", which does not parse.
+		// GDAL can write NaN or infinity, which are not usable numbers.
 		v, err := strconv.ParseFloat(items["STATISTICS_"+name], 64)
 		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 			return Statistics{}, true, false, nil

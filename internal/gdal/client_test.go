@@ -43,7 +43,7 @@ func fakeGDALInfo(t *testing.T) (started string) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "gdalinfo"+filepath.Ext(self)), program, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "gdalinfo"), program, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	started = filepath.Join(dir, "started")
@@ -269,10 +269,6 @@ func TestCheck(t *testing.T) {
 
 // Check names each tool that is missing, in turn.
 func TestCheckEachTool(t *testing.T) {
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	for _, tool := range []string{"gdalinfo", "gdal_translate", "gdalwarp", "gdaltransform", "gdaldem"} {
@@ -281,7 +277,7 @@ func TestCheckEachTool(t *testing.T) {
 			t.Errorf("Check() = %v, want an error that names %s", err, tool)
 		}
 		// Check only looks for the file, so it can be empty.
-		if err := os.WriteFile(filepath.Join(dir, tool+filepath.Ext(self)), nil, 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, tool), nil, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

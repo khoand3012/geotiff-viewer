@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -324,7 +323,8 @@ func TestDisplayLimit(t *testing.T) {
 	}
 }
 
-// Windows cannot rename a folder that has an open file, as when GDAL reads it.
+// Linux renames and removes a folder also while one of its files is open, as
+// when GDAL reads it.
 func TestDisplayLimitFolderInUse(t *testing.T) {
 	s := shownService(t, &fakeRenderer{})
 	tenDisplays(t, s)
@@ -340,12 +340,10 @@ func TestDisplayLimitFolderInUse(t *testing.T) {
 	defer file.Close()
 
 	show(t, s, grey(11))
-	if runtime.GOOS == "windows" {
-		if got := displayNames(t, s); !slices.Equal(got, keys(1, 11)) {
-			t.Errorf("folders = %v, want all 11", got)
-		}
+	if got := displayNames(t, s); len(got) != 10 || slices.Contains(got, grey(3).Key()) {
+		t.Errorf("folders = %v, want 10 without display 3", got)
 	}
-	// The next new display removes it, and one more.
+	// The limit holds for the next new display too.
 	file.Close()
 	show(t, s, grey(12))
 	if got := displayNames(t, s); len(got) != 10 || slices.Contains(got, grey(3).Key()) {
