@@ -112,3 +112,33 @@ All test containers, the network, both volumes and the image `geo57test-viewer` 
 ## Proposed tickets
 
 None.
+
+## Addition before the review: the database checks the password too
+
+Decided by the lead, for concern 2, which is now closed. The sections above show the state of the first commit.
+
+- `compose.yaml`: the `command` of `database` checks the password, then `exec docker-entrypoint.sh postgres`. Only `a-z`, `A-Z` and `0-9`, tested with `LC_ALL=C` in a subshell. Same message as the server, without the password.
+- `.env.example`: the comment says that other characters are refused or cut. Concern 1 stays as it is, by the decision of the lead.
+
+Test server `geo57test`, new volumes, `docker compose up --build -d`:
+
+| `POSTGRES_PASSWORD` in `.env` | Result | Files in the database volume |
+| --- | --- | --- |
+| `with space` | exit 1 | none |
+| `'a$b'` | exit 1 | none |
+| `ü` | exit 1 | none |
+
+```
+dependency failed to start: container geo57test-database-1 exited (1)
+database-1  | POSTGRES_PASSWORD must have only letters (a-z, A-Z) and digits, and at least one.
+```
+
+A `docker compose up` in the foreground, as `make` does, shows the message too. After `up -d`, it is in `docker compose logs database`.
+
+Then `testonly` on the same volume: both containers started, the list answered 200. PID 1 of `database` is `postgres`, without `LC_ALL`, and the server encoding is `UTF8`.
+
+`docker compose stop`: `database exit 0`, log `database system is shut down`, no `postmaster.pid` in the volume.
+
+All test containers, the network, both volumes and the image `geo57test-viewer` were removed by name.
+
+Not run: `make test`, because no Go file changed. The viewer now refuses a wrong password only when it starts without this check, so its message is covered by the Go tests alone.

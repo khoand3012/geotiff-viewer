@@ -43,6 +43,18 @@ services:
       POSTGRES_USER: viewer
       POSTGRES_DB: viewer
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env, see .env.example}"
+    # The server checks the password too, but a new database would have it before
+    # that. So it is checked here, before PostgreSQL makes its folder. The
+    # subshell keeps LC_ALL=C, which makes the ranges exact, away from PostgreSQL.
+    command:
+      - sh
+      - -c
+      - |
+        if (LC_ALL=C; case "$$POSTGRES_PASSWORD" in ""|*[!a-zA-Z0-9]*) exit 1 ;; esac); then
+          exec docker-entrypoint.sh postgres
+        fi
+        echo "POSTGRES_PASSWORD must have only letters (a-z, A-Z) and digits, and at least one." >&2
+        exit 1
     volumes:
       - database:/var/lib/postgresql
     # -h: at the first start, PostgreSQL runs for a moment without the network.
