@@ -141,4 +141,4 @@ Then `testonly` on the same volume: both containers started, the list answered 2
 
 All test containers, the network, both volumes and the image `geo57test-viewer` were removed by name.
 
-Not run: `make test`, because no Go file changed. The viewer now refuses a wrong password only when it starts without this check, so its message is covered by the Go tests alone.
+Not run: `make test`, because no Go file changed. With Compose, the database now refuses such a password first, so only the Go tests check the same message of the server.
