@@ -8,7 +8,20 @@ services:
     build: .
     # ADDR is the address on this computer. In the container, the server listens
     # on all addresses, see the Dockerfile.
-    ports: ["${ADDR:?Copy .env.example to .env first}:8080"]
+    ports: ["${ADDR:?Copy .env.example to .env first, and set ADDR in it}:8080"]
+    # Docker publishes an ADDR without a host, such as 8080 or :8080, on all
+    # addresses and says nothing. There is no login, so the server must not start
+    # then. Compose cannot test the text of a variable, so the container does.
+    environment: { PUBLISHED_ADDR: "${ADDR:-}" }
+    command:
+      - sh
+      - -c
+      - |
+        case "$$PUBLISHED_ADDR" in
+          ?*:*) exec /app/server ;;
+        esac
+        echo "ADDR must be an IP address and a port, such as 127.0.0.1:8080. For the whole network, write 0.0.0.0:8080." >&2
+        exit 1
     volumes:
       - data:/data
       - { type: bind, source: .env, target: /app/.env, read_only: true }

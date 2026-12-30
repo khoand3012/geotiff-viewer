@@ -56,10 +56,33 @@ A synthetic GeoTIFF of 10980 x 10980 x 3 (361,747,452 bytes): upload 201 in 1.8 
 ## For the lead to decide
 
 1. **`.env` missing, but `ADDR` set in the shell:** the check of compose passes, Docker makes a folder `.env`, and the server stops. Tried `bind: { create_host_path: false }`: no effect here; Docker Desktop makes a missing source also with `docker run --mount`. Not kept. Suggestion: accept it, as it needs both a missing file and the variable.
-2. **`ADDR=:8080`** publishes without an address (all addresses, as the server does today). The plan says "Never publish a port without an address". Compose cannot test the text of a variable. `0.0.0.0:8080` and `[::1]:8080` work as expected.
+2. **Corrected after the review.** `ADDR=:8080`, `8080` and a range such as `8000-8098` published on all addresses without a message. The first report named only `:8080` and said that Compose cannot solve it. The container can: see "Fixes after the review".
 3. **`ADDR=localhost:8080`** worked before and now fails: `invalid IP address: localhost`. Said in `.env.example`.
 4. **`.env` without an `ADDR` line** had the default before. Now it stops with `Copy .env.example to .env first`. This follows from the line of the brief.
 5. **Commit lines:** the first commit has `Claude Opus 5.6`, as in the task message. The second has `Claude Sonnet 5.6`, the model that did the work, as the session asks.
+
+## Fixes after the review
+
+- **An address without a host is refused.** `compose.yaml` gives `ADDR` to the container as `PUBLISHED_ADDR`. Without `host:port` in it, the container prints `ADDR must be an IP address and a port, ...` and ends with exit 1. Else `exec` starts the server, which stays process 1. The server did not change.
+- **Message without `ADDR`:** `Copy .env.example to .env first, and set ADDR in it`. This replaces the text in point 4 and in the table above. `"${ADDR:-}"` in `environment` keeps a warning of Compose out of the output.
+- `.env.example`: only this file sets the settings, except `ADDR`. `.dockerignore`: one comment line.
+- The `.env` folder of point 1 goes into the README (task 4). Nothing built for it.
+
+Checked in a new copy:
+
+| Case | Result |
+| --- | --- |
+| `ADDR=8097`, `:8097`, `8097-8097` | The message, `Exited (1)`, then `curl` gets no connection and nothing listens |
+| `ADDR=localhost:8097`, `8097:8097` | Docker refuses: `invalid IP address` |
+| The test of the text, in a container without ports | Starts with `127.0.0.1:8099`, `0.0.0.0:8099`, `[::1]:8099`; refuses `:8099`, `8099`, `8000-8098`, empty |
+| Normal start | `127.0.0.1:8099`, `/app/server` is process 1 as user 10001, upload 201, download the same |
+| Stop, Ctrl+C on `make` | 0.6 s; 1.0 s |
+| No `.env`; `.env` without `ADDR` | The new message, exit not 0, no `.env` made |
+| Empty `BASEMAP_URL` | No basemap. With `BASEMAP_URL` set in the shell too: still none. Empty in the shell, set in `.env`: the value of `.env` |
+
+`make test`: exit 0, `All checks passed.`
+
+**Known limit:** Docker opens the port before the container checks the address. So the port is open until the container ends, but no server listens. In one of the runs with `:8097`, a request just after the end still got a connection with an empty reply. It was gone in the next four runs.
 
 ## Not checked
 

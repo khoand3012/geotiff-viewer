@@ -1,4 +1,5 @@
 # Send Docker only what the stages copy. data/ is large and .env is private.
+# A new file or folder that the build needs must be added here.
 *
 !cmd
 !internal
