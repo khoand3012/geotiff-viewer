@@ -9,10 +9,16 @@ services:
     # ADDR is the address on this computer. In the container, the server listens
     # on all addresses, see the Dockerfile.
     ports: ["${ADDR:?Copy .env.example to .env first, and set ADDR in it}:8080"]
+    depends_on:
+      database: { condition: service_healthy }
     # Docker publishes an ADDR without a host, such as 8080, :8080 or []:8080, on all
     # addresses and says nothing. There is no login, so the server must not start
     # then. Compose cannot test the text of a variable, so the container does.
-    environment: { PUBLISHED_ADDR: "${ADDR:-}" }
+    # The password is here too, so that both containers have the same value, also
+    # when a variable of the shell wins over .env.
+    environment:
+      PUBLISHED_ADDR: "${ADDR:-}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-}"
     command:
       - sh
       - -c
@@ -29,7 +35,27 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
 
+  # No ports: only the app talks to PostgreSQL.
+  database:
+    image: postgres:18.7
+    user: postgres
+    environment:
+      POSTGRES_USER: viewer
+      POSTGRES_DB: viewer
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env, see .env.example}"
+    volumes:
+      - database:/var/lib/postgresql
+    # -h: at the first start, PostgreSQL runs for a moment without the network.
+    # It must not count as ready then.
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, viewer]
+      interval: 2s
+      retries: 30
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
 volumes:
   # DATA_VOLUME is only for tests. It is not a setting of the server, which
   # refuses it in .env.
   data: { name: "${DATA_VOLUME:-geotiff-viewer-data}" }
+  database: { name: geotiff-viewer-database }

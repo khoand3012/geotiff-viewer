@@ -12,8 +12,9 @@ client: web/node_modules
 	npm --prefix web run dev
 
 # The Go checks on Linux with GDAL: tests, go vet and gofmt. Needs only Docker.
+# "up" and not "run", so that the test database stops at the end.
 test:
-	docker compose -f compose.test.yaml run --rm --build go
+	docker compose -f compose.test.yaml up --build --no-log-prefix --attach go --exit-code-from go
 
 # Only when the packages are missing. After a change in package.json, run
 # "npm --prefix web install" yourself.

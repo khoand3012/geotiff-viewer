@@ -10,6 +10,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ type Config struct {
 	BasemapVectorURL   string        // style address of the vector basemap; empty means none
 	MaxFileBytes       int64         // the largest file of an upload
 	GDALTimeout        time.Duration // the time limit of one GDAL command
+	DatabasePassword   string        // the password of PostgreSQL
 }
 
 const (
@@ -47,7 +49,11 @@ var fallbacks = map[string]string{
 	"BASEMAP_VECTOR_URL":  "https://tiles.openfreemap.org/styles/liberty",
 	"MAX_FILE_MB":         "5000",
 	"GDAL_TIMEOUT":        "60s",
+	"POSTGRES_PASSWORD":   "", // none: there is no password in Git
 }
+
+// Docker and godotenv read other characters of .env in different ways.
+var lettersAndDigits = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 
 // Load reads the settings. A real environment variable wins over envFile, and
 // envFile wins over the default. A missing envFile is not an error. The
@@ -75,6 +81,7 @@ func Load(envFile string) (Config, error) {
 		BasemapURL:         value("BASEMAP_URL"),
 		BasemapAttribution: value("BASEMAP_ATTRIBUTION"),
 		BasemapVectorURL:   value("BASEMAP_VECTOR_URL"),
+		DatabasePassword:   value("POSTGRES_PASSWORD"),
 	}
 	// Without a basemap, no provider may learn a location. An older .env has
 	// only BASEMAP_URL for that.
@@ -90,6 +97,11 @@ func Load(envFile string) (Config, error) {
 	}
 	if cfg.WebDir == "" {
 		return Config{}, errors.New("WEB_DIR must be a folder, but it is empty.")
+	}
+
+	// The message does not show the password.
+	if !lettersAndDigits.MatchString(cfg.DatabasePassword) {
+		return Config{}, errors.New("POSTGRES_PASSWORD must have only letters (a-z, A-Z) and digits, and at least one.")
 	}
 
 	size := value("MAX_FILE_MB")

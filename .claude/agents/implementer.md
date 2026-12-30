@@ -31,7 +31,7 @@ A small gap that does not change the approach: choose the simplest way and name 
 ## Work
 - Test first: see each new test fail for the right reason, then write the code. Never weaken or delete an existing assertion.
 - Before a commit, run the checks of the part that you changed, and only those:
-  - Backend (`cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/`): `make test`, or `docker compose -f compose.test.yaml run --rm --build go`. All Go tests, `go vet` and the format check are in it.
+  - Backend (`cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/`): `make test`, or `docker compose -f compose.test.yaml up --build --no-log-prefix --attach go --exit-code-from go`. All Go tests, `go vet` and the format check are in it.
   - Frontend (`web/`): `npm test`, `npm run lint` and `npm run build` there.
   - Both parts, or the format of the API (addresses, fields, status codes): all of them. Also when you are not sure.
   - Only documents or comments: no tests. For a comment in code or configuration, run lint or `make test`.

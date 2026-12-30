@@ -12,7 +12,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-var names = []string{"ADDR", "DATA_DIR", "WEB_DIR", "BASEMAP_URL", "BASEMAP_ATTRIBUTION", "BASEMAP_VECTOR_URL", "MAX_FILE_MB", "GDAL_TIMEOUT"}
+var names = []string{"ADDR", "DATA_DIR", "WEB_DIR", "BASEMAP_URL", "BASEMAP_ATTRIBUTION", "BASEMAP_VECTOR_URL", "MAX_FILE_MB", "GDAL_TIMEOUT", "POSTGRES_PASSWORD"}
 
 var defaults = Config{
 	Addr:       "127.0.0.1:8080",
@@ -24,10 +24,12 @@ var defaults = Config{
 	BasemapVectorURL: "https://tiles.openfreemap.org/styles/liberty",
 	MaxFileBytes:     5_000_000_000,
 	GDALTimeout:      60 * time.Second,
+	DatabasePassword: "testonly",
 }
 
 // clean removes the settings of the computer that runs the test. t.Setenv puts
-// them back after the test.
+// them back after the test. The database password has no default, so clean
+// sets one.
 func clean(t *testing.T) {
 	t.Helper()
 	for _, name := range names {
@@ -36,6 +38,7 @@ func clean(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	t.Setenv("POSTGRES_PASSWORD", "testonly")
 }
 
 func envFile(t *testing.T, content string) string {
@@ -72,6 +75,7 @@ BASEMAP_ATTRIBUTION='© <a href="https://tiles.test/#a" target="_blank">Tiles $1
 BASEMAP_VECTOR_URL=https://tiles.test/style
 MAX_FILE_MB=12
 GDAL_TIMEOUT=1m30s
+POSTGRES_PASSWORD=testonly
 `
 
 var fromFull = Config{
@@ -83,10 +87,15 @@ var fromFull = Config{
 	BasemapVectorURL:   "https://tiles.test/style",
 	MaxFileBytes:       12_000_000,
 	GDALTimeout:        90 * time.Second,
+	DatabasePassword:   "testonly",
 }
 
 func TestFile(t *testing.T) {
 	clean(t)
+	// The password comes from the file too, so that no setting is a variable.
+	if err := os.Unsetenv("POSTGRES_PASSWORD"); err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range map[string]string{
 		"LF": full, "CRLF": strings.ReplaceAll(full, "\n", "\r\n"),
 	} {
@@ -201,6 +210,61 @@ func TestWrongValues(t *testing.T) {
 	}
 }
 
+func TestDatabasePassword(t *testing.T) {
+	// load reads with the password only in the file, or without it anywhere.
+	loadOnlyFile := func(t *testing.T, content string) (Config, error) {
+		clean(t)
+		if err := os.Unsetenv("POSTGRES_PASSWORD"); err != nil {
+			t.Fatal(err)
+		}
+		return Load(envFile(t, content))
+	}
+	refused := func(t *testing.T, value string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatal("Load() error = nil")
+		}
+		msg := err.Error()
+		if !strings.HasPrefix(msg, "POSTGRES_PASSWORD ") || strings.Contains(msg, "\n") {
+			t.Errorf("error = %q, want one line that starts with POSTGRES_PASSWORD", msg)
+		}
+		if value != "" && strings.Contains(msg, value) {
+			t.Errorf("error = %q shows the password", msg)
+		}
+	}
+
+	t.Run("letters and digits", func(t *testing.T) {
+		cfg, err := loadOnlyFile(t, "POSTGRES_PASSWORD=abcXYZ019\n")
+		if err != nil || cfg.DatabasePassword != "abcXYZ019" {
+			t.Errorf("DatabasePassword = %q, error = %v, want abcXYZ019", cfg.DatabasePassword, err)
+		}
+	})
+	t.Run("missing", func(t *testing.T) {
+		_, err := loadOnlyFile(t, "")
+		refused(t, "", err)
+	})
+	// The line is as a user can write it, so that "$" and "'" stay.
+	for _, tt := range []struct{ line, value string }{
+		{"", ""},
+		{"with space", "with space"},
+		{"'a$b'", "a$b"},
+		{"a'b", "a'b"},
+		{"ü", "ü"},
+	} {
+		t.Run(tt.value+" in the file", func(t *testing.T) {
+			_, err := loadOnlyFile(t, "POSTGRES_PASSWORD="+tt.line+"\n")
+			refused(t, tt.value, err)
+		})
+		// Docker gives the app the password as a variable.
+		t.Run(tt.value+" in the variable", func(t *testing.T) {
+			clean(t)
+			t.Setenv("POSTGRES_PASSWORD", tt.value)
+			_, err := Load(envFile(t, ""))
+			refused(t, tt.value, err)
+		})
+	}
+}
+
 func TestMessage(t *testing.T) {
 	clean(t)
 	_, err := Load(envFile(t, "MAX_FILE_MB=abc\n"))
@@ -293,6 +357,10 @@ func TestExample(t *testing.T) {
 	})
 	if got := slices.Sorted(maps.Keys(values)); !slices.Equal(got, want) {
 		t.Errorf("names = %v, want %v", got, want)
+	}
+	// No password is in Git.
+	if got := values["POSTGRES_PASSWORD"]; got != "" {
+		t.Errorf("POSTGRES_PASSWORD = %q, want empty", got)
 	}
 	if got := load(t, example); got != defaults {
 		t.Errorf("Load() = %+v, want %+v", got, defaults)

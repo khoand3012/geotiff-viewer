@@ -1,5 +1,5 @@
 # The Go checks on Linux with GDAL: "make test", or
-#   docker compose -f compose.test.yaml run --rm --build go
+#   docker compose -f compose.test.yaml up --build --no-log-prefix --attach go --exit-code-from go
 name: geotiff-viewer-test
 
 services:
@@ -9,6 +9,11 @@ services:
       target: checks
     # So that Ctrl+C stops the checks.
     init: true
+    depends_on:
+      database: { condition: service_healthy }
+    environment:
+      TEST_DATABASE_HOST: database
+      TEST_DATABASE_PASSWORD: testonly
     # Only what the checks read, so that data/ and .env are not in the container.
     # A new top folder with Go code needs a mount here.
     volumes:
@@ -51,6 +56,25 @@ services:
           exit 1
         fi
         echo "All checks passed."
+
+  # A PostgreSQL only for the tests: no open port, and its data is in memory.
+  database:
+    image: postgres:18.7
+    user: postgres
+    environment:
+      POSTGRES_USER: viewer
+      POSTGRES_DB: viewer
+      POSTGRES_PASSWORD: testonly
+    # 999 is the user postgres of the image.
+    tmpfs: ["/var/lib/postgresql:uid=999,gid=999,mode=0700"]
+    # -h: at the first start, PostgreSQL runs for a moment without the network.
+    # It must not count as ready then.
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, viewer]
+      interval: 2s
+      retries: 30
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
 
 volumes:
   modules:

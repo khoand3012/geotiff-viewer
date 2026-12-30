@@ -304,7 +304,13 @@ make test
 Without Make:
 
 ```powershell
-docker compose -f compose.test.yaml run --rm --build go
+docker compose -f compose.test.yaml up --build --no-log-prefix --attach go --exit-code-from go
+```
+
+The checks start a PostgreSQL of their own, without an open port and without your images, and stop it at the end. The commands below with `run` leave it running. This stops it and keeps the caches:
+
+```powershell
+docker compose -f compose.test.yaml down
 ```
 
 The web tests and the code check of the web pages run on the computer:

@@ -21,7 +21,7 @@ Run only the checks of the part that changed:
 
 | Changed | Checks |
 | --- | --- |
-| Backend: `cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/` | `make test`, or `docker compose -f compose.test.yaml run --rm --build go`: all Go tests, `go vet` and the format check, in Docker |
+| Backend: `cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/` | `make test`, or `docker compose -f compose.test.yaml up --build --no-log-prefix --attach go --exit-code-from go`: all Go tests, `go vet` and the format check, in Docker |
 | Frontend: `web/` | Web tests, lint and build |
 | Both, or the format of the API (addresses, fields, status codes) | All of them |
 | Only documents, or only comments | None. Read the diff. For a comment in code or configuration, run lint (`web/`) or `make test` (Go) |
