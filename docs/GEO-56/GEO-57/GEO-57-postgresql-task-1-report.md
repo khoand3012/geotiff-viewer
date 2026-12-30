@@ -142,3 +142,26 @@ Then `testonly` on the same volume: both containers started, the list answered 2
 All test containers, the network, both volumes and the image `geo57test-viewer` were removed by name.
 
 Not run: `make test`, because no Go file changed. With Compose, the database now refuses such a password first, so only the Go tests check the same message of the server.
+
+## Fixes after review
+
+**I1, two runs of `make test` at once.** Reproduced first: run A on good code, after 12 s a test was broken and run B started. B attached to the container of A and ended with exit 0, "All checks passed."
+
+`--force-recreate` is now in the `up` command: `Makefile`, `README.md`, `compose.test.yaml`, build-plan, implementer and step 7 of the plan. The README says not to run the checks two times at once. The same trial after the change (B with the broken test):
+
+| Start of B after A | Run A | Run B |
+| --- | --- | --- |
+| 0 s | exit 2, its own checks (`FAILED: test`) | exit 2, "No such container" |
+| 0.5 s | exit 2, "dependency database failed to start" | exit 2, its own checks (`FAILED: test`) |
+| 1, 5, 12, 30 s | exit 2, code 143 | exit 2, code 143 |
+| 75 s (A had finished) | exit 0, "All checks passed." | exit 2, its own checks (`FAILED: test`) |
+
+So a run that is cut off does not end with 0. Two runs that overlap can both fail. These timings were tried, not every possible one.
+
+Then one normal `make test`: all packages `ok`, "All checks passed.", exit 0. The broken test file was removed.
+
+**I2, Docker changes the line of `.env`.** Not preventable without another approach. By the decision of the lead, the comment in `.env.example` describes it: Docker cuts a value at `$` or ` #`, and can print the line when it cannot read it. The printing of the line is from the review; I did not try it.
+
+**M3.** The comment in `TestDatabasePassword` names `loadOnlyFile`.
+
+M1 and M4 go to GEO-60.

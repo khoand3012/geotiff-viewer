@@ -211,7 +211,7 @@ func TestWrongValues(t *testing.T) {
 }
 
 func TestDatabasePassword(t *testing.T) {
-	// load reads with the password only in the file, or without it anywhere.
+	// loadOnlyFile reads with the password only in the file, or without it anywhere.
 	loadOnlyFile := func(t *testing.T, content string) (Config, error) {
 		clean(t)
 		if err := os.Unsetenv("POSTGRES_PASSWORD"); err != nil {

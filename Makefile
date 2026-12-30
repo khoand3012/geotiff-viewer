@@ -13,8 +13,9 @@ client: web/node_modules
 
 # The Go checks on Linux with GDAL: tests, go vet and gofmt. Needs only Docker.
 # "up" and not "run", so that the test database stops at the end.
+# --force-recreate: "up" must not show the result of a container of another run.
 test:
-	docker compose -f compose.test.yaml up --build --no-log-prefix --attach go --exit-code-from go
+	docker compose -f compose.test.yaml up --build --force-recreate --no-log-prefix --attach go --exit-code-from go
 
 # Only when the packages are missing. After a change in package.json, run
 # "npm --prefix web install" yourself.

@@ -1,5 +1,5 @@
 # The Go checks on Linux with GDAL: "make test", or
-#   docker compose -f compose.test.yaml up --build --no-log-prefix --attach go --exit-code-from go
+#   docker compose -f compose.test.yaml up --build --force-recreate --no-log-prefix --attach go --exit-code-from go
 name: geotiff-viewer-test
 
 services:
