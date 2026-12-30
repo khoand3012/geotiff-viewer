@@ -122,9 +122,9 @@ volumes: { data: { name: "${DATA_VOLUME:-geotiff-viewer-data}" } }
 > - A second documented command makes a backup of the volume into a folder of the computer.
 > - It was tried with synthetic images first. **The copy of the real `data/` is done only after the owner said yes and stopped the server.**
 
-- [ ] **Step 1:** Write the backup command for the README, and the one-time copy command for `docs/GEO-49/GEO-52/GEO-52-docker-image-copy-data.md`, not for the README. They use the GDAL image, which is on the computer already. The data folder is read-only. The copy goes to a temporary name in the volume first, so that a copy that stopped halfway is not taken for a finished one.
-- [ ] **Step 2:** Try it with a data folder that the Windows server of `main` made from the files in `testdata`: list, map, display, tiles and download give the same answers from both. Try a volume with data, and a copy that is stopped halfway.
-- [ ] **Step 3:** **Commit:** `docs: how to copy and back up the images`
+- [x] **Step 1:** Write the backup command for the README, and the one-time copy command for `docs/GEO-49/GEO-52/GEO-52-docker-image-copy-data.md`, not for the README. They use the GDAL image, which is on the computer already. The data folder is read-only. The copy goes to a temporary name in the volume first, so that a copy that stopped halfway is not taken for a finished one.
+- [x] **Step 2:** Try it with a data folder that the Windows server of `main` made from the files in `testdata`: list, map, display, tiles and download give the same answers from both. Try a volume with data, and a copy that is stopped halfway.
+- [x] **Step 3:** **Commit:** `docs: how to copy and back up the images`
 - [ ] **Step 4:** By the session that leads the work, after the owner's yes: copy, compare the number and the sizes of the files, and open some images.
 
 ### Task 4 (GEO-53): Describe Docker as the only way, and check the whole app

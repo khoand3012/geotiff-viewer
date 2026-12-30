@@ -55,6 +55,25 @@ go run ./cmd/server
 
 Uploads are saved in the `data` folder and stay there after a restart.
 
+## Back up the images of Docker
+
+The app in Docker keeps the images in the volume `geotiff-viewer-data`. These commands work in PowerShell, in the project folder. In Git Bash, run `export MSYS_NO_PATHCONV=1` first.
+
+Back up into the file `backup\geotiff-viewer.tar`. A new backup replaces the earlier one. For some GB this takes some minutes, without a sign of progress. Start the app again after the line `DONE`.
+
+```powershell
+docker compose stop
+docker run --rm --init --network none -v geotiff-viewer-data:/data:ro -v ./backup:/backup ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c 'tar -C /data -cf /backup/new.tar . && mv /backup/new.tar /backup/geotiff-viewer.tar && echo DONE'
+```
+
+Restore. **The first command deletes all images in the volume:** check before that the backup file is there. If the last command stops before `DONE`, run all three again before you start the app.
+
+```powershell
+docker compose down --volumes
+docker compose create --build
+docker run --rm --init --network none -v geotiff-viewer-data:/data -v ./backup:/backup:ro ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c 'tar -C /data -xf /backup/geotiff-viewer.tar && echo DONE'
+```
+
 ## Settings
 
 All settings are in the file `.env` in the project folder. Git does not keep this file. Make it from the example:
