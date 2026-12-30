@@ -56,5 +56,4 @@ The reviews found two important faults, which are fixed: an `ADDR` without an ad
 - If `.env` is missing and `ADDR` is set in the shell, Docker makes a folder with the name `.env`. No way was found to prevent it. The README says how to repair it.
 - Proposed ticket: an automatic test of the address check in `compose.yaml`. It is the only protection against opening the app to the network by mistake.
 - Proposed ticket: `make backup` and `make restore`, or a script. The commands in the README are long.
-- `CLAUDE.md` still names the plan of GEO-1 for the build and test commands. The owner decides about the change.
 - The licence of Docker Desktop has conditions for companies. The owner checks them.
