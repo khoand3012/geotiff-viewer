@@ -19,6 +19,7 @@ Branch `docker-image`, 30 December 2026. [Design](GEO-49-docker-image-design.md)
 | Browser | Upload, map, all five display types, all five sliders, two layers, the Reset question, download (the same file) |
 | Settings | Empty `BASEMAP_URL`, unknown name, missing `.env`, an older `.env` with `DATA_DIR`: as designed |
 | Copy, with test images | The Windows server and the app in Docker gave the same 155 of 155 answers |
+| Copy of the real folder `data/`, with the yes of the owner | 264 files, 5,932,908,285 bytes, in 26 s. All 16 images: the download is the same as the original, and the thumbnail and a map tile work. `data/` did not change |
 | Backup and restore, with test images | Missing, cut and wrong backup files delete nothing. A restore that stopped halfway can run again |
 | Reviews | Each task, the whole branch, and the fixes: no critical or important finding is open |
 
@@ -37,7 +38,6 @@ The reviews found two important faults, which are fixed: an `ADDR` without an ad
 
 **Not checked:**
 
-- The copy of the real folder `data/`. It needs the owner's yes.
 - A computer with Linux as its own system, and a new computer without anything installed.
 - The office network from a second computer, and the Windows Firewall.
 - Pasting the long commands into a PowerShell window by hand. They were run from scripts.

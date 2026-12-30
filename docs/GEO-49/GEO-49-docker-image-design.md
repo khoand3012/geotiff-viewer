@@ -123,7 +123,7 @@ Tried during the build, on the same day: the complete Dockerfile, the copy and t
 - [x] The server does not run as root. The image does not contain `data/` or `.env`.
 - [x] All Go tests, `go vet` and `gofmt` pass on Linux, with one command.
 - [x] The 334 MB image can be uploaded and shown, and its times are written down.
-- [ ] After the owner agreed: the existing images are in the volume, and `data/` is not changed.
+- [x] After the owner agreed: the existing images are in the volume, and `data/` is not changed.
 - [x] `README.md` and `REQUIREMENTS.md` describe Docker as the only way to run the app.
 
 ## Known limits
