@@ -6,6 +6,14 @@ Run the commands in PowerShell, in the project folder. The folder must have `dat
 
 ## 1. Stop the server on Windows
 
+First check that the images are in the folder `data`:
+
+```powershell
+Select-String -Path .env -Pattern DATA_DIR
+```
+
+No output, or `DATA_DIR=data`, is right. A line that starts with `#` does not count. If it names another folder, use that folder in place of `data` in steps 1, 3 and 4.
+
 Press Ctrl+C in its window. Then check that no program uses the database:
 
 ```powershell
@@ -39,7 +47,7 @@ mkdir copy.tmp
 echo Copying $(du -sh /from | cut -f1). Wait for the line that starts with DONE.
 cp -R --no-preserve=mode,ownership /from/. copy.tmp &
 while kill -0 $! 2>/dev/null; do sleep 5; echo copied $(du -sh copy.tmp | cut -f1); done
-wait $!
+wait $! || stop the copy failed. See the message above.
 chown -R 10001:10001 .
 echo Comparing the number and the sizes of the files.
 (cd /from && find . -type f -printf %s_%p\\n | sort) > /tmp/from
@@ -76,7 +84,8 @@ Then start the app with `docker compose up` and open some images.
 | `there is no viewer.db` | You are in the wrong folder, or `data` is not there. Docker then makes an empty folder `data`: remove it if it is new |
 | `The container name "/geotiff-viewer-copy" is already in use` | A copy still runs. Wait, or stop it with `docker stop geotiff-viewer-copy` |
 | The copy stopped halfway (Ctrl+C, or Docker was closed) | Run the command of step 3 again |
+| `the copy failed` | The line above it says why, for example that the disk is full. Remove the cause, then run step 3 again |
 | `the copy differs from the folder` | Stop the server, then run step 3 again |
-| `the volume has a database already` | The copy was done, or the app was started. If the app in Docker has no image that you want to keep: `docker compose down --volumes` **deletes all images in the volume**. Then do steps 2 and 3 again |
+| `the volume has a database already` | The copy was done, or the app was started. To copy again, the volume must be deleted. First check that `data\viewer.db` is still there. If you uploaded images in Docker, make a backup first (see the README). Then `docker compose down --volumes`, which **deletes all images in the volume**, and steps 2 and 3 again |
 
 In Git Bash, run `export MSYS_NO_PATHCONV=1` first. Step 1 and the check of step 4 work in PowerShell only.

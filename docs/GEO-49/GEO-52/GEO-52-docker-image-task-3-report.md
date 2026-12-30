@@ -64,3 +64,44 @@ Only documents and `.gitignore` changed, so no tests of the code were run.
 ## Choice for the owner
 
 If the app is started after a copy that stopped halfway, it makes an empty database. The copy then refuses, as the ticket says for a volume with a database, and the owner must run `docker compose down --volumes` first (in the document). The other way, to replace a database that has no images, was not built.
+
+## Fixes after the review
+
+From f00891d. Only `README.md` (backup section), the copy document and this report changed.
+
+| Finding | Fix |
+| --- | --- |
+| I1: an empty volume replaced a good backup | The backup stops before `tar` when the volume has no `viewer.db` or no `original.tif`. The backup before is kept as `geotiff-viewer-older.tar` |
+| I2: the restore deleted before it checked | `docker compose down --volumes` is gone. One command reads the whole archive and only then deletes the images in the volume (`OK`). The next command refuses a volume with a database, extracts into `restore.tmp` and gives `viewer.db` its place last. So pasting everything cannot delete without a good archive, with the same text in PowerShell 5.1 and in Git Bash |
+| Also I2 | The backup writes `viewer.db` as the **last** file of the archive, and the check wants it last. So an archive that was cut between two files is found too, which `tar -t` alone does not see |
+| M1: a failed `cp` gave no `STOP` | `STOP: the copy failed`, and a row in the table |
+| M2: another `DATA_DIR` | `Select-String -Path .env -Pattern DATA_DIR` in step 1 |
+| M3: `down --volumes` in the table | First check `data\viewer.db`, and back up images that were uploaded in Docker |
+| M4 | No `DONE` means no new backup. Containers have the names `geotiff-viewer-backup` and `geotiff-viewer-restore` |
+| M5: backup of a running app | `docker compose stop` is in its own block: "If this shows an error, do not continue" |
+
+One difference from the finding: the check of the archive is not a block without effect. It is the same command as the delete, which is the safer order that the finding asked to think about.
+
+The backup section of the README is now long (five blocks, about 75 lines). A script would make it shorter; none was added without the owner's yes.
+
+Tries: the same setup as in step 2, with the blocks taken from the two documents. "Both" means PowerShell 5.1 and Git Bash.
+
+| Case | Result |
+| --- | --- |
+| Backup, empty volume (both), and a database without images (Git Bash) | `STOP`, the earlier backup file unchanged |
+| Backup, normal, twice (both) | `DONE`; `geotiff-viewer.tar` and `geotiff-viewer-older.tar`; the last file in the archive is `./viewer.db` |
+| Backup stopped with `docker kill` | No `DONE`, both earlier files unchanged, a partial `new.tar`; the next run gives `DONE` |
+| A second backup at the same time | `The container name ... is already in use` |
+| Archive missing, cut in the middle, cut before its last file, empty, not a tar (both; also the three restore blocks pasted into PowerShell) | `STOP`, then the restore says `the volume has a database already`; checksums of the volume unchanged |
+| Restore command on a volume with a database (both) | `STOP`, unchanged |
+| Restore, normal (both) | `OK`, `DONE`; same files as at the backup, an image added after it is gone |
+| Restore with no volume at all (PowerShell); all five blocks pasted together (both) | `DONE`, same files |
+| Restore stopped with `docker kill`, run again | Only `restore.tmp` after the stop; then `DONE`, same files |
+| The same, with the app started in between | Empty list; the restore refuses; check again, restore: `DONE`, same files |
+| After the restores | **155 of 155 answers** the same as from the Windows server, a new display works |
+| Copy into a volume of 2 MB (both) | `cp: ... No space left on device`, `STOP: the copy failed` |
+| Copy, normal (both) | `DONE: 190 files, 14194831 bytes` |
+
+All `geo49copy*` objects were removed by name. Only documents changed, so no tests of the code were run.
+
+Not checked: pasting into an interactive window (standard input was used), a failing `docker compose stop`, Ctrl+C during a backup or a restore (`docker kill` was used).

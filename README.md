@@ -59,20 +59,77 @@ Uploads are saved in the `data` folder and stay there after a restart.
 
 The app in Docker keeps the images in the volume `geotiff-viewer-data`. These commands work in PowerShell, in the project folder. In Git Bash, run `export MSYS_NO_PATHCONV=1` first.
 
-Back up into the file `backup\geotiff-viewer.tar`. A new backup replaces the earlier one. For some GB this takes some minutes, without a sign of progress. Start the app again after the line `DONE`.
+### Back up
+
+Stop the app. If this shows an error, do not continue.
 
 ```powershell
 docker compose stop
-docker run --rm --init --network none -v geotiff-viewer-data:/data:ro -v ./backup:/backup ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c 'tar -C /data -cf /backup/new.tar . && mv /backup/new.tar /backup/geotiff-viewer.tar && echo DONE'
 ```
 
-Restore. **The first command deletes all images in the volume:** check before that the backup file is there. If the last command stops before `DONE`, run all three again before you start the app.
+Then paste the whole command. For some GB it takes some minutes, without a sign of progress.
 
 ```powershell
-docker compose down --volumes
-docker compose create --build
-docker run --rm --init --network none -v geotiff-viewer-data:/data -v ./backup:/backup:ro ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c 'tar -C /data -xf /backup/geotiff-viewer.tar && echo DONE'
+docker run --rm --init --name geotiff-viewer-backup --network none -v geotiff-viewer-data:/data:ro -v ./backup:/backup ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c '
+set -eu
+[ -f /data/viewer.db ] && find /data/images -name original.tif | grep -q . || { echo STOP: the volume has no database or no image. Nothing was changed. >&2; exit 1; }
+cd /backup
+tar -C /data --exclude=./viewer.db -cf new.tar .
+tar -C /data -rf new.tar ./viewer.db
+[ ! -f geotiff-viewer.tar ] || mv geotiff-viewer.tar geotiff-viewer-older.tar
+mv new.tar geotiff-viewer.tar
+echo DONE
+'
 ```
+
+The backup is `backup\geotiff-viewer.tar`. The backup before it is now `backup\geotiff-viewer-older.tar`. **Without the line `DONE`, there is no new backup:** run the command again.
+
+### Restore
+
+**All images that were added after the backup are lost.** Stop the app and make sure that its volume is there:
+
+```powershell
+docker compose stop
+docker compose create --build
+```
+
+Then check the backup file. **If it is good, this command deletes the images in the volume.** If not, it says `STOP` and changes nothing.
+
+```powershell
+docker run --rm --init --name geotiff-viewer-restore --network none -v geotiff-viewer-data:/data -v ./backup:/backup:ro ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c '
+set -eu
+stop() { echo STOP: $* >&2; exit 1; }
+[ -f /backup/geotiff-viewer.tar ] || stop there is no file backup/geotiff-viewer.tar. Nothing was changed.
+cat /backup/geotiff-viewer.tar | tar -t > /tmp/list || stop the backup file is broken. Nothing was changed.
+tail -n 1 /tmp/list | grep -qx ./viewer.db || stop the backup file is not complete. Nothing was changed.
+cd /data
+rm -rf viewer.db viewer.db-journal images copy.tmp restore.tmp
+echo OK
+'
+```
+
+Only after `OK`, restore:
+
+```powershell
+docker run --rm --init --name geotiff-viewer-restore --network none -v geotiff-viewer-data:/data -v ./backup:/backup:ro ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c '
+set -eu
+cd /data
+stop() { echo STOP: $* >&2; exit 1; }
+[ ! -e viewer.db ] || stop the volume has a database already. Nothing was changed.
+rm -rf viewer.db-journal images restore.tmp
+mkdir restore.tmp
+tar -C restore.tmp -xf /backup/geotiff-viewer.tar || stop the restore failed. See the message above.
+find restore.tmp -mindepth 1 -maxdepth 1 ! -name viewer.db -exec mv -t . {} +
+mv restore.tmp/viewer.db .
+rmdir restore.tmp
+chown 10001:10001 .
+echo DONE
+'
+```
+
+If it stops before `DONE`, run it again. If it says that the volume has a database, the app was started in between: run the check again, then this command.
+
+To restore the older backup, move `geotiff-viewer.tar` to another folder and give `geotiff-viewer-older.tar` its name.
 
 ## Settings
 
