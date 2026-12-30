@@ -5,8 +5,9 @@ import type { Images } from '../../shared/useImages.ts'
 import ImagesTab, { type Props as ImagesTabProps } from './ImagesTab.tsx'
 import type { Layers } from './layers.ts'
 import LayersTab from './LayersTab.tsx'
+import NdviTab, { type Props as NdviTabProps } from './NdviTab.tsx'
 
-export type Tab = 'layers' | 'images'
+export type Tab = 'layers' | 'images' | 'ndvi'
 
 interface Props extends Omit<ImagesTabProps, 'images'> {
   tab: Tab // held by the viewer: a dropped file shows the tab Images
@@ -16,17 +17,19 @@ interface Props extends Omit<ImagesTabProps, 'images'> {
   onZoom(id: string): void
   collapsed: boolean // held by the viewer too
   onCollapsed(collapsed: boolean): void
+  ndvi: Omit<NdviTabProps, 'layers'>
 }
 
 const tabs = [
   ['layers', 'Layers'],
   ['images', 'Images'],
+  ['ndvi', 'NDVI'],
 ] as const
 
-// The two tabs next to the map. No transform, filter, perspective or contain
+// The tabs next to the map. No transform, filter, perspective or contain
 // here: the menu of a layer is placed in the window.
 export default function Sidebar(props: Props) {
-  const { tab, onTab, layers, onZoom, collapsed, onCollapsed, ...imagesProps } = props
+  const { tab, onTab, layers, onZoom, collapsed, onCollapsed, ndvi, ...imagesProps } = props
   const id = useId()
   const buttons = useRef(new Map<Tab, HTMLButtonElement>())
 
@@ -35,8 +38,10 @@ export default function Sidebar(props: Props) {
     // With these keys, the arrows are the browser's: Alt+Left goes back.
     if (event.altKey || event.ctrlKey || event.metaKey) return
     event.preventDefault()
-    // With two tabs, both keys go to the other one.
-    const next = tab === 'layers' ? 'images' : 'layers'
+    // Around: after the last one comes the first one.
+    const step = event.key === 'ArrowRight' ? 1 : tabs.length - 1
+    const at = tabs.findIndex(([name]) => name === tab)
+    const [next] = tabs[(at + step) % tabs.length]
     buttons.current.get(next)!.focus()
     onTab(next)
   }
@@ -47,7 +52,7 @@ export default function Sidebar(props: Props) {
     transition: 'visibility 0.25s',
   }
 
-  // Both panels stay, also when they are hidden: a drag of a layer and a
+  // All panels stay, also when they are hidden: a drag of a layer and a
   // running download go on.
   const panel = (name: Tab) => ({
     role: 'tabpanel',
@@ -92,7 +97,7 @@ export default function Sidebar(props: Props) {
                 aria-selected={tab === name}
                 tabIndex={tab === name ? 0 : -1}
                 // No line between the chosen tab and its panel: same colour.
-                className="rounded-b-none border-0 bg-raised/60 px-5 text-muted hover:text-ink focus-visible:-outline-offset-2
+                className="rounded-b-none border-0 bg-raised/60 px-4 text-muted hover:text-ink focus-visible:-outline-offset-2
                   aria-selected:min-h-11 aria-selected:bg-surface aria-selected:text-ink
                   aria-selected:shadow-[inset_0_3px_var(--color-accent)]"
                 onClick={() => onTab(name)}
@@ -118,6 +123,9 @@ export default function Sidebar(props: Props) {
         </div>
         <div {...panel('images')}>
           <ImagesTab {...imagesProps} />
+        </div>
+        <div {...panel('ndvi')}>
+          <NdviTab layers={layers.layers} {...ndvi} />
         </div>
       </div>
     </div>

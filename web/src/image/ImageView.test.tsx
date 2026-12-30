@@ -917,6 +917,222 @@ describe('the viewer with layers', () => {
     expect(images.dismissFailure).toHaveBeenCalledExactlyOnceWith(failure)
   })
 
+  describe('the NDVI tab', () => {
+    const choice = {
+      available: true,
+      reason: null,
+      bands: [1, 2, 3, 4],
+      red: 3,
+      nir: 4,
+      confirm: false,
+    }
+    const outline: [number, number][] = [
+      [13468000, 1665000],
+      [13468100, 1665000],
+      [13468100, 1665100],
+    ]
+    let narrow: boolean
+    let posts: unknown[]
+
+    beforeEach(() => {
+      narrow = false
+      posts = []
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(width < 40rem)' && narrow,
+      }))
+      fetchMock.mockImplementation(async (url, init) => {
+        const [, , , id, part] = String(url).split('/')
+        if (part === 'map') return Response.json(positions[id])
+        if (init?.method !== 'POST') return Response.json(choice)
+        posts.push(JSON.parse(String(init.body)))
+        return new Promise<Response>(() => {})
+      })
+    })
+
+    type Props = MapProps & {
+      parcels: { id: number; outline: [number, number][] }[]
+      drawing: boolean
+      parcelZoom: { id: number } | null
+      onDrawn(drawn: { outline: [number, number][]; area: number }): void
+      onReady(ready: boolean): void
+    }
+    const map = () => given() as Props
+    const ready = (is = true) => act(async () => map().onReady(is))
+    const button = (name: string) => screen.getByRole('button', { name })
+    const sidebarShown = () => screen.queryByRole('tablist') !== null
+    const escape = () => fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    async function openTab(isReady = true) {
+      const shown = await view()
+      await screen.findByTestId('map')
+      if (isReady) await ready()
+      await shown.user.click(tab('NDVI'))
+      await act(async () => {})
+      return shown
+    }
+
+    async function startDrawing() {
+      const shown = await openTab()
+      await shown.user.click(button('Draw a parcel'))
+      expect(map().drawing).toBe(true)
+      return shown
+    }
+
+    it('asks for the bands only when the tab is opened', async () => {
+      const { user } = await view()
+      await user.click(tab('Images'))
+      expect(requests()).toEqual(['/api/images/abc/map'])
+
+      await user.click(tab('NDVI'))
+      expect(requests()).toEqual(['/api/images/abc/map', '/api/images/abc/ndvi'])
+    })
+
+    it('makes a parcel and a request from a drawn outline', async () => {
+      await startDrawing()
+
+      await act(async () => map().onDrawn({ outline, area: 5000 }))
+
+      expect(map().drawing).toBe(false)
+      expect(map().parcels).toMatchObject([{ id: 1, outline }])
+      expect(posts).toEqual([{ red: 3, nir: 4, outline }])
+      expect(screen.getByRole('listitem', { name: 'Parcel 1' })).toHaveTextContent('0.50 ha')
+      expect(button('Draw a parcel')).toBeInTheDocument()
+    })
+
+    it('zooms the map to a parcel, and keeps the outlines in another tab', async () => {
+      const { user } = await startDrawing()
+      await act(async () => map().onDrawn({ outline, area: 5000 }))
+      const { parcels } = map()
+
+      await user.click(button('Zoom to parcel 1'))
+      expect(map().parcelZoom).toEqual({ id: 1 })
+      const first = map().parcelZoom
+      await user.click(button('Zoom to parcel 1'))
+      expect(map().parcelZoom).not.toBe(first)
+
+      await user.click(tab('Layers'))
+      expect(map().parcels).toBe(parcels)
+    })
+
+    it('cannot draw until the map is ready, and not after it goes', async () => {
+      const { user } = await openTab(false)
+      await user.click(button('Draw a parcel'))
+      expect(map().drawing).toBeFalsy()
+      expect(screen.getByText('The map is not ready.')).toBeInTheDocument()
+
+      await ready()
+      await user.click(button('Draw a parcel'))
+      expect(map().drawing).toBe(true)
+      await ready(false)
+      expect(map().drawing).toBe(false)
+    })
+
+    it('cancels only the drawing for Escape, and leaves a second Escape alone', async () => {
+      await startDrawing()
+
+      // false: the event was taken, so a dialog stays open.
+      let taken = false
+      await act(async () => void (taken = !escape()))
+      expect(taken).toBe(true)
+      expect(map().drawing).toBe(false)
+      expect(map().parcels).toEqual([])
+      expect(escape()).toBe(true)
+    })
+
+    it('takes Escape once, also with the panel of a layer open in the tab Layers', async () => {
+      const { user } = await view()
+      await screen.findByTestId('map')
+      await ready()
+      await user.click(button('Display of abc.tif'))
+      await user.click(tab('NDVI'))
+      await act(async () => {})
+      await user.click(button('Draw a parcel'))
+
+      await user.keyboard('{Escape}')
+
+      expect(map().drawing).toBe(false)
+      expect(tab('NDVI')).toHaveAttribute('aria-selected', 'true')
+      await user.click(tab('Layers'))
+      expect(screen.getByRole('group', { name: 'Display of abc.tif' })).toBeInTheDocument()
+    })
+
+    it.each([
+      ['the button', async (user: User) => user.click(button('Cancel the drawing'))],
+      ['another tab', async (user: User) => user.click(tab('Layers'))],
+      ['a dropped file', async () => drop(tiff())],
+      ['collapsing', async (user: User) => user.click(button('Hide the sidebar'))],
+    ])('cancels the drawing with %s', async (_, cancel) => {
+      const { user } = await startDrawing()
+
+      await cancel(user)
+
+      expect(map().drawing).toBe(false)
+      expect(posts).toEqual([])
+    })
+
+    // The layers cannot be changed from the tab NDVI itself. So the button of the
+    // hidden tab Layers stands for any other way to lose the layer.
+    it('cancels the drawing when the layer of the image is removed', async () => {
+      await startDrawing()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Remove abc.tif from the layers', hidden: true }),
+      )
+
+      expect(map().drawing).toBe(false)
+    })
+
+    it('collapses the sidebar in a narrow window while drawing, and opens it at the end', async () => {
+      narrow = true
+      await startDrawing()
+      expect(sidebarShown()).toBe(false)
+      expect(map().drawing).toBe(true)
+
+      await act(async () => map().onDrawn({ outline, area: 5000 }))
+
+      expect(sidebarShown()).toBe(true)
+      expect(map().drawing).toBe(false)
+    })
+
+    it('opens the sidebar again after Escape in a narrow window', async () => {
+      narrow = true
+      await startDrawing()
+
+      await act(async () => void escape())
+
+      expect(sidebarShown()).toBe(true)
+      expect(map().drawing).toBe(false)
+    })
+
+    it('keeps the sidebar collapsed when the user collapses it while drawing', async () => {
+      narrow = true
+      const { user } = await startDrawing()
+      await user.click(button('Show the sidebar'))
+      expect(map().drawing).toBe(true)
+
+      await user.click(button('Hide the sidebar'))
+
+      expect(map().drawing).toBe(false)
+      expect(sidebarShown()).toBe(false)
+    })
+
+    it('leaves the sidebar open in a wide window', async () => {
+      await startDrawing()
+      expect(sidebarShown()).toBe(true)
+    })
+
+    it('keeps the parcels over a change of tab', async () => {
+      const { user } = await startDrawing()
+      await act(async () => map().onDrawn({ outline, area: 5000 }))
+
+      await user.click(tab('Images'))
+      await user.click(tab('NDVI'))
+
+      expect(screen.getByRole('listitem', { name: 'Parcel 1' })).toBeInTheDocument()
+      expect(posts).toHaveLength(1)
+    })
+  })
+
   it('has the sidebar next to the map, in a frame that can hold it', async () => {
     await view()
 

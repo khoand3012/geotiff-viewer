@@ -7,6 +7,7 @@ import { saveImage } from '../../shared/saveImage.ts'
 import { useDownloads } from '../../shared/useDownloads.ts'
 import type { Images } from '../../shared/useImages.ts'
 import type { Layers } from './layers.ts'
+import type { Parcels } from './parcels.ts'
 import { firstRendering } from './rendering.ts'
 import Sidebar, { type Tab } from './Sidebar.tsx'
 
@@ -44,6 +45,33 @@ const images: Images = {
   dismissFailure: vi.fn(),
 }
 
+const parcels: Parcels = {
+  shapes: [],
+  results: {},
+  chosen: null,
+  bands: null,
+  waiting: false,
+  failed: false,
+  reasonOf: () => null,
+  open: vi.fn(),
+  add: vi.fn(),
+  remove: vi.fn(),
+  choose: vi.fn(),
+  pickBand: vi.fn(),
+  useBands: vi.fn(),
+  retryBands: vi.fn(),
+  retry: vi.fn(),
+  toggle: vi.fn(),
+}
+const ndvi = {
+  parcels,
+  mapReady: true,
+  drawing: false,
+  onDraw: vi.fn(),
+  onCancelDrawing: vi.fn(),
+  onZoomParcel: vi.fn(),
+}
+
 const onTab = vi.fn()
 
 // With the chosen tab and the collapsed state held outside, as the viewer does.
@@ -65,6 +93,7 @@ function Holder({ start, list = images }: { start: Tab; list?: Images }) {
       onAdd={vi.fn()}
       onFiles={vi.fn()}
       onRemoved={vi.fn()}
+      ndvi={ndvi}
     />
   )
 }
@@ -76,7 +105,7 @@ function show(start: Tab = 'layers') {
   return user
 }
 
-const tab = (name: 'Layers' | 'Images') => screen.getByRole('tab', { name })
+const tab = (name: 'Layers' | 'Images' | 'NDVI') => screen.getByRole('tab', { name })
 const panel = () => screen.getByRole('tabpanel')
 
 describe('the tabs', () => {
@@ -114,7 +143,9 @@ describe('the tabs', () => {
 
     for (const [key, name] of [
       ['{ArrowRight}', 'Images'],
+      ['{ArrowRight}', 'NDVI'],
       ['{ArrowRight}', 'Layers'],
+      ['{ArrowLeft}', 'NDVI'],
       ['{ArrowLeft}', 'Images'],
       ['{ArrowLeft}', 'Layers'],
     ] as const) {
@@ -123,6 +154,27 @@ describe('the tabs', () => {
       expect(tab(name)).toHaveFocus()
       expect(tab(name)).toHaveAttribute('aria-selected', 'true')
     }
+  })
+
+  it('has three tabs, and keeps the panels of the other ones', async () => {
+    const user = show()
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Layers',
+      'Images',
+      'NDVI',
+    ])
+    const layersText = screen.getByText(noLayersText)
+
+    await user.click(tab('NDVI'))
+
+    expect(onTab).toHaveBeenLastCalledWith('ndvi')
+    expect(panel()).toHaveAccessibleName('NDVI')
+    expect(panel()).toHaveTextContent('Draw a parcel to see its NDVI.')
+    const ndviText = screen.getByText('Draw a parcel to see its NDVI.')
+    await user.click(tab('Layers'))
+    expect(layersText).toBeVisible()
+    expect(ndviText).toBeInTheDocument()
+    expect(ndviText).not.toBeVisible()
   })
 
   // A drag in the tab Layers and a running download must not be lost.
@@ -242,6 +294,7 @@ describe('what is open over the tab Layers', () => {
       onAdd={vi.fn()}
       onFiles={vi.fn()}
       onRemoved={vi.fn()}
+      ndvi={ndvi}
     />
   )
   // With the collapsed state held outside, as the viewer does.

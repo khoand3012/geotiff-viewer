@@ -251,13 +251,13 @@ export function useParcels(layers: Layer[]): Parcels // held by OneImage, so tha
 - Bands are asked for only when the tab was opened once, so that a viewer without NDVI sends no new request.
 - "Narrow" is the `max-sm` of the sidebar, below 640 px: `matchMedia('(width < 40rem)')`.
 
-- [ ] **Step 1: Failing tests of `parcels.ts`,** with a fake server: the choice of the image (top one that can be measured, stays after a new layer, the next one after a removal); the request after a new parcel, another image and new bands; nothing before the confirmation; nothing for a parcel that does not touch `placement.extent`; results of two images side by side; a late answer of old bands, of a removed parcel and of a removed layer changes nothing; results of a removed layer stay with its name; 400 without "Try again", 500 and a network error with it; unmounting ends all requests.
-- [ ] **Step 2: Implement, run:** `npm test -- parcels`. PASS.
-- [ ] **Step 3: Failing tests of `NdviTab`:** each row of the band table; each text above; the result with its numbers, warning, no data and smaller than a pixel; open and close a result with the keyboard; the class shares have a text, not only a bar.
-- [ ] **Step 4: Implement** in the style of the other tabs: `IconButton`, the classes of `styles.css`, both pointer sizes. Run: PASS.
-- [ ] **Step 5: Failing tests of `Sidebar`:** three tabs; Right and Left go around all three. The panels of the other tabs stay mounted.
-- [ ] **Step 6: Failing tests of `ImageView`:** a drawn outline becomes a parcel and a request; Escape while drawing calls `preventDefault`, ends the drawing and keeps the viewer, and Escape without a drawing is not taken; each other way to cancel; the collapse in a narrow window does not cancel, and the sidebar opens again at the end; no map, no drawing.
-- [ ] **Step 7: Implement. Run all web checks. Commit:** `feat: a tab for the NDVI of parcels`
+- [x] **Step 1: Failing tests of `parcels.ts`,** with a fake server: the choice of the image (top one that can be measured, stays after a new layer, the next one after a removal); the request after a new parcel, another image and new bands; nothing before the confirmation; nothing for a parcel that does not touch `placement.extent`; results of two images side by side; a late answer of old bands, of a removed parcel and of a removed layer changes nothing; results of a removed layer stay with its name; 400 without "Try again", 500 and a network error with it; unmounting ends all requests.
+- [x] **Step 2: Implement, run:** `npm test -- parcels`. PASS.
+- [x] **Step 3: Failing tests of `NdviTab`:** each row of the band table; each text above; the result with its numbers, warning, no data and smaller than a pixel; open and close a result with the keyboard; the class shares have a text, not only a bar.
+- [x] **Step 4: Implement** in the style of the other tabs: `IconButton`, the classes of `styles.css`, both pointer sizes. Run: PASS.
+- [x] **Step 5: Failing tests of `Sidebar`:** three tabs; Right and Left go around all three. The panels of the other tabs stay mounted.
+- [x] **Step 6: Failing tests of `ImageView`:** a drawn outline becomes a parcel and a request; Escape while drawing calls `preventDefault`, ends the drawing and keeps the viewer, and Escape without a drawing is not taken; each other way to cancel; the collapse in a narrow window does not cancel, and the sidebar opens again at the end; no map, no drawing.
+- [x] **Step 7: Implement. Run all web checks. Commit:** `feat: a tab for the NDVI of parcels`
 
 ### Task 5 (GEO-66): Check the NDVI tab and update the documents
 

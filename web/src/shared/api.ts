@@ -73,6 +73,27 @@ export interface Config {
   max_file_bytes: number // the largest file of an upload
 }
 
+// Which bands of an image can give its NDVI.
+export interface NdviBands {
+  available: boolean
+  reason: 'one_band' | 'no_nir' | 'no_position' | null
+  bands: number[] // that can be used, from 1
+  red: number | null // null: the user must choose
+  nir: number | null
+  confirm: boolean // the user must check red and nir
+}
+
+// The NDVI of the pixels inside an outline.
+export interface Ndvi {
+  mean: number | null // null, as the next three: no pixel has data
+  min: number | null
+  max: number | null
+  stddev: number | null
+  pixels: number // inside the outline
+  valid: number // and with data
+  classes: [number, number, number, number] // the valid pixels of each class
+}
+
 // An answer of the server with an error status. The message is the server's
 // own text, or empty when the answer has none.
 export class ApiError extends Error {
@@ -129,6 +150,27 @@ export async function getDisplay(
   signal: AbortSignal,
 ): Promise<DisplayAnswer> {
   return (await send(`/api/images/${encodeURIComponent(id)}/display?${query}`, { signal })).json()
+}
+
+export async function getNdviBands(id: string, signal: AbortSignal): Promise<NdviBands> {
+  return (await send(`/api/images/${encodeURIComponent(id)}/ndvi`, { signal })).json()
+}
+
+// The outline is open and in EPSG:3857. The server saves nothing.
+export async function getNdvi(
+  id: string,
+  red: number,
+  nir: number,
+  outline: [number, number][],
+  signal: AbortSignal,
+): Promise<Ndvi> {
+  const init = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ red, nir, outline }),
+    signal,
+  }
+  return (await send(`/api/images/${encodeURIComponent(id)}/ndvi`, init)).json()
 }
 
 export async function getConfig(signal: AbortSignal): Promise<Config> {

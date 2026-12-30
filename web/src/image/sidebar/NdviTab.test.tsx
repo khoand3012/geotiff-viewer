@@ -1,0 +1,449 @@
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useEffect } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Ndvi, NdviBands } from '../../shared/api.ts'
+import type { Layer } from './layers.ts'
+import NdviTab from './NdviTab.tsx'
+import { useParcels, type Parcels } from './parcels.ts'
+import { firstRendering } from './rendering.ts'
+
+function layer(id: string, more: Partial<Layer> = {}, names: string[] = []): Layer {
+  return {
+    image: {
+      id,
+      original_name: `${id}.tif`,
+      uploaded_at: '2026-12-25T08:30:15Z',
+      file_size: 1000,
+      width: 100,
+      height: 100,
+      band_count: 4,
+      band_names: names,
+      data_type: 'UInt16',
+      nodata: null,
+      crs: null,
+      pixel_size: null,
+      bands_assumed: false,
+    },
+    visible: true,
+    placement: {
+      placed: true,
+      crs: 'EPSG:32651',
+      source: 'geotransform',
+      approximate: false,
+      extent: [1000, 1000, 2000, 2000],
+      min_zoom: 1,
+      max_zoom: 15,
+      tiles: '/t',
+    },
+    settings: { type: 'automatic' },
+    rendering: firstRendering,
+    display: null,
+    numbers: {},
+    pending: null,
+    failure: null,
+    ...more,
+  }
+}
+
+const named: NdviBands = {
+  available: true,
+  reason: null,
+  bands: [1, 2, 3, 4],
+  red: 3,
+  nir: 4,
+  confirm: false,
+}
+// The rows of the band table of the design.
+const unmarked: NdviBands = { ...named, confirm: true }
+const twoUnmarked: NdviBands = { ...named, bands: [1, 2], red: null, nir: null, confirm: true }
+const marked: NdviBands = { ...named, nir: null, confirm: true }
+const none = (reason: NdviBands['reason']): NdviBands => ({
+  available: false,
+  reason,
+  bands: [],
+  red: null,
+  nir: null,
+  confirm: false,
+})
+
+const numbers: Ndvi = {
+  mean: 0.5612,
+  min: 0.12,
+  max: 0.8765,
+  stddev: 0.14,
+  pixels: 1000,
+  valid: 1000,
+  classes: [0, 40, 280, 680],
+}
+
+const checkNote = 'Check that these are the red and near infrared bands.'
+const cloudNote = 'Cloud counts as bare soil and lowers the score.'
+const emptyText = 'Draw a parcel to see its NDVI.'
+
+let bands: Record<string, NdviBands | number>
+let replies: Response[] // to the requests for NDVI, in order; else no answer
+
+beforeEach(() => {
+  bands = { a: named, b: named }
+  replies = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn<typeof fetch>((url, init) => {
+      if (init?.method === 'POST') {
+        const reply = replies.shift()
+        return reply ? Promise.resolve(reply) : new Promise<Response>(() => {})
+      }
+      const answer = bands[String(url).split('/')[3]]
+      return Promise.resolve(
+        typeof answer === 'number'
+          ? Response.json({}, { status: answer })
+          : Response.json(answer),
+      )
+    }),
+  )
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+let parcels: Parcels
+const onDraw = vi.fn()
+const onCancelDrawing = vi.fn()
+const onZoomParcel = vi.fn()
+
+interface Options {
+  layers?: Layer[]
+  mapReady?: boolean
+  drawing?: boolean
+}
+
+function Holder({ layers = [layer('a')], mapReady = true, drawing = false }: Options) {
+  const held = useParcels(layers)
+  useEffect(() => held.open(), [held])
+  // For the test, which adds parcels as the map does.
+  useEffect(() => {
+    parcels = held
+  })
+  return (
+    <NdviTab
+      layers={layers}
+      parcels={held}
+      mapReady={mapReady}
+      drawing={drawing}
+      onDraw={onDraw}
+      onCancelDrawing={onCancelDrawing}
+      onZoomParcel={onZoomParcel}
+    />
+  )
+}
+
+async function show(options: Options = {}) {
+  vi.clearAllMocks()
+  const user = userEvent.setup()
+  const view = render(<Holder {...options} />)
+  await act(async () => {})
+  return { user, ...view }
+}
+
+// A parcel inside the image, with its answer.
+async function addParcel(more: Partial<Ndvi> | Response | null = {}, area = 124_000) {
+  if (more) replies.push(more instanceof Response ? more : Response.json({ ...numbers, ...more }))
+  await act(async () =>
+    parcels.add(
+      [
+        [1100, 1100],
+        [1200, 1100],
+        [1200, 1200],
+      ],
+      area,
+    ),
+  )
+}
+
+const image = () => screen.getByRole('combobox', { name: 'Image' })
+const red = () => screen.getByRole('combobox', { name: 'Red' })
+const nir = () => screen.getByRole('combobox', { name: 'Near infrared' })
+const useButton = () => screen.queryByRole('button', { name: 'Use these bands' })
+const drawButton = () => screen.getByRole('button', { name: /^(Draw a parcel|Cancel the drawing)$/ })
+const parcel = (n = 1) => screen.getByRole('listitem', { name: `Parcel ${n}` })
+const text = (element: HTMLElement) => element.textContent!.replace(/\s+/g, ' ')
+
+describe('the image and its bands', () => {
+  it('lists the layers, and greys out those that cannot be measured with the reason', async () => {
+    bands = { a: none('one_band'), b: none('no_nir'), c: named, d: none('no_position') }
+    await show({
+      layers: [
+        layer('a'),
+        layer('b'),
+        layer('c'),
+        layer('d'),
+        layer('e', { placement: { placed: false, reason: 'no_crs' } }),
+      ],
+    })
+
+    const options = within(image()).getAllByRole<HTMLOptionElement>('option')
+    expect(options.map((o) => [o.textContent, o.disabled])).toEqual([
+      ['a.tif (NDVI needs a red and a near infrared band. This image has 1 band.)', true],
+      ['b.tif (This image has no near infrared band.)', true],
+      ['c.tif', false],
+      ['d.tif (NDVI needs an exact position on the map.)', true],
+      ['e.tif (No CRS detected)', true],
+    ])
+    expect(image()).toHaveValue('c')
+  })
+
+  it('uses named bands at once, without a note or a button', async () => {
+    await show({ layers: [layer('a', {}, ['blue', 'green', 'red', 'nir'])] })
+
+    expect(red()).toHaveValue('3')
+    expect(red()).toHaveDisplayValue('3 (red)')
+    expect(nir()).toHaveDisplayValue('4 (nir)')
+    expect(screen.queryByText(checkNote)).not.toBeInTheDocument()
+    expect(useButton()).not.toBeInTheDocument()
+    expect(drawButton()).not.toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText(cloudNote)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['4 unmarked bands', unmarked, '3', '4'],
+    ['2 unmarked bands', twoUnmarked, '', ''],
+    ['marked bands without nir', marked, '3', ''],
+  ])('waits for "Use these bands" for %s', async (_, answer, r, n) => {
+    bands.a = answer
+    const { user } = await show()
+
+    expect(red()).toHaveValue(r)
+    expect(nir()).toHaveValue(n)
+    expect(screen.getByText(checkNote)).toBeInTheDocument()
+    expect(screen.getByText('Choose the bands first.')).toBeInTheDocument()
+    expect(drawButton()).toHaveAttribute('aria-disabled', 'true')
+    await user.click(drawButton())
+    expect(onDraw).not.toHaveBeenCalled()
+    expect(useButton()).toHaveAttribute('aria-disabled', String(!r || !n))
+
+    await user.selectOptions(red(), '1')
+    await user.selectOptions(nir(), '2')
+    await user.click(useButton()!)
+
+    expect(useButton()).not.toBeInTheDocument()
+    expect(screen.queryByText(checkNote)).not.toBeInTheDocument()
+    await user.click(drawButton())
+    expect(onDraw).toHaveBeenCalledOnce()
+    // Another band asks again.
+    await user.selectOptions(red(), '2')
+    expect(useButton()).toBeInTheDocument()
+  })
+
+  it('has the cloud note also without an image', async () => {
+    await show({ layers: [] })
+    expect(screen.getByText(cloudNote)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Red' })).not.toBeInTheDocument()
+  })
+
+  it('says when the bands could not be loaded, and tries again', async () => {
+    bands.a = 500
+    const { user } = await show()
+    expect(screen.getByRole('alert')).toHaveTextContent('The bands could not be loaded.')
+
+    bands.a = named
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(image()).toHaveValue('a')
+  })
+})
+
+describe('"Draw a parcel"', () => {
+  it('draws, and can cancel the drawing', async () => {
+    const { user, rerender } = await show()
+    await user.click(screen.getByRole('button', { name: 'Draw a parcel' }))
+    expect(onDraw).toHaveBeenCalledOnce()
+
+    rerender(<Holder drawing />)
+    expect(screen.getByText('Click the corners. Double-click to finish.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel the drawing' }))
+    expect(onCancelDrawing).toHaveBeenCalledOnce()
+    expect(onDraw).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['The map is not ready.', { mapReady: false }],
+    ['No layer can be measured.', { layers: [] }],
+  ])('is disabled with "%s"', async (reason, options) => {
+    const { user } = await show(options)
+
+    expect(drawButton()).toHaveAttribute('aria-disabled', 'true')
+    expect(drawButton()).toHaveAccessibleDescription(reason)
+    await user.click(drawButton())
+    expect(onDraw).not.toHaveBeenCalled()
+  })
+
+  it('says "Loading…" while a layer can still be measured', async () => {
+    await show({ layers: [layer('a', { placement: 'loading' })] })
+    expect(drawButton()).toHaveAccessibleDescription('Loading…')
+  })
+})
+
+describe('the list of parcels', () => {
+  it('says how to start without a parcel', async () => {
+    await show()
+    expect(screen.getByText(emptyText)).toBeInTheDocument()
+  })
+
+  it('has the hectares, a zoom button and a remove button', async () => {
+    const { user } = await show()
+    await addParcel({}, 124_000)
+    await addParcel({}, 42_345)
+
+    expect(screen.queryByText(emptyText)).not.toBeInTheDocument()
+    expect(parcel(1)).toHaveTextContent('12.4 ha')
+    expect(parcel(2)).toHaveTextContent('4.23 ha')
+    await user.click(screen.getByRole('button', { name: 'Zoom to parcel 2' }))
+    expect(onZoomParcel).toHaveBeenCalledExactlyOnceWith(2)
+
+    await user.click(screen.getByRole('button', { name: 'Remove parcel 1' }))
+    expect(screen.queryByRole('listitem', { name: 'Parcel 1' })).not.toBeInTheDocument()
+    expect(parcel(2)).toBeInTheDocument()
+  })
+
+  it('has all numbers of a result', async () => {
+    await show()
+    await addParcel()
+
+    const shown = text(parcel())
+    expect(shown).toContain('a.tif')
+    expect(shown).toContain('0.56')
+    expect(shown).toContain('Dense plants')
+    expect(shown).toContain('Low 0.12')
+    expect(shown).toContain('High 0.88')
+    expect(shown).toContain('SD 0.14')
+    expect(shown).toContain('Pixels with data: 100%')
+    for (const share of [
+      'Water 0%',
+      'Bare soil, buildings or cloud 4%',
+      'Thin or stressed plants 28%',
+      'Dense plants 68%',
+    ]) {
+      expect(within(parcel()).getByText(share)).toBeInTheDocument()
+    }
+    expect(shown).not.toContain('of this parcel has data')
+  })
+
+  it.each([
+    [-0.01, 'Water'],
+    [0, 'Bare soil, buildings or cloud'],
+    [0.2, 'Thin or stressed plants'],
+    [0.4999, 'Thin or stressed plants'],
+    [0.5, 'Dense plants'],
+  ])('names the class of the average %d', async (mean, name) => {
+    await show()
+    await addParcel({ mean })
+    expect(within(parcel()).getByRole('button', { expanded: true })).toHaveTextContent(name)
+  })
+
+  it('says a small share as <1%', async () => {
+    await show()
+    await addParcel({ classes: [1, 0, 0, 999] })
+    expect(within(parcel()).getByText('Water <1%')).toBeInTheDocument()
+    expect(within(parcel()).getByText('Dense plants 100%')).toBeInTheDocument()
+  })
+
+  it.each([
+    [996, '99%', false],
+    [800, '80%', false],
+    [799, '79%', true],
+  ])('rounds %d of 1000 pixels down, and warns below 80%%', async (valid, share, warns) => {
+    await show()
+    await addParcel({ valid, classes: [valid, 0, 0, 0] })
+
+    expect(parcel()).toHaveTextContent(`Pixels with data: ${share}`)
+    const warning = `Only ${share} of this parcel has data.`
+    expect(screen.queryByText(warning) !== null).toBe(warns)
+  })
+
+  const noData = { mean: null, min: null, max: null, stddev: null, valid: 0 }
+
+  it.each([
+    ['This parcel is smaller than one pixel.', { ...noData, pixels: 0 }],
+    ['This parcel has no data in this image.', { ...noData, pixels: 50 }],
+  ])('says "%s"', async (message, answer) => {
+    await show()
+    await addParcel(answer)
+    expect(parcel()).toHaveTextContent(message)
+    expect(parcel()).not.toHaveTextContent('Low')
+  })
+
+  it('says "Outside this image", and "Loading…" while it waits', async () => {
+    await show()
+    await act(async () =>
+      parcels.add(
+        [
+          [5000, 5000],
+          [5100, 5000],
+          [5100, 5100],
+        ],
+        100,
+      ),
+    )
+    await addParcel(null)
+
+    expect(parcel(1)).toHaveTextContent('Outside this image')
+    expect(parcel(2)).toHaveTextContent('Loading…')
+  })
+
+  it('shows the message of the server, without "Try again"', async () => {
+    await show()
+    const error = 'The outline crosses itself. Draw it again.'
+    await addParcel(Response.json({ error }, { status: 400 }))
+
+    expect(within(parcel()).getByRole('alert')).toHaveTextContent(error)
+    expect(within(parcel()).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('offers "Try again" after a 500, not for a removed layer', async () => {
+    const { user, rerender } = await show()
+    await addParcel(Response.json({}, { status: 500 }))
+    const failed = 'The NDVI could not be calculated. Please try again.'
+    expect(within(parcel()).getByRole('alert')).toHaveTextContent(failed)
+
+    replies.push(Response.json({}, { status: 500 }))
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(within(parcel()).getByRole('alert')).toHaveTextContent(failed)
+
+    rerender(<Holder layers={[]} />)
+    expect(parcel()).toHaveTextContent('a.tif')
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('opens the newest result, and each can be opened and closed with the keyboard', async () => {
+    const { user } = await show({ layers: [layer('a'), layer('b')] })
+    await addParcel({ mean: 0.3 })
+    replies.push(Response.json({ ...numbers, mean: 0.6 }))
+    await user.selectOptions(image(), 'b')
+
+    const head = (name: string) => within(parcel()).getByRole('button', { name: RegExp(name) })
+    expect(head('a.tif')).toHaveAttribute('aria-expanded', 'false')
+    expect(head('b.tif')).toHaveAttribute('aria-expanded', 'true')
+    // A closed one still shows its average and class.
+    expect(head('a.tif')).toHaveTextContent('0.30')
+    expect(head('a.tif')).toHaveTextContent('Thin or stressed plants')
+    expect(within(parcel()).getAllByText(/Pixels with data/)).toHaveLength(1)
+
+    head('a.tif').focus()
+    await user.keyboard('{Enter}')
+    expect(head('a.tif')).toHaveAttribute('aria-expanded', 'true')
+    expect(within(parcel()).getAllByText(/Pixels with data/)).toHaveLength(2)
+    await user.keyboard(' ')
+    expect(head('a.tif')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('keeps the list when a select changes without a parcel', async () => {
+    await show()
+    fireEvent.change(red(), { target: { value: '1' } })
+    expect(screen.getByText(emptyText)).toBeInTheDocument()
+  })
+})

@@ -6,6 +6,7 @@ import LoadBoundary from '../shared/LoadBoundary.tsx'
 import type { Images } from '../shared/useImages.ts'
 import PictureViewer from './picture/PictureViewer.tsx'
 import { placedOf, useLayers } from './sidebar/layers.ts'
+import { useParcels } from './sidebar/parcels.ts'
 import { filterStyle } from './sidebar/rendering.ts'
 import RenderingFilters from './sidebar/RenderingFilters.tsx'
 import Sidebar, { type Tab } from './sidebar/Sidebar.tsx'
@@ -65,6 +66,50 @@ function OneImage({ image, images, children }: Props) {
   const [collapsed, setCollapsed] = useState(false)
   // A new object moves the map, so it is changed only to zoom.
   const [zoom, setZoom] = useState({ id: image.id })
+
+  // The parcels are held here, so that another tab keeps them.
+  const parcels = useParcels(layers.layers)
+  const [parcelZoom, setParcelZoom] = useState<{ id: number } | null>(null)
+  const [mapReady, setMapReady] = useState(false)
+  // The image that is drawn on, and if the sidebar was collapsed for it.
+  const [drawing, setDrawing] = useState<{ image: string; collapsed: boolean } | null>(null)
+
+  function showTab(next: Tab) {
+    setTab(next)
+    if (next === 'ndvi') parcels.open()
+  }
+
+  function draw() {
+    // In a narrow window, the sidebar covers the map. The same limit as max-sm.
+    const narrow = window.matchMedia('(width < 40rem)').matches
+    setDrawing({ image: parcels.chosen!.image.id, collapsed: narrow })
+    if (narrow) setCollapsed(true)
+  }
+
+  function endDrawing() {
+    setDrawing(null)
+    if (drawing?.collapsed) setCollapsed(false)
+  }
+
+  // Another tab (also for a dropped file), a lost map or a removed image ends it.
+  const lost =
+    drawing &&
+    (tab !== 'ndvi' ||
+      !mapReady ||
+      !layers.layers.some((layer) => layer.image.id === drawing.image))
+  if (lost) endDrawing()
+
+  // Escape ends the drawing, wherever the focus is. The viewer stays open.
+  useEffect(() => {
+    if (!drawing) return
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      endDrawing()
+    }
+    document.addEventListener('keydown', cancel)
+    return () => document.removeEventListener('keydown', cancel)
+  })
 
   // The header is about the clicked image, also when its layer is gone.
   const own = layers.layers.find((layer) => layer.image.id === image.id)
@@ -130,7 +175,18 @@ function OneImage({ image, images, children }: Props) {
         fallback={<PlainPicture image={image} message="The map could not be loaded." />}
       >
         <Suspense fallback={waiting}>
-          <MapView layers={mapLayers} zoom={zoom} />
+          <MapView
+            layers={mapLayers}
+            zoom={zoom}
+            parcels={parcels.shapes}
+            drawing={drawing !== null}
+            onDrawn={({ outline, area }) => {
+              parcels.add(outline, area)
+              endDrawing()
+            }}
+            parcelZoom={parcelZoom}
+            onReady={setMapReady}
+          />
         </Suspense>
       </LoadBoundary>
     )
@@ -191,9 +247,21 @@ function OneImage({ image, images, children }: Props) {
       <div className="relative flex min-h-0 flex-1">
         <Sidebar
           tab={tab}
-          onTab={setTab}
+          onTab={showTab}
           collapsed={collapsed}
-          onCollapsed={setCollapsed}
+          onCollapsed={(next) => {
+            // The user's own choice: the sidebar stays as it is then.
+            if (next) setDrawing(null)
+            setCollapsed(next)
+          }}
+          ndvi={{
+            parcels,
+            mapReady,
+            drawing: drawing !== null,
+            onDraw: draw,
+            onCancelDrawing: endDrawing,
+            onZoomParcel: (id) => setParcelZoom({ id }),
+          }}
           images={images}
           layers={layers}
           onZoom={(id) => setZoom({ id })}
