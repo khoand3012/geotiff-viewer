@@ -351,6 +351,42 @@ func TestDisplayLimitFolderInUse(t *testing.T) {
 	}
 }
 
+// The rename of display 3 fails: a folder with the new name is there, and the
+// rights do not allow to empty it. The tests run as a user that is not root.
+func TestDisplayLimitFolderCannotBeRemoved(t *testing.T) {
+	s := shownService(t, &fakeRenderer{})
+	tenDisplays(t, s)
+	left := filepath.Join(filepath.Dir(displayPath(s, grey(3))), "old-"+grey(3).Key())
+	locked := filepath.Join(left, "locked")
+	if err := os.MkdirAll(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(locked, "picture.tif"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	// So that the temporary folder of the test can be removed.
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	show(t, s, grey(11))
+	got := displayNames(t, s)
+	got = slices.DeleteFunc(got, func(n string) bool { return n == filepath.Base(left) })
+	if !slices.Equal(got, keys(1, 11)) {
+		t.Errorf("folders = %v, want all 11 displays: %v", got, keys(1, 11))
+	}
+
+	// The next new display removes it.
+	if err := os.Chmod(locked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	show(t, s, grey(12))
+	if got := displayNames(t, s); len(got) != 10 || slices.Contains(got, grey(3).Key()) {
+		t.Errorf("folders = %v, want 10 without display 3", got)
+	}
+}
+
 func TestDisplayTileMadeAgain(t *testing.T) {
 	t.Run("the folder is gone", func(t *testing.T) {
 		r := &fakeRenderer{}

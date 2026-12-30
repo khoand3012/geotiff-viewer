@@ -426,8 +426,7 @@ func relativePath(dir, file string) (string, error) {
 	if file, err = filepath.Abs(file); err != nil {
 		return "", err
 	}
-	rel, err := filepath.Rel(dir, file)
-	return filepath.ToSlash(rel), err
+	return filepath.Rel(dir, file)
 }
 
 // levelSide is a side of level k: side / 2^k, rounded up.

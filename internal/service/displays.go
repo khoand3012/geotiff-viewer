@@ -194,7 +194,8 @@ func markUsed(folder string) {
 
 // removeOldDisplays removes the displays that were used longest ago until at
 // most maxDisplays are left, never the display keep. A folder that cannot be
-// removed, for example because a tile is being read, stays until the next time.
+// renamed stays until the next time: for example when a leftover has the new
+// name, and the rights do not allow to remove it.
 func removeOldDisplays(parent, keep string) {
 	entries, err := os.ReadDir(parent)
 	if err != nil {

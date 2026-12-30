@@ -10,6 +10,7 @@ services:
     # So that Ctrl+C stops the checks.
     init: true
     # Only what the checks read, so that data/ and .env are not in the container.
+    # A new top folder with Go code needs a mount here.
     volumes:
       - ./cmd:/src/cmd:ro
       - ./internal:/src/internal:ro

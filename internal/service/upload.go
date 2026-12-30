@@ -76,8 +76,8 @@ func (s *Service) Upload(ctx context.Context, name string, src io.Reader) (domai
 }
 
 // writeFile copies at most max bytes from src to a new file at path, and
-// returns the size. The file is closed when it returns, so that its folder can
-// be deleted on Windows.
+// returns the size. It returns the error of the close too: a write can fail as
+// late as that.
 func writeFile(path string, src io.Reader, max int64) (size int64, err error) {
 	file, err := os.Create(path)
 	if err != nil {
