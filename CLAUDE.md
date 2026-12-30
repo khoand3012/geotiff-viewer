@@ -2,10 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Read these two files before you change anything. Do not copy their content here.
+Read these files before you change anything. Do not copy their content here.
 
 - [REQUIREMENTS.md](REQUIREMENTS.md): what to build and why. It has the decisions, scope, acceptance criteria, display rules, GDAL commands, API and test files.
-- [Implementation plan](docs/GEO-1/GEO-1-geotiff-viewer-plan.md): how to build it. It has the file structure, interfaces, tasks, and the build and test commands. Its checkboxes show the progress.
+- [README.md](README.md): how to build, start and test the app. Use only these commands.
+- [Implementation plan](docs/GEO-1/GEO-1-geotiff-viewer-plan.md): how the first version was built. It has the file structure, interfaces and tasks. Its commands are for Windows and are out of date: do not use them.
+
+The server runs only in Docker. Never start it with `go run`: it would open the owner's folder `data/`.
+
+`data/`, `.env`, port 8080 and the Docker volume `geotiff-viewer-data` belong to the owner. Ask before you use them. For a test server, follow "A test server" in [build-plan](.claude/skills/build-plan/SKILL.md).
 
 ## Source of truth
 
