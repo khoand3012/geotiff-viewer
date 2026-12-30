@@ -11,6 +11,7 @@ import {
   isDiverging,
   rangeFor,
   sameChange,
+  sameDraft,
   startBands,
   startColour,
   type Change,
@@ -21,6 +22,8 @@ import {
 } from './display.ts'
 import { NO_CODES, type Layer } from './layers.ts'
 import { gradient, RAMPS, type RampName } from './ramps.ts'
+import RenderingControls from './RenderingControls.tsx'
+import { firstRendering, sameRendering, type Rendering } from './rendering.ts'
 import Slider from './Slider.tsx'
 
 interface Props {
@@ -137,11 +140,13 @@ export default function DisplayPanel({
   if (hidden && question) setQuestion(null)
   const first = useRef<HTMLSelectElement>(null)
   const heading = useId()
+  const renderingHeading = useId()
 
   useEffect(() => first.current!.focus(), [])
 
   const mapped: Change = {
     draft: draftOf(layer.settings),
+    rendering: layer.rendering,
     codeColours: layer.codeColours,
     light: layer.light,
   }
@@ -182,6 +187,7 @@ export default function DisplayPanel({
 
   const changeOf = (next: Draft): Change => ({
     draft: next,
+    rendering: shown.rendering,
     codeColours:
       next.type === 'codes'
         ? { ...shown.codeColours, [next.bands[0]]: next.changed ?? {} }
@@ -194,6 +200,9 @@ export default function DisplayPanel({
     setTyped({})
     setWrong(null)
   }
+
+  // Not with choose(): a typed text and its message stay while a slider moves.
+  const chooseRendering = (rendering: Rendering) => setChoices({ ...shown, rendering })
 
   const colours = draft.colours ?? firstColours
   const light = draft.light ?? firstLight
@@ -294,7 +303,9 @@ export default function DisplayPanel({
   }
 
   function askReset() {
-    if (layer.settings.type !== 'automatic' || layer.pending) setQuestion('reset')
+    const changed =
+      layer.settings.type !== 'automatic' || !sameRendering(layer.rendering, firstRendering)
+    if (changed || layer.pending) setQuestion('reset')
     else reset()
   }
 
@@ -306,8 +317,19 @@ export default function DisplayPanel({
   function chooseType(type: Draft['type']) {
     // Back to the type of the map, or of the change that is loading: its bands
     // and range come back too. Chosen colours and light stay as they are.
+    // Not when Grey or a colour ramp has another band or range than the other
+    // one on the map: they share them, so the choice would be lost.
     const old = applied.draft
-    if (type === old.type) {
+    const oneBandRange = (of: Draft) => of.type === 'grey' || of.type === 'ramp'
+    const place = ({ bands, range, ranges }: Draft): Draft => ({
+      type: 'grey',
+      bands,
+      range,
+      ranges,
+    })
+    const chosenHere =
+      oneBandRange(draft) && oneBandRange(old) && !sameDraft(place(draft), place(old))
+    if (type === old.type && !chosenHere) {
       if (type === 'codes') return choose(codesDraft(old.bands[0]))
       if (type === 'hillshade') return choose({ ...old, light: shown.light ?? old.light })
       return choose(old)
@@ -315,7 +337,8 @@ export default function DisplayPanel({
     if (type === 'automatic') return choose(automatic)
     if (type === 'codes') return choose(codesDraft(oneBand))
     if (type === 'hillshade') return choose(hillshadeDraft(oneBand))
-    const next = type === 'ramp' ? firstColours : undefined
+    // A ramp of the map keeps its colours.
+    const next = type === 'ramp' ? (old.colours ?? firstColours) : undefined
     // Grey and a colour ramp show one band, which stays with its range. Codes
     // and hillshade have a band and no range.
     if (type !== 'rgb' && single) {
@@ -630,6 +653,15 @@ export default function DisplayPanel({
             ))}
           </>
         )}
+      </section>
+      <section
+        aria-labelledby={renderingHeading}
+        className="mb-2 flex flex-col gap-2 **:scroll-mb-32"
+      >
+        <h2 id={renderingHeading} className="m-0 text-[0.875rem] font-semibold">
+          Layer rendering
+        </h2>
+        <RenderingControls rendering={shown.rendering} onRendering={chooseRendering} />
       </section>
       <div className="sticky bottom-0 -mx-3 mt-auto flex flex-col border-t border-t-line bg-surface px-3 py-2">
         {/* Above the buttons, which do not move then. The status stays in the

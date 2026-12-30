@@ -328,8 +328,10 @@ describe('useLayers', () => {
 
 describe('the display of a layer', () => {
   const draft: Draft = { type: 'grey', bands: [1], range: 'fixed', ranges: [[0, 10]] }
-  const grey = { draft }
-  const chosen = { draft, codeColours: { 2: { 5: '#123456' } }, light: { ...firstLight, z: 3 } }
+  const grey = { draft, rendering: firstRendering }
+  const chosen = { ...grey, codeColours: { 2: { 5: '#123456' } }, light: { ...firstLight, z: 3 } }
+  const faded = { ...firstRendering, opacity: 40, contrast: 20 }
+  const none: Draft = { type: 'automatic', bands: [], range: 'percent', ranges: [] }
   const settings = { type: 'grey', band: 1, range: 'fixed', ranges: [[0, 10]] }
   const drawn = { tiles: '/api/images/b/tiles/{z}/{x}/{y}?v=1&type=grey', legend: null }
   const numbers = { min: 1, max: 9, mean: 5, stddev: 2, low: 2, high: 8, codes: null }
@@ -418,7 +420,6 @@ describe('the display of a layer', () => {
     await answerDisplay()
     expect(layerOf(result, 'b')).toMatchObject({ ...kept, settings, pending: null })
 
-    const none = { type: 'automatic' as const, bands: [], range: 'percent' as const, ranges: [] }
     act(() => result.current.applyDisplay('b', { ...chosen, draft: none }))
     expect(layerOf(result, 'b')).toMatchObject({ ...automatic, ...kept })
   })
@@ -429,7 +430,7 @@ describe('the display of a layer', () => {
     await requests.at(-1)!.answer(Response.json(numbers))
     const first = requests.at(-1)!
 
-    act(() => result.current.applyDisplay('b', { draft: { ...draft, ranges: [[0, 5]] } }))
+    act(() => result.current.applyDisplay('b', { ...grey, draft: { ...draft, ranges: [[0, 5]] } }))
     await act(async () => {})
 
     expect(first.signal.aborted).toBe(true)
@@ -449,5 +450,122 @@ describe('the display of a layer', () => {
     expect(layerOf(result, 'b')).toMatchObject(automatic)
     expect(layerOf(result, 'b').codeColours).toBeUndefined()
     expect(layerOf(result, 'b').light).toBeUndefined()
+  })
+
+  // Puts the grey display on the map of the layer b.
+  async function showGrey(result: ReturnType<typeof show>['result']) {
+    act(() => result.current.applyDisplay('b', grey))
+    await answerDisplay()
+  }
+
+  it.each([
+    ['the automatic display', none],
+    ['a display', draft],
+  ])('changes only the rendering of %s at once, without a request', async (name, of) => {
+    const { result } = showThree()
+    if (name === 'a display') await showGrey(result)
+    const before = layerOf(result, 'b')
+    const asked = requests.length
+
+    await act(async () => result.current.applyDisplay('b', { draft: of, rendering: faded }))
+
+    const layer = layerOf(result, 'b')
+    expect(layer).toMatchObject({ rendering: faded, pending: null })
+    expect(layer.settings).toEqual(before.settings)
+    expect(layer.display).toBe(before.display)
+    expect(requests).toHaveLength(asked)
+    expect(layerOf(result, 'a').rendering).toBe(firstRendering)
+  })
+
+  it('keeps hidden code colours and light at once, without a request', async () => {
+    const { result } = showThree()
+    await showGrey(result)
+    const asked = requests.length
+
+    await act(async () => result.current.applyDisplay('b', chosen))
+
+    expect(layerOf(result, 'b')).toMatchObject({
+      codeColours: chosen.codeColours,
+      light: chosen.light,
+      pending: null,
+    })
+    expect(requests).toHaveLength(asked)
+  })
+
+  it('removes the message of a failure with a change that needs no request', async () => {
+    const { result } = showThree()
+    act(() => result.current.applyDisplay('b', grey))
+    await requests.at(-1)!.fail()
+    const asked = requests.length
+
+    await act(async () => result.current.applyDisplay('b', { draft: none, rendering: faded }))
+
+    expect(layerOf(result, 'b')).toMatchObject({ rendering: faded, failure: null, pending: null })
+    expect(requests).toHaveLength(asked)
+  })
+
+  it('changes the display and the rendering in the same update', async () => {
+    const seen: string[] = []
+    const { result } = renderHook(() => {
+      const layers = useLayers(record('a'))
+      const layer = layers.layers[0]
+      seen.push(`${layer.settings.type} ${layer.rendering.opacity}`)
+      return layers
+    })
+
+    act(() => result.current.applyDisplay('a', { draft, rendering: faded }))
+    await requests.at(-1)!.answer(Response.json(numbers))
+    expect(layerOf(result, 'a').rendering).toBe(firstRendering)
+    await requests.at(-1)!.answer(Response.json(drawn))
+
+    expect(layerOf(result, 'a')).toMatchObject({ settings, rendering: faded })
+    expect([...new Set(seen)]).toEqual(['automatic 100', 'grey 40'])
+  })
+
+  it('keeps the old display and rendering after a failure', async () => {
+    const { result } = showThree()
+
+    act(() => result.current.applyDisplay('b', { draft, rendering: faded }))
+    await requests.at(-1)!.answer(Response.json(numbers))
+    await requests.at(-1)!.fail()
+
+    expect(layerOf(result, 'b')).toMatchObject({ ...automatic, failure: expect.any(String) })
+    expect(layerOf(result, 'b').rendering).toBe(firstRendering)
+  })
+
+  // Also with the draft of the map: the loading change must not arrive after it.
+  it.each([
+    ['of the loading change', draft, /min=0&max=10$/],
+    ['of the map', none, null],
+  ])('replaces the loading change with the draft %s', async (_, of, address) => {
+    const { result } = showThree()
+    act(() => result.current.applyDisplay('b', grey))
+    await requests.at(-1)!.answer(Response.json(numbers))
+    const first = requests.at(-1)!
+
+    act(() => result.current.applyDisplay('b', { draft: of, rendering: faded }))
+    await act(async () => {})
+
+    expect(first.signal.aborted).toBe(true)
+    if (address) {
+      expect(urls().at(-1)).toMatch(address)
+      expect(layerOf(result, 'b').pending).toMatchObject({ draft: of, rendering: faded })
+      expect(layerOf(result, 'b').rendering).toBe(firstRendering)
+    } else {
+      expect(layerOf(result, 'b')).toMatchObject({ ...automatic, rendering: faded })
+    }
+  })
+
+  it('gives the start values with Reset, and when the layer is added again', async () => {
+    const { result } = showThree()
+    act(() => result.current.applyDisplay('b', { draft: none, rendering: faded }))
+
+    act(() => result.current.resetDisplay('b'))
+    expect(layerOf(result, 'b').rendering).toEqual(firstRendering)
+
+    act(() => result.current.applyDisplay('b', { draft: none, rendering: faded }))
+    act(() => result.current.remove('b'))
+    act(() => result.current.add(record('b')))
+    expect(layerOf(result, 'b').rendering).toEqual(firstRendering)
   })
 })

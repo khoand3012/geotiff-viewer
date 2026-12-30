@@ -1,13 +1,14 @@
 import { roundedLimit } from './display.ts'
 import type { Layer } from './layers.ts'
 import { gradient } from './ramps.ts'
+import { filterStyle } from './rendering.ts'
 
-function Swatch({ color }: { color: string }) {
+function Swatch({ color, filter }: { color: string; filter?: string }) {
   return (
     <span
       aria-hidden="true"
       className="size-3 flex-none rounded-sm border border-line"
-      style={{ backgroundColor: color }}
+      style={{ backgroundColor: color, filter }}
     />
   )
 }
@@ -15,6 +16,8 @@ function Swatch({ color }: { color: string }) {
 // Which colour a value of a layer has on the map, below its row.
 export default function Legend({ layer }: { layer: Layer }) {
   const { settings, display, image } = layer
+  // As on the map, for the colours only. Not the opacity.
+  const filter = filterStyle(layer.rendering)
   const legend = display?.legend
   // A hillshade has no colour for each value.
   if (!legend || settings.type === 'automatic' || settings.type === 'rgb') return null
@@ -38,7 +41,7 @@ export default function Legend({ layer }: { layer: Layer }) {
         <ul className="relative m-0 max-h-48 list-none overflow-y-auto p-0">
           {entries.map(({ value, color }, i) => (
             <li key={i} className="flex items-center gap-2">
-              <Swatch color={color} />
+              <Swatch color={color} filter={filter} />
               {value ?? 'Other'}
             </li>
           ))}
@@ -47,7 +50,7 @@ export default function Legend({ layer }: { layer: Layer }) {
         <ul className="m-0 list-none p-0">
           {entries.map(({ value, color }, i) => (
             <li key={i} className="flex items-center gap-2">
-              <Swatch color={color} />
+              <Swatch color={color} filter={filter} />
               {i === 0
                 ? `≤ ${limit(i)}`
                 : value === null
@@ -58,7 +61,7 @@ export default function Legend({ layer }: { layer: Layer }) {
         </ul>
       ) : entries.length === 1 ? (
         <span className="flex items-center gap-2">
-          <Swatch color={entries[0].color} />
+          <Swatch color={entries[0].color} filter={filter} />
           {entries[0].value}
         </span>
       ) : (
@@ -67,7 +70,7 @@ export default function Legend({ layer }: { layer: Layer }) {
             aria-hidden="true"
             data-testid="strip"
             className="block h-3 rounded-sm"
-            style={{ backgroundImage: gradient(entries.map((entry) => entry.color)) }}
+            style={{ backgroundImage: gradient(entries.map((entry) => entry.color)), filter }}
           />
           <span className="flex justify-between gap-2">
             <span>

@@ -139,8 +139,9 @@ export function createLayerMap(target: HTMLElement): LayerMap {
     // a filter would then change all of them.
     layersMade += 1
     const tileLayer = new TileLayer({ source, className: `ol-layer image-layer-${layersMade}` })
-    // After drawing, and not before: with the vector basemap, "prerender" can
-    // give a stand-in for the canvas.
+    // When the layer is drawn, its canvas is in its element. "prerender" would
+    // do too: in OpenLayers 10.11, both events give the real canvas, also with
+    // the vector basemap.
     tileLayer.on('postrender', (event) => {
       const element = (event.context as CanvasRenderingContext2D).canvas.parentElement
       const filter = current.find((layer) => layer.id === id)?.filter

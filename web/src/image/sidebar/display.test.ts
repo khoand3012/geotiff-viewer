@@ -15,6 +15,7 @@ import {
   type Change,
   type Draft,
 } from './display.ts'
+import { firstRendering } from './rendering.ts'
 
 const numbers: BandNumbers = {
   min: 3,
@@ -253,17 +254,19 @@ describe('sameDraft', () => {
 
 describe('sameChange', () => {
   const draft: Draft = { type: 'grey', bands: [1], range: 'percent', ranges: [null] }
-  const change: Change = { draft }
+  const change: Change = { draft, rendering: firstRendering }
   const chosen: Change = {
     draft,
+    rendering: firstRendering,
     codeColours: { 1: { 5: '#123456', 2: '#000000' }, 2: { 1: '#111111' } },
     light: { ...firstLight, azimuth: 90 },
   }
 
   it.each<[string, Change, Change]>([
-    ['no colours and an empty list', change, { draft, codeColours: {} }],
-    ['no colours and a band without one', change, { draft, codeColours: { 1: {} } }],
-    ['no light and the first light', change, { draft, light: { ...firstLight } }],
+    ['the same rendering in another object', change, { ...change, rendering: { ...firstRendering } }],
+    ['no colours and an empty list', change, { ...change, codeColours: {} }],
+    ['no colours and a band without one', change, { ...change, codeColours: { 1: {} } }],
+    ['no light and the first light', change, { ...change, light: { ...firstLight } }],
     [
       'the same colours in another order',
       chosen,
@@ -275,10 +278,11 @@ describe('sameChange', () => {
   })
 
   it.each<[string, Change, Change]>([
-    ['draft', change, { draft: { ...draft, bands: [2] } }],
-    ['hidden code colour', change, { draft, codeColours: { 1: { 5: '#123456' } } }],
+    ['draft', change, { ...change, draft: { ...draft, bands: [2] } }],
+    ['rendering', change, { ...change, rendering: { ...firstRendering, gamma: 1.1 } }],
+    ['hidden code colour', change, { ...change, codeColours: { 1: { 5: '#123456' } } }],
     ['band of a colour', chosen, { ...chosen, codeColours: { 1: chosen.codeColours![1] } }],
-    ['hidden light', change, { draft, light: { ...firstLight, z: 2 } }],
+    ['hidden light', change, { ...change, light: { ...firstLight, z: 2 } }],
   ])('sees another %s', (_, a, b) => {
     expect(sameChange(a, b)).toBe(false)
     expect(sameChange(b, a)).toBe(false)

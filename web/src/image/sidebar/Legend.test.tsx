@@ -5,7 +5,7 @@ import type { Legend as ServerLegend } from '../../shared/api.ts'
 import { firstColours, type Settings } from './display.ts'
 import type { Layer } from './layers.ts'
 import Legend from './Legend.tsx'
-import { firstRendering } from './rendering.ts'
+import { filterStyle, firstRendering, type Rendering } from './rendering.ts'
 
 afterEach(cleanup)
 
@@ -138,5 +138,41 @@ describe('Legend', () => {
     const { container } = render(<Legend layer={layer(settings, null)} />)
 
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('Legend with a layer rendering', () => {
+  const entries = (...values: (number | null)[]) =>
+    values.map((value) => ({ value, color: '#21918c' }))
+  const codes: Settings = { type: 'codes', band: 1, colors: [], changed: {} }
+  const kinds: [string, Settings, ServerLegend, number][] = [
+    ['the strip', ramp([0, 9]), { kind: 'ramp', entries: entries(0, 9) }, 1],
+    ['the one value', ramp([7, 7]), { kind: 'ramp', entries: entries(7) }, 1],
+    ['the classes', ramp([0, 9]), { kind: 'classes', entries: entries(3, null) }, 2],
+    ['the codes', codes, { kind: 'codes', entries: entries(1, 5, null) }, 3],
+  ]
+  const shown = (settings: Settings, legend: ServerLegend, rendering: Rendering) =>
+    render(<Legend layer={{ ...layer(settings, legend), rendering }} />).container
+
+  it.each(kinds)('has the filter of the map on %s, and not on the text', (_, of, has, count) => {
+    const rendering = { ...firstRendering, contrast: 20 }
+
+    const container = shown(of, has, rendering)
+
+    const filtered = [...container.querySelectorAll<HTMLElement>('*')].filter((e) => e.style.filter)
+    expect(filtered).toHaveLength(count)
+    for (const colour of filtered) {
+      expect(colour.style.filter).toBe(filterStyle(rendering))
+      expect(colour).toBeEmptyDOMElement()
+    }
+  })
+
+  it.each(kinds)('has no filter and no opacity on %s for an opacity', (_, of, has) => {
+    const container = shown(of, has, { ...firstRendering, opacity: 40 })
+
+    for (const element of container.querySelectorAll<HTMLElement>('*')) {
+      expect(element.style.filter).toBeFalsy()
+      expect(element.style.opacity).toBe('')
+    }
   })
 })

@@ -1749,7 +1749,10 @@ describe('the panel with choices that the type hides', () => {
     expect(onApply).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ codeColours: { 1: { 5: '#123456' } } }),
     )
-    await draw()
+    // The display of the map stays.
+    await act(async () => {})
+    expect(requests).toEqual([])
+    expect(usable()).toBe(false)
     back()
     expect(question()).not.toBeInTheDocument()
     openAgain()
@@ -1765,7 +1768,9 @@ describe('the panel with choices that the type hides', () => {
 
     expect(usable()).toBe(true)
     apply()
-    await draw()
+    await act(async () => {})
+    expect(requests).toEqual([])
+    expect(usable()).toBe(false)
     back()
     openAgain()
     choose('Type', 'hillshade')
@@ -1864,5 +1869,198 @@ describe('the type of the map, or of the change that is loading', () => {
     show()
 
     expect(button('Apply')).toHaveClass('hover:border-line')
+  })
+})
+
+describe('the section "Layer rendering"', () => {
+  const sliders = [
+    ['Opacity', '0', '100', '1', '100', '100%'],
+    ['Brightness', '-100', '100', '1', '0', '0'],
+    ['Contrast', '-100', '100', '1', '0', '0'],
+    ['Gamma', '0.1', '3', '0.1', '1', '1.0'],
+    ['Saturation', '-100', '100', '1', '0', '0'],
+  ]
+  const valueOf = (name: string) => screen.getByTestId(`${name} value`)
+
+  it('is below "Band rendering", with five sliders, also for Automatic', () => {
+    show()
+
+    const section = screen.getByRole('region', { name: 'Layer rendering' })
+    expect(screen.getByRole('heading', { name: 'Layer rendering' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('region', { name: 'Band rendering' }).compareDocumentPosition(section),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(section.compareDocumentPosition(button('Apply'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(select('Type')).toHaveValue('automatic')
+    expect(within(section).getAllByRole('slider')).toHaveLength(5)
+    for (const [name, min, max, step, start, text] of sliders) {
+      // A range input of the browser, so the keyboard works.
+      expect(slider(name)).toHaveAttribute('type', 'range')
+      expect(slider(name)).toHaveAttribute('min', min)
+      expect(slider(name)).toHaveAttribute('max', max)
+      expect(slider(name)).toHaveAttribute('step', step)
+      expect(slider(name)).toHaveValue(start)
+      expect(valueOf(name)).toHaveTextContent(text)
+    }
+  })
+
+  it('changes the map only with Apply, which gives all five values', async () => {
+    await grey()
+
+    slide('Opacity', '40')
+    slide('Brightness', '-10')
+    slide('Contrast', '20')
+    slide('Gamma', '2')
+    slide('Saturation', '50')
+
+    expect(valueOf('Opacity')).toHaveTextContent('40%')
+    expect(valueOf('Brightness')).toHaveTextContent('-10')
+    expect(valueOf('Gamma')).toHaveTextContent('2.0')
+    expect(onApply).not.toHaveBeenCalled()
+
+    apply()
+
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        rendering: { opacity: 40, brightness: -10, contrast: 20, gamma: 2, saturation: 50 },
+      }),
+    )
+    await act(async () => {})
+    expect(requests).toEqual([])
+    expect(usable()).toBe(false)
+    expect(slider('Opacity')).toHaveValue('40')
+  })
+
+  it('cannot use Apply when a slider is moved back', () => {
+    show()
+
+    slide('Contrast', '20')
+    expect(usable()).toBe(true)
+    slide('Contrast', '0')
+
+    expect(usable()).toBe(false)
+  })
+
+  it('keeps a wrong number and its message while a slider moves', async () => {
+    await grey()
+    type('Max', '1')
+    leave('Max')
+
+    slide('Opacity', '40')
+
+    expect(field('Max')).toHaveValue('1')
+    expect(screen.getByRole('alert')).toHaveTextContent('The minimum must be lower')
+    expect(usable()).toBe(false)
+  })
+
+  it('asks before "Reset" when only a slider was applied', () => {
+    show()
+    slide('Opacity', '40')
+    apply()
+
+    press('Reset')
+
+    expect(screen.getByRole('dialog', { name: resetQuestion })).toBeInTheDocument()
+    answerWith('Reset')
+    expect(slider('Opacity')).toHaveValue('100')
+    press('Reset')
+    expect(question()).not.toBeInTheDocument()
+  })
+
+  it('gives the start values with "Reset" without a question before Apply', () => {
+    show()
+    slide('Opacity', '40')
+
+    press('Reset')
+
+    expect(question()).not.toBeInTheDocument()
+    expect(slider('Opacity')).toHaveValue('100')
+  })
+
+  it('asks before "←" when only a slider was moved', () => {
+    show()
+    slide('Saturation', '-100')
+
+    back()
+
+    expect(screen.getByRole('dialog', { name: discard })).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps the sliders after a failure, and Apply sends them again', async () => {
+    show()
+    choose('Type', 'grey')
+    slide('Opacity', '40')
+    apply()
+    await giveNumbers()
+    await last().fail()
+
+    expect(slider('Opacity')).toHaveValue('40')
+    expect(usable()).toBe(true)
+    apply()
+    await act(async () => {})
+    await last().answer(answer)
+
+    expect(slider('Opacity')).toHaveValue('40')
+    expect(usable()).toBe(false)
+  })
+
+  it('has the sliders of the loading change when it is opened again', async () => {
+    show()
+    choose('Type', 'grey')
+    slide('Opacity', '40')
+    apply()
+
+    slide('Opacity', '100')
+    back()
+    answerWith('Discard')
+    openAgain()
+
+    expect(slider('Opacity')).toHaveValue('40')
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+  })
+})
+
+describe('a band or range that was chosen between grey and colour ramp', () => {
+  it.each([
+    ['grey', 'ramp'],
+    ['ramp', 'grey'],
+  ])('stays from the %s of the map to %s and back', async (of, other) => {
+    await (of === 'grey' ? grey() : ramp())
+
+    choose('Type', other)
+    choose('Band', '2')
+    choose('Type', of)
+    expect(select('Band')).toHaveValue('2')
+
+    choose('Band', '1')
+    choose('Type', other)
+    choose('Range', 'minmax')
+    choose('Type', of)
+    expect(select('Band')).toHaveValue('1')
+    expect(select('Range')).toHaveValue('minmax')
+  })
+
+  it('has the colours of the ramp of the map with the new band', async () => {
+    await ramp()
+    choose('Ramp', 'magma')
+    await lastDisplay()
+    await draw()
+
+    choose('Type', 'grey')
+    choose('Band', '2')
+    choose('Type', 'ramp')
+
+    expect(select('Ramp')).toHaveValue('magma')
+    expect(select('Band')).toHaveValue('2')
+  })
+
+  it('gives the band and range of the map again, when none was chosen', async () => {
+    await grey()
+
+    choose('Type', 'ramp')
+    choose('Type', 'grey')
+
+    expect(usable()).toBe(false)
   })
 })

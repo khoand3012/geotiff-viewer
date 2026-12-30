@@ -13,10 +13,12 @@ import {
 } from '../../shared/api.ts'
 import { BADGES } from '../../shared/imageText.ts'
 import {
+  draftOf,
   firstColours,
   firstLight,
   queryOf,
   rangeFor,
+  sameDraft,
   startColour,
   type Change,
   type CodeColours,
@@ -46,9 +48,11 @@ export interface Layers {
   remove(id: string): void
   setVisible(id: string, visible: boolean): void
   move(id: string, overId: string): void // id takes the place of overId
-  // Puts the change on the map. It replaces the change that is loading.
+  // Puts the change on the map: at once when the display stays and nothing is
+  // loading. It replaces the change that is loading.
   applyDisplay(id: string, change: Change): void
-  // Gives the automatic display, and forgets the chosen colours and light.
+  // Gives the automatic display and the first rendering, and forgets the chosen
+  // colours and light.
   resetDisplay(id: string): void
   // Gets the numbers of a band in the background. A failure is silent.
   requestNumbers(id: string, band: number): void
@@ -77,7 +81,13 @@ type Action =
   | { type: 'answer'; id: string; placement: Layer['placement'] }
   | { type: 'pending'; id: string; change: Change }
   | { type: 'numbers'; id: string; numbers: Layer['numbers'] }
-  | { type: 'display'; id: string; settings: Settings; display: DisplayAnswer | null }
+  | {
+      type: 'display'
+      id: string
+      settings: Settings
+      display: DisplayAnswer | null
+      rendering: Rendering // changes only together with the display
+    }
   | { type: 'failure'; id: string; failure: string }
   | { type: 'reset'; id: string }
 
@@ -131,13 +141,14 @@ function reduce(layers: Layer[], action: Action): Layer[] {
         numbers: { ...layers[at(action.id)]?.numbers, ...action.numbers },
       })
     case 'display': {
-      const { settings, display } = action
-      return change(action.id, { settings, display, pending: null, failure: null })
+      const { settings, display, rendering } = action
+      return change(action.id, { settings, display, rendering, pending: null, failure: null })
     }
     case 'reset':
       return change(action.id, {
         settings: { type: 'automatic' },
         display: null,
+        rendering: firstRendering,
         codeColours: undefined,
         light: undefined,
         pending: null,
@@ -231,7 +242,7 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
   }
 
   async function loadDisplay(id: string, change: Change, signal: AbortSignal) {
-    const { draft } = change
+    const { draft, rendering } = change
     const { type, bands, range } = draft
     const colours = type === 'ramp' ? (draft.colours ?? firstColours) : undefined
     try {
@@ -271,7 +282,7 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
       }
       const display = await getDisplay(id, queryOf(settings), signal)
       if (signal.aborted) return
-      dispatch({ type: 'display', id, settings, display })
+      dispatch({ type: 'display', id, settings, display, rendering })
     } catch (error) {
       if (signal.aborted) return
       // The server's own text only says more for a band without values.
@@ -324,8 +335,17 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
     applyDisplay(id, change) {
       cancelDisplay(id)
       dispatch({ type: 'pending', id, change })
-      if (change.draft.type === 'automatic') {
-        dispatch({ type: 'display', id, settings: { type: 'automatic' }, display: null })
+      const { draft, rendering } = change
+      const layer = layers.find((layer) => layer.image.id === id)!
+      // While a change is loading, the map is about to show another display.
+      if (!layer.pending && sameDraft(draft, draftOf(layer.settings))) {
+        const { settings, display } = layer
+        dispatch({ type: 'display', id, settings, display, rendering })
+        return
+      }
+      if (draft.type === 'automatic') {
+        const settings: Settings = { type: 'automatic' }
+        dispatch({ type: 'display', id, settings, display: null, rendering })
         return
       }
       const controller = new AbortController()

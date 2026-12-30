@@ -1,6 +1,7 @@
 // The settings of the display of a layer. No React.
 import type { BandNumbers, ImageRecord } from '../../shared/api.ts'
 import type { RampName } from './ramps.ts'
+import { sameRendering, type Rendering } from './rendering.ts'
 
 export type RangeMode = 'percent' | 'minmax' | 'stddev' | 'fixed'
 
@@ -93,6 +94,7 @@ export interface Draft {
 // when its type does not use them.
 export interface Change {
   draft: Draft
+  rendering: Rendering
   codeColours?: Record<number, CodeColours> // chosen colours, for each band
   light?: Light // chosen light
 }
@@ -123,7 +125,11 @@ export function sameDraft(a: Draft, b: Draft): boolean {
 // The same change? Also what the type does not use counts: it is kept with the
 // layer by "Apply".
 export function sameChange(a: Change, b: Change): boolean {
-  return sameDraft(a.draft, b.draft) && JSON.stringify(keptBy(a)) === JSON.stringify(keptBy(b))
+  return (
+    sameDraft(a.draft, b.draft) &&
+    sameRendering(a.rendering, b.rendering) &&
+    JSON.stringify(keptBy(a)) === JSON.stringify(keptBy(b))
+  )
 }
 
 // An empty list of colours is none, and the first light is no light: a look at

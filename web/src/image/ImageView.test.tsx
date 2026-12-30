@@ -481,6 +481,43 @@ describe('the viewer with layers', () => {
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
   })
 
+  // Opens the panel of a layer, moves two sliders, applies, and goes back.
+  async function fade(user: User, id: string) {
+    await user.click(screen.getByRole('tab', { name: 'Layers' }))
+    await user.click(screen.getByRole('button', { name: `Display of ${id}.tif` }))
+    const slide = (name: string, value: string) =>
+      fireEvent.input(screen.getByRole('slider', { name }), { target: { value } })
+    slide('Opacity', '40')
+    slide('Contrast', '20')
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+    await user.click(screen.getByRole('button', { name: 'Back to the layers' }))
+  }
+
+  const faded = 'rendering-b0-c20-g1-s0'
+  const filter = () => document.getElementById(faded)
+
+  it('gives the map the opacity and the filter of a layer, and has the filter', async () => {
+    const { user } = await view()
+    expect(filter()).not.toBeInTheDocument()
+
+    await fade(user, 'abc')
+
+    expect(given().layers[0]).toMatchObject({ opacity: 0.4, filter: `url("#${faded}")` })
+    expect(filter()!.tagName).toBe('filter')
+  })
+
+  it('keeps the filter of a layer when another one with the same values is removed', async () => {
+    const { user } = await view()
+    await add(user, 'def')
+    await fade(user, 'abc')
+    await fade(user, 'def')
+
+    await remove(user, 'def')
+
+    expect(given().layers).toEqual([expect.objectContaining({ id: 'abc', opacity: 0.4 })])
+    expect(filter()).toBeInTheDocument()
+  })
+
   it('adds an opened image on top and zooms to it, and keeps the header', async () => {
     positions.def = placed({ tiles: '/def', reason: 'no_crs', crs: null })
     const { user } = await view()

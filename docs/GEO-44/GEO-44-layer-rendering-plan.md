@@ -121,7 +121,7 @@ rendering: Rendering
   - `setLayers` with opacity 0.4 for one layer sets only that layer. The source is the same object, and `setUrl` is not called.
   - After a `postrender` event with `{ context: { canvas } }`, the parent of the canvas has the `style.filter` of its layer. Without a filter it is empty again.
   - A new filter asks the layer to draw again. The same filter does not.
-- [x] **Step 6: Implement.** Use `className: \`ol-layer image-layer-${n}\`` with a counter of the map. Set the filter in a `postrender` listener of each `TileLayer`, on `event.context.canvas.parentElement`: for `prerender`, OpenLayers can give a stand-in for the canvas when the vector basemap is shown. Call `changed()` only when the filter is new.
+- [x] **Step 6: Implement.** Use `className: \`ol-layer image-layer-${n}\`` with a counter of the map. Set the filter in a `postrender` listener of each `TileLayer`, on `event.context.canvas.parentElement`. (`prerender` would do too: in OpenLayers 10.11, both events give the real canvas, also with the vector basemap.) Call `changed()` only when the filter is new.
 - [x] **Step 7: Failing test of `ImageView`:** the map gets `opacity: 1` and no filter for a new layer.
 - [x] **Step 8: Implement.** `ImageView` gives `opacity: rendering.opacity / 100` and `filterStyle(rendering)` to the map, and draws `RenderingFilters` with the renderings of all layers.
 - [x] **Step 9: Run all web checks. Commit:** `feat: give each layer its own opacity and filter`
@@ -234,23 +234,23 @@ rendering: Rendering
 interface Props { rendering: Rendering; onRendering(rendering: Rendering): void }
 ```
 
-- [ ] **Step 1: Failing tests of `layers.ts`:**
+- [x] **Step 1: Failing tests of `layers.ts`:**
   - A change with the same draft as the map and another rendering: the layer has it at once, and no request is sent.
   - A change of both: the rendering of the layer stays old until `/display` answers. Then both are new in the same update.
   - A failure: both stay old.
   - A change of only the rendering while bands are loading: the new change has both, and it replaces the request.
   - `resetDisplay` and a layer that is added again give `firstRendering`.
-- [ ] **Step 2: Implement, run:** PASS. Compare the draft with `sameDraft`, but only when nothing is loading.
-- [ ] **Step 3: Failing tests of the panel:**
+- [x] **Step 2: Implement, run:** PASS. Compare the draft with `sameDraft`, but only when nothing is loading.
+- [x] **Step 3: Failing tests of the panel:**
   - The heading "Layer rendering" and the five sliders, with `min`, `max` and `step` of the design. The texts at the start are `100%`, `0`, `0`, `1.0`, `0`.
   - Moving a slider changes its number and not the map. "Apply" gives the change with the five values.
   - The sliders are there with "Automatic".
   - Only a slider was applied: "Reset" asks. Only a slider was moved: "←" asks.
-- [ ] **Step 4: Implement, run:** PASS.
-- [ ] **Step 5: Failing tests of the legend:** with contrast 20, the strip, the swatches of classes and codes and the one-value swatch have the `filter` of `filterStyle`. The text has none. With opacity 40 only, nothing has a filter or an opacity.
-- [ ] **Step 6: Implement, run:** PASS.
-- [ ] **Step 7: Failing tests of `ImageView`:** after "Apply" with opacity 40 and contrast 20, the map gets `opacity: 0.4` and the filter, and the page has a `<filter>` with this id. Two layers with the same values, one removed: the filter is still there.
-- [ ] **Step 8: Implement what is missing. Run all web checks. Commit:** `feat: adjust the opacity and the colours of a layer`
+- [x] **Step 4: Implement, run:** PASS.
+- [x] **Step 5: Failing tests of the legend:** with contrast 20, the strip, the swatches of classes and codes and the one-value swatch have the `filter` of `filterStyle`. The text has none. With opacity 40 only, nothing has a filter or an opacity.
+- [x] **Step 6: Implement, run:** PASS.
+- [x] **Step 7: Failing tests of `ImageView`:** after "Apply" with opacity 40 and contrast 20, the map gets `opacity: 0.4` and the filter, and the page has a `<filter>` with this id. Two layers with the same values, one removed: the filter is still there.
+- [x] **Step 8: Implement what is missing. Run all web checks. Commit:** `feat: adjust the opacity and the colours of a layer`
 
 ### Task 4 (GEO-48): Check the layer rendering and update the documents
 

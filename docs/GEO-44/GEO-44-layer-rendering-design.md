@@ -148,7 +148,7 @@ Opacity is `setOpacity` of the OpenLayers layer. The other four are one SVG filt
 
 ### The map
 
-OpenLayers draws neighbouring layers with the same class name into one canvas. A filter would then change all of them. So each image layer gets its own class name, and with it its own element, and the filter is set on this element. This is done in the `postrender` event of the layer: it gives the real canvas also when the vector basemap is shown, and it comes before the browser paints. The price is one canvas for each layer.
+OpenLayers draws neighbouring layers with the same class name into one canvas. A filter would then change all of them. So each image layer gets its own class name, and with it its own element, and the filter is set on this element. This is done in the `postrender` event of the layer: it gives the real canvas, also when the vector basemap is shown, and it comes before the browser paints. `prerender` would do too in OpenLayers 10.11. The price is one canvas for each layer.
 
 ### Parts of the code
 
