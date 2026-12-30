@@ -85,7 +85,7 @@ Both sections are always open and have a heading. "Layer rendering" works with e
 - **Chosen code colours and light that the shown type hides** count as not applied.
 - **"Band rendering" changed:** the panel shows `Loading…`, and the map keeps the whole old display until the answer. Then both sections change.
 - A new "Apply" replaces the change that is loading. It sends the full change and its request, also when only "Layer rendering" is another one.
-- **After a failure**, the controls keep the choices, and "Apply" tries again. A panel that is closed and opened again shows the map, not the failed choices, so they must be made again.
+- **After a failure**, the controls keep the choices, and "Apply" tries again. A panel that is closed and opened again shows the map, not the failed choices, so they must be made again. Chosen code colours and light are kept, and come back when their type is chosen again.
 
 ### Reset
 
