@@ -4,7 +4,7 @@ Ticket: GEO-52. This is done **one time only**, by hand. The app never looks for
 
 **Do the copy before the first start of the app (`make` or `docker compose up`) in the project folder.** A start makes an empty database, and then the copy refuses.
 
-**Paste the command of step 3 as it is.** If it stops at once, without a line that starts with `STOP` or `DONE`, nothing was copied. The cause is then the line ends of the pasted text.
+**Paste the command of step 3 as it is.** If it stops at once, without a line that starts with `STOP` or `DONE`, nothing was copied. Read the message. `set: Illegal option` means that the line ends of the pasted text are wrong: copy the command again from this file. For other messages, see the table at the end.
 
 Run the commands in PowerShell, in the project folder. The folder must have `data` and `.env`, and Docker Desktop must run.
 
