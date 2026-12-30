@@ -50,6 +50,7 @@ const parcels: Parcels = {
   results: {},
   chosen: null,
   bands: null,
+  bandsOf: () => undefined,
   waiting: false,
   failed: false,
   reasonOf: () => null,

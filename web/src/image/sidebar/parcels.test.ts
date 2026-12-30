@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { Activity, createElement, StrictMode, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Ndvi, NdviBands, Placement } from '../../shared/api.ts'
 import type { Layer } from './layers.ts'
@@ -137,6 +137,7 @@ afterEach(() => {
 })
 
 const settled = () => act(async () => {})
+const one = [layer('a')] // the same list for each render
 
 async function start(layers: Layer[] = [layer('a')], strict = false) {
   const view = renderHook((list: Layer[]) => useParcels(list), {
@@ -316,6 +317,31 @@ describe('the parcels', () => {
     expect(values(view)).toEqual([['a.tif', numbers]])
   })
 
+  // StrictMode ends the effects only at the start, when nothing runs yet. A
+  // hidden Activity ends them later, and keeps the state.
+  it('asks again for what was running when its effects start again', async () => {
+    let mode: 'visible' | 'hidden' = 'visible'
+    function Hideable({ children }: { children: ReactNode }) {
+      const props = { mode, children }
+      return createElement(Activity, props)
+    }
+    const view = renderHook(() => useParcels(one), { wrapper: Hideable })
+    await act(async () => view.result.current.open())
+    await act(async () => view.result.current.add(inside, 5000))
+    expect(posts).toHaveLength(1)
+
+    mode = 'hidden'
+    view.rerender()
+    await settled()
+    expect(posts[0].signal.aborted).toBe(true)
+    mode = 'visible'
+    view.rerender()
+    await settled()
+
+    expect(posts).toHaveLength(2)
+    expect(posts[1].signal.aborted).toBe(false)
+  })
+
   it('never uses a number again', async () => {
     const view = await start()
     await view.open()
@@ -392,6 +418,23 @@ describe('the parcels', () => {
     expect(results(view).map((r) => [r.image, (r.value as Ndvi).mean])).toEqual([
       ['a', 0.7],
       ['b', 0.2],
+    ])
+  })
+
+  it('waits for "Use these bands" for an image whose fields were changed', async () => {
+    const view = await start([layer('a'), layer('b')])
+    await view.open()
+    await view.run(() => view.parcels().pickBand('red', 1))
+    await view.run(() => view.parcels().choose('b'))
+    await view.add()
+    await view.run(() => view.parcels().choose('a'))
+
+    // Not with the bands 3 and 4, while the fields show 1 and 4.
+    expect(posts.map((p) => p.id)).toEqual(['b'])
+    await view.run(() => view.parcels().useBands())
+    expect(posts.map((p) => [p.id, p.body.red])).toEqual([
+      ['b', 3],
+      ['a', 1],
     ])
   })
 

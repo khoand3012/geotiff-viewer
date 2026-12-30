@@ -55,6 +55,12 @@ const NDVI_FAILED = 'The NDVI could not be calculated. Please try again.'
 
 const asking = (): BandState => ({ answer: 'loading', red: null, nir: null, used: null })
 
+// The fields show the bands that are calculated with. Else nothing new is
+// calculated for this image before "Use these bands".
+export function bandsInUse({ red, nir, used }: BandState): boolean {
+  return used !== null && used.red === red && used.nir === nir
+}
+
 // Why a layer cannot be measured, or null when it can.
 function reasonOf(layer: Layer, bands: State['bands']): string | null {
   const status = statusText(layer)
@@ -134,7 +140,8 @@ function settle(state: State, layers: Layer[]): State {
 
   const layer = layers.find((layer) => layer.image.id === chosen?.id)
   const placed = layer && placedOf(layer)
-  const used = layer && bands[layer.image.id]?.used
+  const entry = layer && bands[layer.image.id]
+  const used = entry && bandsInUse(entry) ? entry.used : null
   if (layer && placed && used) {
     const { id: image, original_name: name } = layer.image
     for (const { id, outline } of state.shapes) {
@@ -194,6 +201,7 @@ export interface Parcels {
   results: Record<number, Result[]>
   chosen: Layer | null // the image that is measured
   bands: BandState | null // of the chosen image
+  bandsOf(image: string): BandState | undefined
   waiting: boolean // nothing is chosen yet, and a layer can still be it
   failed: boolean // the bands of a layer could not be loaded
   reasonOf(layer: Layer): string | null
@@ -297,6 +305,7 @@ export function useParcels(layers: Layer[]): Parcels {
     bands,
     waiting: !chosen && layers.some((layer) => waitsFor(layer, state.bands)),
     failed: layers.some((layer) => state.bands[layer.image.id]?.answer === 'failed'),
+    bandsOf: (image) => state.bands[image],
     reasonOf: (layer) => reasonOf(layer, state.bands),
     open: () => setState((now) => (now.opened ? now : { ...now, opened: true })),
     add(outline, area) {

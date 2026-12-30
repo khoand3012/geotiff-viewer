@@ -1116,6 +1116,47 @@ describe('the viewer with layers', () => {
       expect(sidebarShown()).toBe(false)
     })
 
+    const show = (user: User) => user.click(button('Show the sidebar'))
+
+    it.each([
+      [
+        'another tab',
+        async (user: User) => {
+          await show(user)
+          await user.click(tab('Layers'))
+        },
+      ],
+      ['a dropped file', async () => drop(tiff())],
+      ['a lost map', async () => ready(false)],
+      [
+        'a removed layer',
+        // By its label: a button of the collapsed sidebar has no name for a role.
+        async () => fireEvent.click(screen.getByLabelText('Remove abc.tif from the layers')),
+      ],
+    ])('has the sidebar open after %s ends the drawing in a narrow window', async (_, end) => {
+      narrow = true
+      const { user } = await startDrawing()
+
+      await end(user)
+
+      expect(map().drawing).toBe(false)
+      expect(sidebarShown()).toBe(true)
+    })
+
+    it('forgets the zoom to a parcel when the map goes', async () => {
+      await startDrawing()
+      await act(async () => map().onDrawn({ outline, area: 5000 }))
+      fireEvent.click(button('Zoom to parcel 1'))
+      expect(map().parcelZoom).toEqual({ id: 1 })
+
+      await ready(false)
+
+      expect(map().parcelZoom).toBeNull()
+      // Without a map, there is nothing to zoom later.
+      fireEvent.click(button('Zoom to parcel 1'))
+      expect(map().parcelZoom).toBeNull()
+    })
+
     it('leaves the sidebar open in a wide window', async () => {
       await startDrawing()
       expect(sidebarShown()).toBe(true)

@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -282,6 +282,35 @@ describe('"Draw a parcel"', () => {
     expect(onDraw).not.toHaveBeenCalled()
   })
 
+  it('shows no image while none is chosen', async () => {
+    await show({ layers: [layer('x', { placement: 'loading' }), layer('a')] })
+    expect(image()).toHaveValue('')
+  })
+
+  it.each([
+    ['loading', 'Loading…'],
+    ['failed', 'The map position could not be loaded.'],
+  ] as const)('is disabled while the chosen layer is %s again', async (placement, reason) => {
+    const { rerender } = await show()
+
+    rerender(<Holder layers={[layer('a', { placement })]} />)
+
+    expect(drawButton()).toHaveAttribute('aria-disabled', 'true')
+    expect(drawButton()).toHaveAccessibleDescription(reason)
+  })
+
+  it('keeps the image and the bands as they are during a drawing', async () => {
+    const { user, rerender } = await show()
+    await user.selectOptions(red(), '1')
+
+    rerender(<Holder drawing />)
+
+    for (const field of [image(), red(), nir()]) expect(field).toBeDisabled()
+    expect(useButton()).toHaveAttribute('aria-disabled', 'true')
+    await user.click(useButton()!)
+    expect(useButton()).toBeInTheDocument()
+  })
+
   it('says "Loading…" while a layer can still be measured', async () => {
     await show({ layers: [layer('a', { placement: 'loading' })] })
     expect(drawButton()).toHaveAccessibleDescription('Loading…')
@@ -441,9 +470,28 @@ describe('the list of parcels', () => {
     expect(head('a.tif')).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('keeps the list when a select changes without a parcel', async () => {
-    await show()
-    fireEvent.change(red(), { target: { value: '1' } })
-    expect(screen.getByText(emptyText)).toBeInTheDocument()
+  it('cannot draw while the fields show other bands than those in use', async () => {
+    const { user } = await show()
+
+    await user.selectOptions(red(), '1')
+
+    expect(drawButton()).toHaveAttribute('aria-disabled', 'true')
+    expect(drawButton()).toHaveAccessibleDescription('Choose the bands first.')
+    await user.click(drawButton())
+    expect(onDraw).not.toHaveBeenCalled()
+    await user.click(useButton()!)
+    await user.click(drawButton())
+    expect(onDraw).toHaveBeenCalledOnce()
+  })
+
+  it('offers no new try with the old bands while the fields show others', async () => {
+    const { user } = await show()
+    await addParcel(Response.json({}, { status: 500 }))
+    const retry = () => screen.queryByRole('button', { name: 'Try again' })
+
+    await user.selectOptions(red(), '1')
+    expect(retry()).not.toBeInTheDocument()
+    await user.selectOptions(red(), '3')
+    expect(retry()).toBeInTheDocument()
   })
 })

@@ -3,7 +3,7 @@ import { useId } from 'react'
 import type { Ndvi } from '../../shared/api.ts'
 import IconButton from '../../shared/IconButton.tsx'
 import type { Layer } from './layers.ts'
-import type { Parcels, Result, Shape } from './parcels.ts'
+import { bandsInUse, type Parcels, type Result, type Shape } from './parcels.ts'
 
 export interface Props {
   layers: Layer[] // top first
@@ -53,14 +53,18 @@ export default function NdviTab({
 
   const answer = typeof bands?.answer === 'object' ? bands.answer : null
   const names = chosen?.image.band_names ?? []
-  const { red = null, nir = null, used = null } = bands ?? {}
+  const { red = null, nir = null } = bands ?? {}
   // The fields show other bands than those that are calculated with.
-  const unused = answer !== null && (used?.red !== red || used?.nir !== nir)
+  const unused = answer !== null && !bandsInUse(bands!)
+
+  // Why the chosen layer cannot be measured now: it can be added again.
+  const why = chosen && parcels.reasonOf(chosen)
 
   let reason: string | null = null
   if (!chosen) reason = parcels.waiting ? 'Loading…' : 'No layer can be measured.'
+  else if (why) reason = why
   else if (!mapReady) reason = 'The map is not ready.'
-  else if (!used) reason = 'Choose the bands first.'
+  else if (!bandsInUse(bands!)) reason = 'Choose the bands first.'
   const below = drawing ? 'Click the corners. Double-click to finish.' : reason
 
   const bandSelect = (label: string, which: 'red' | 'nir', value: number | null) => (
@@ -69,6 +73,7 @@ export default function NdviTab({
       <select
         className={control}
         value={value ?? ''}
+        disabled={drawing}
         onChange={(event) => parcels.pickBand(which, Number(event.target.value))}
       >
         {/* The empty field, which cannot be chosen again. */}
@@ -89,8 +94,11 @@ export default function NdviTab({
         <select
           className={control}
           value={chosen?.image.id ?? ''}
+          disabled={drawing}
           onChange={(event) => parcels.choose(event.target.value)}
         >
+          {/* Else the browser shows a layer as chosen while none is. */}
+          <option value="" disabled hidden></option>
           {layers.map((layer) => {
             const why = parcels.reasonOf(layer)
             const name = layer.image.original_name
@@ -123,9 +131,11 @@ export default function NdviTab({
           <p className="m-0 text-warning">Check that these are the red and near infrared bands.</p>
           <button
             type="button"
-            className={red && nir ? primary : unusable}
-            aria-disabled={!(red && nir)}
-            onClick={parcels.useBands}
+            className={red && nir && !drawing ? primary : unusable}
+            aria-disabled={drawing || !(red && nir)}
+            onClick={() => {
+              if (!drawing) parcels.useBands()
+            }}
           >
             Use these bands
           </button>
@@ -207,8 +217,12 @@ function ParcelRow({ shape: { id, area }, layers, parcels, onZoom }: RowProps) {
         <ResultRow
           key={result.image}
           result={result}
-          // Without its layer, a new try cannot be sent.
-          canRetry={layers.some((layer) => layer.image.id === result.image)}
+          // Without its layer, a new try cannot be sent. With changed fields, it
+          // would use other bands than the shown ones.
+          canRetry={
+            layers.some((layer) => layer.image.id === result.image) &&
+            bandsInUse(parcels.bandsOf(result.image)!)
+          }
           onRetry={() => parcels.retry(id, result)}
           onToggle={() => parcels.toggle(id, result.image)}
         />

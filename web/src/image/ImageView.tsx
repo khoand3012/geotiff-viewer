@@ -185,7 +185,11 @@ function OneImage({ image, images, children }: Props) {
               endDrawing()
             }}
             parcelZoom={parcelZoom}
-            onReady={setMapReady}
+            onReady={(ready) => {
+              setMapReady(ready)
+              // A new map would zoom to the old parcel instead of its layer.
+              if (!ready) setParcelZoom(null)
+            }}
           />
         </Suspense>
       </LoadBoundary>
@@ -260,7 +264,9 @@ function OneImage({ image, images, children }: Props) {
             drawing: drawing !== null,
             onDraw: draw,
             onCancelDrawing: endDrawing,
-            onZoomParcel: (id) => setParcelZoom({ id }),
+            onZoomParcel: (id) => {
+              if (mapReady) setParcelZoom({ id })
+            },
           }}
           images={images}
           layers={layers}
