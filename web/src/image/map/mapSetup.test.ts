@@ -996,6 +996,28 @@ describe('a drawing with the mouse', () => {
     }
   }
 
+  // The server takes 1,000 corners at most.
+  it('takes 1,000 corners, and then ends the drawing', () => {
+    const { layerMap } = createDrawn()
+    const onDrawn = vi.fn()
+    layerMap.startDrawing(onDrawn)
+    // In rows, and farther apart than the distance that snaps to a corner.
+    const corner = (i: number) => {
+      const row = Math.floor(i / 50)
+      const column = row % 2 ? 49 - (i % 50) : i % 50
+      click(layerMap, 100 + 15 * column, 50 + 15 * row)
+      wait()
+    }
+    for (let i = 0; i < 999; i++) corner(i)
+    expect(onDrawn).not.toHaveBeenCalled()
+
+    corner(999)
+
+    expect(onDrawn).toHaveBeenCalledTimes(1)
+    expect(onDrawn.mock.lastCall![0].outline).toHaveLength(1000)
+    expect(drawsOf(layerMap)).toHaveLength(0)
+  }, 60_000)
+
   it.each([
     ['a double-click on a new corner', [100, 200], 4, 'mouse'],
     ['a double-click on the first corner', [100, 100], 3, 'mouse'],

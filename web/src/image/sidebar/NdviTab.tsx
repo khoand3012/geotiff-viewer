@@ -3,7 +3,7 @@ import { useId } from 'react'
 import type { Ndvi } from '../../shared/api.ts'
 import IconButton from '../../shared/IconButton.tsx'
 import type { Layer } from './layers.ts'
-import { bandsInUse, type Parcels, type Result, type Shape } from './parcels.ts'
+import { BANDS_FAILED, bandsInUse, type Parcels, type Result, type Shape } from './parcels.ts'
 
 export interface Props {
   layers: Layer[] // top first
@@ -113,7 +113,7 @@ export default function NdviTab({
       {parcels.failed && (
         <>
           <p className="message m-0" role="alert">
-            The bands could not be loaded.
+            {BANDS_FAILED}
           </p>
           <button type="button" onClick={parcels.retryBands}>
             Try again

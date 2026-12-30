@@ -249,6 +249,95 @@ describe('the bands', () => {
   })
 })
 
+// The server calculates one at a time, and a browser has few connections.
+describe('the requests for results', () => {
+  // Sent and not ended. An aborted or answered request does not count.
+  const answered = new Set<Post>()
+  const running = () => posts.filter((p) => !p.signal.aborted && !answered.has(p))
+  async function end(post: Post, how: Promise<void>) {
+    answered.add(post)
+    await how
+  }
+
+  async function three(layers = [layer('a'), layer('b')]) {
+    const view = await start(layers)
+    await view.open()
+    await view.add()
+    await view.add()
+    await view.add()
+    return view
+  }
+
+  it('run one at a time, and the next starts after an answer or a failure', async () => {
+    const view = await three()
+    expect(posts).toHaveLength(1)
+    expect([1, 2, 3].map((n) => values(view, n)[0][1])).toEqual(['loading', 'loading', 'loading'])
+
+    await end(posts[0], posts[0].answer(ok()))
+    expect(running()).toHaveLength(1)
+    await end(posts[1], posts[1].answer(Response.json({}, { status: 500 })))
+    expect(running()).toHaveLength(1)
+    await end(posts[2], posts[2].fail())
+    expect(posts).toHaveLength(3)
+
+    // A new try waits in the same way.
+    await view.add()
+    await view.run(() => view.parcels().retry(2, results(view, 2)[0]))
+    expect(posts).toHaveLength(4)
+    await end(posts[3], posts[3].answer(ok()))
+    expect(posts).toHaveLength(5)
+    expect(running()).toHaveLength(1)
+  })
+
+  it('start the next one when the parcel of the running one is removed', async () => {
+    const view = await three()
+    await view.run(() => view.parcels().remove(1))
+
+    expect(posts.map((p) => p.signal.aborted)).toEqual([true, false])
+  })
+
+  it('do not end the running one when the parcel of a waiting one is removed', async () => {
+    const view = await three()
+    await view.run(() => view.parcels().remove(2))
+    expect(posts.map((p) => p.signal.aborted)).toEqual([false])
+
+    await posts[0].answer(ok())
+    expect(posts).toHaveLength(2)
+    expect(values(view, 3)).toEqual([['a.tif', 'loading']])
+  })
+
+  it('start one of another layer when the layer of the running one is removed', async () => {
+    const view = await start([layer('a'), layer('b')])
+    await view.open()
+    await view.add()
+    await view.run(() => view.parcels().choose('b'))
+    expect(posts.map((p) => p.id)).toEqual(['a'])
+
+    await view.update([layer('b')])
+    expect(posts.map((p) => [p.id, p.signal.aborted])).toEqual([
+      ['a', true],
+      ['b', false],
+    ])
+  })
+
+  it('start again with one after new bands', async () => {
+    const view = await three()
+    await view.run(() => view.parcels().pickBand('red', 1))
+    await view.run(() => view.parcels().useBands())
+
+    expect(posts.map((p) => [p.body.red, p.signal.aborted])).toEqual([
+      [3, true],
+      [1, false],
+    ])
+  })
+
+  it('do not hold back the requests for bands', async () => {
+    const view = await three([layer('a')])
+    await view.update([layer('a'), layer('b')])
+    expect(asked).toEqual(['a', 'b'])
+  })
+})
+
 describe('the chosen image', () => {
   it('is the top one that can be measured, also when its answer comes later', async () => {
     bands = { x: oneBand, b: named, c: named }
@@ -391,24 +480,34 @@ describe('the parcels', () => {
     await view.add()
     await view.add()
     await view.run(() => view.parcels().choose('b'))
+    // One at a time: each answer starts the next one.
+    const aborted: boolean[] = []
+    for (let i = 0; i < 4; i++) {
+      aborted.push(posts[i].signal.aborted)
+      await posts[i].answer(ok())
+    }
 
     expect(posts.map((p) => p.id)).toEqual(['a', 'a', 'b', 'b'])
     // The requests of the other image go on.
-    expect(posts.map((p) => p.signal.aborted)).toEqual([false, false, false, false])
+    expect(aborted).toEqual([false, false, false, false])
   })
 
   it('replaces only the results of an image for its new bands, not with an old answer', async () => {
     const view = await start([layer('a'), layer('b')])
     await view.open()
     await view.add()
+    // The result of b waits for the one of a.
     await view.run(() => view.parcels().choose('b'))
-    await posts[1].answer(ok({ mean: 0.2 }))
     await view.run(() => view.parcels().choose('a'))
 
     await view.run(() => view.parcels().pickBand('red', 1))
     // Nothing before "Use these bands".
-    expect(posts).toHaveLength(2)
+    expect(posts).toHaveLength(1)
     await view.run(() => view.parcels().useBands())
+
+    // b was asked for first, so it is next.
+    expect(posts.map((p) => p.id)).toEqual(['a', 'b'])
+    await posts[1].answer(ok({ mean: 0.2 }))
 
     expect(posts).toHaveLength(3)
     expect(posts[2].body.red).toBe(1)
@@ -431,6 +530,7 @@ describe('the parcels', () => {
 
     // Not with the bands 3 and 4, while the fields show 1 and 4.
     expect(posts.map((p) => p.id)).toEqual(['b'])
+    await posts[0].answer(ok())
     await view.run(() => view.parcels().useBands())
     expect(posts.map((p) => [p.id, p.body.red])).toEqual([
       ['b', 3],
@@ -494,7 +594,7 @@ describe('the parcels', () => {
   const failure = { message: 'The NDVI could not be calculated. Please try again.', retry: true }
 
   it.each([
-    ['a 500', (post: Post) => post.answer(Response.json({ error: 'No.' }, { status: 500 }))],
+    ['a 500 without a text', (post: Post) => post.answer(Response.json({}, { status: 500 }))],
     ['a network error', (post: Post) => post.fail()],
   ])('can try again after %s', async (_, end) => {
     const view = await start()
@@ -508,6 +608,25 @@ describe('the parcels', () => {
     expect(values(view)).toEqual([['a.tif', 'loading']])
     await posts[1].answer(ok())
     expect(values(view)).toEqual([['a.tif', numbers]])
+  })
+
+  it('shows the text of a 500, and has a new try', async () => {
+    const error = 'The server needed too long for this file.'
+    const view = await start()
+    await view.open()
+    await view.add()
+    await posts[0].answer(Response.json({ error }, { status: 500 }))
+
+    expect(values(view)).toEqual([['a.tif', { message: error, retry: true }]])
+  })
+
+  it('has no new try after a failure below 500 without a text', async () => {
+    const view = await start()
+    await view.open()
+    await view.add()
+    await posts[0].answer(Response.json({}, { status: 413 }))
+
+    expect(values(view)).toEqual([['a.tif', { ...failure, retry: false }]])
   })
 
   it('ends all requests when it is removed', async () => {

@@ -28,6 +28,7 @@ import type { Config, Placed } from '../../shared/api.ts'
 const HALF_WORLD = 20037508.342789244 // metres, in Web Mercator
 const TILE_SIZE = 512 // of the image tiles
 const BASEMAP_MAX_ZOOM = 19
+const MOST_CORNERS = 1000 // of an outline, as on the server
 const EMPTY_MAX_ZOOM = 19 // the closest zoom of a map without an image
 const FIT_PADDING = 40 // pixels around a fitted image
 // A firewall can drop requests without an answer. After this time, a basemap
@@ -338,7 +339,13 @@ export function createLayerMap(target: HTMLElement): LayerMap {
       // stopClick: no click comes from the clicks of a drawing. So the
       // double-click that finishes it does not zoom, also after it is removed.
       // freehandCondition: else Shift and a drag draws by hand.
-      const draw = new Draw({ type: 'Polygon', stopClick: true, freehandCondition: never })
+      // maxPoints: the server takes no more corners. The last one ends the drawing.
+      const draw = new Draw({
+        type: 'Polygon',
+        maxPoints: MOST_CORNERS,
+        stopClick: true,
+        freehandCondition: never,
+      })
       drawing = draw
       const end = () => {
         map.removeInteraction(draw)

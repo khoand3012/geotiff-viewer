@@ -50,7 +50,7 @@ const REASONS = {
   no_nir: 'This image has no near infrared band.',
   no_position: 'NDVI needs an exact position on the map.',
 }
-const BANDS_FAILED = 'The bands could not be loaded.'
+export const BANDS_FAILED = 'The bands could not be loaded.'
 const NDVI_FAILED = 'The NDVI could not be calculated. Please try again.'
 
 const asking = (): BandState => ({ answer: 'loading', red: null, nir: null, used: null })
@@ -158,6 +158,11 @@ function settle(state: State, layers: Layer[]): State {
   return changed ? { ...state, bands, results, chosen } : state
 }
 
+// The other requests are those for bands.
+function isResult(pending: object): boolean {
+  return 'value' in pending
+}
+
 // Puts the answer in the place of the pending result. Nothing when that one is
 // gone: an old answer never replaces a newer one.
 function finish(state: State, pending: Result, value: Ndvi | Failure): State {
@@ -188,12 +193,10 @@ function answered(state: State, id: string, pending: BandState, answer: BandStat
   return { ...state, bands: { ...state.bands, [id]: next } }
 }
 
-// A failure with status 400, 404 or 422 would come again, and has its own text.
+// A failure with a status below 500 would come again.
 function failureOf(error: unknown): Failure {
-  if (error instanceof ApiError && error.status < 500 && error.message) {
-    return { message: error.message, retry: false }
-  }
-  return { message: NDVI_FAILED, retry: true }
+  const answer = error instanceof ApiError ? error : null
+  return { message: answer?.message || NDVI_FAILED, retry: !answer || answer.status >= 500 }
 }
 
 export interface Parcels {
@@ -232,8 +235,12 @@ export function useParcels(layers: Layer[]): Parcels {
 
   // The running requests, by the pending object that waits for the answer.
   const running = useRef(new Map<object, AbortController>())
+  // The pending results, in the order in which they were first wanted.
+  const queue = useRef(new Set<object>())
 
-  // A request lives as long as its pending object is in the state.
+  // A request lives as long as its pending object is in the state. Results are
+  // asked one at a time: the server calculates one at a time, and a browser has
+  // few connections.
   useEffect(() => {
     const wanted = new Map<object, (controller: AbortController) => void>()
     for (const [id, pending] of Object.entries(state.bands)) {
@@ -262,8 +269,17 @@ export function useParcels(layers: Layer[]): Parcels {
       controller.abort()
       running.current.delete(pending)
     }
+    for (const pending of queue.current) {
+      if (!wanted.has(pending)) queue.current.delete(pending)
+    }
+    for (const pending of wanted.keys()) {
+      if (isResult(pending)) queue.current.add(pending)
+    }
+    // The first of the queue, after the aborts, so that a waiting result can
+    // start in the same run.
+    const [first] = queue.current
     for (const [pending, start] of wanted) {
-      if (running.current.has(pending)) continue
+      if (running.current.has(pending) || (isResult(pending) && pending !== first)) continue
       const controller = new AbortController()
       running.current.set(pending, controller)
       start(controller)

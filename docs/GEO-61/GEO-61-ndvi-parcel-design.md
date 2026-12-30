@@ -97,7 +97,8 @@ Reasons: `one_band`, `no_nir`, `no_position` (no real position, control points, 
 | 404 | `Image not found.`, or `Not found.` for an unknown band |
 | 422 | `NDVI is not available for this image.` |
 
-- "Try again" appears only after a 500 or a network error. The other failures would fail again.
+- A failure shows the text of the server. "Try again" appears only after a status of 500 or higher, or a network error. The other failures would fail again.
+- The page asks for one result at a time, because the server calculates one at a time.
 - Points that GDAL cannot convert (`ErrNotConverted`) mean "outside the image", not a 500.
 - The body has a size limit and is read to its end before the calculation. Otherwise Go does not notice when the browser cancels.
 
