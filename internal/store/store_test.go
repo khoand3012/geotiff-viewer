@@ -343,7 +343,7 @@ func TestServerStartsLate(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		} else {
-			go forward(listener, server)
+			go new(proxy).serve(listener, server)
 		}
 		ready <- listener
 	}()
@@ -356,8 +356,15 @@ func TestServerStartsLate(t *testing.T) {
 	openStore(t, c)
 }
 
-// forward passes each connection of listener on to the server at address.
-func forward(listener net.Listener, address string) {
+// proxy passes connections on to the database. It can hold the answers, as a
+// server that is paused or stuck does.
+type proxy struct {
+	gate    sync.RWMutex  // locked: the answers wait
+	waiting chan struct{} // gets a value when an answer waits; can be nil
+}
+
+// serve passes each connection of listener on to the server at address.
+func (p *proxy) serve(listener net.Listener, address string) {
 	for {
 		in, err := listener.Accept()
 		if err != nil {
@@ -369,7 +376,168 @@ func forward(listener net.Listener, address string) {
 			continue
 		}
 		go func() { io.Copy(out, in); out.Close() }()
-		go func() { io.Copy(in, out); in.Close() }()
+		go func() { p.answer(in, out); in.Close() }()
+	}
+}
+
+// answer copies what the server sends to the store.
+func (p *proxy) answer(in io.Writer, out io.Reader) {
+	buffer := make([]byte, 32*1024)
+	for {
+		n, err := out.Read(buffer)
+		if n > 0 {
+			if !p.gate.TryRLock() {
+				select {
+				case p.waiting <- struct{}{}:
+				default:
+				}
+				p.gate.RLock()
+			}
+			_, writeErr := in.Write(buffer[:n])
+			p.gate.RUnlock()
+			if writeErr != nil {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// openBehindProxy opens a store whose connections go through a proxy. The
+// returned Config reaches the database directly.
+func openBehindProxy(t *testing.T) (*store.Store, *proxy, store.Config) {
+	t.Helper()
+	c := storetest.Config(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	p := &proxy{waiting: make(chan struct{}, 1)}
+	go p.serve(listener, net.JoinHostPort(c.Host, "5432"))
+
+	through := c
+	through.Host, through.Port = "127.0.0.1", uint16(listener.Addr().(*net.TCPAddr).Port)
+	return openStore(t, through), p, c
+}
+
+// A request must not wait without an end for a server that is paused or stuck.
+func TestTimeLimit(t *testing.T) {
+	ctx := context.Background()
+	calls := map[string]func(*store.Store) error{
+		"Insert": func(s *store.Store) error {
+			img := fullImage()
+			img.ID = idB
+			return s.Insert(ctx, img)
+		},
+		"List": func(s *store.Store) error { _, err := s.List(ctx); return err },
+		"Get":  func(s *store.Store) error { _, err := s.Get(ctx, idA); return err },
+		"Hide": func(s *store.Store) error { return s.Hide(ctx, idA) },
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			s, p, _ := openBehindProxy(t)
+			store.SetTimeout(s, time.Second)
+			p.gate.Lock()
+			defer p.gate.Unlock()
+
+			// More calls than connections: the wait for one counts too.
+			const count = 15
+			errs := make(chan error, count)
+			for range count {
+				go func() { errs <- call(s) }()
+			}
+
+			deadline := time.After(1800 * time.Millisecond)
+			for range count {
+				select {
+				case err := <-errs:
+					// The API answers domain.ErrTimeout with the message about an image.
+					if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, domain.ErrTimeout) {
+						t.Errorf("err = %v, want context.DeadlineExceeded", err)
+					}
+				case <-deadline:
+					t.Fatal("a call did not end within the time limit")
+				}
+			}
+		})
+	}
+}
+
+// The API stays silent about a request that the user cancelled.
+func TestCancelledGet(t *testing.T) {
+	s, p, _ := openBehindProxy(t)
+	p.gate.Lock()
+	defer p.gate.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+
+	done := make(chan error, 1)
+	go func() { _, err := s.Get(ctx, idA); done <- err }()
+	<-p.waiting
+	cancel()
+
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+}
+
+// An upload that is cancelled deletes its folder after an error. So there must
+// be no error when the record is saved.
+func TestInsertCancelledWhileWaiting(t *testing.T) {
+	s, p, direct := openBehindProxy(t)
+	conn := storetest.Connect(t, direct)
+	// The first insert prepares the statement: then the held answer is the one
+	// after the row is saved.
+	first := fullImage()
+	first.ID = idA
+	insert(t, s, first)
+
+	img := fullImage()
+	img.ID = idB
+	p.gate.Lock()
+	release := sync.OnceFunc(p.gate.Unlock)
+	defer release()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Insert(ctx, img) }()
+	<-p.waiting
+	cancel()
+	select {
+	case err := <-done:
+		t.Errorf("Insert ended before the answer: %v", err)
+		done <- err
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+
+	if err := <-done; err != nil {
+		t.Errorf("Insert: %v", err)
+	}
+	var rows int
+	if err := conn.QueryRow(context.Background(), `SELECT COUNT(*) FROM images WHERE id = $1`, idB).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 {
+		t.Errorf("the table has %d rows of the image, want 1", rows)
+	}
+}
+
+func TestInsertCancelledBefore(t *testing.T) {
+	s := storetest.New(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := s.Insert(ctx, fullImage()); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+	list, err := s.List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(list) != 0 {
+		t.Errorf("list has %d items, want 0", len(list))
 	}
 }
 

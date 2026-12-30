@@ -2,6 +2,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -21,13 +22,17 @@ import (
 // Store is the database of image records. It is safe for use by several
 // goroutines at the same time.
 type Store struct {
-	db *sql.DB
+	db      *sql.DB
+	timeout time.Duration // commandTimeout; a test makes it shorter
 }
 
 const (
 	port           = 5432
 	connectTimeout = 5 * time.Second
 	maxConns       = 10
+	// The time limit of one method, with the wait for a free connection. A server
+	// that is stuck must not keep a request without an end.
+	commandTimeout = 10 * time.Second
 	// How long Open tries to reach a server that is not ready.
 	startTimeout = 8 * time.Second
 	retryPause   = 500 * time.Millisecond
@@ -37,6 +42,7 @@ const (
 type Config struct {
 	Host, User, Password, Database string
 	Schema                         string // only for tests; empty: the normal one
+	Port                           uint16 // only for tests; 0 means 5432
 }
 
 // ErrPassword means that the database refused the password.
@@ -73,7 +79,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
-	cfg.Host, cfg.Port = c.Host, port
+	cfg.Host, cfg.Port = c.Host, cmp.Or(c.Port, port)
 	cfg.User, cfg.Password, cfg.Database = c.User, c.Password, c.Database
 	cfg.ConnectTimeout = connectTimeout
 	if c.Schema != "" {
@@ -88,7 +94,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 		// The first command connects, so it also checks the password.
 		_, err := db.ExecContext(ctx, createTable)
 		if err == nil {
-			return &Store{db: db}, nil
+			return &Store{db: db, timeout: commandTimeout}, nil
 		}
 		var pgErr *pgconn.PgError
 		wrongPassword := errors.As(err, &pgErr) && pgErr.Code == "28P01" // invalid_password
@@ -108,7 +114,16 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 
 // Insert saves a new record. The time is kept in whole microseconds. In a text,
 // each zero byte and each run of bytes that are not UTF-8 becomes "\uFFFD".
+//
+// A cancel after the start does not stop it: the caller deletes the files of an
+// image after an error, so there must be no error when the record is saved. A
+// lost connection or the time limit before the answer can still leave a record.
 func (s *Store) Insert(ctx context.Context, img domain.Image) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("insert image: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.timeout)
+	defer cancel()
 	// A new slice: the one of the caller stays. PostgreSQL refuses a zero byte
 	// also inside JSON.
 	names := make([]string, len(img.BandNames))
@@ -142,6 +157,8 @@ func (s *Store) Insert(ctx context.Context, img domain.Image) error {
 
 // List returns the records that are not hidden, newest first. It never returns a nil slice.
 func (s *Store) List(ctx context.Context) ([]domain.Image, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
 	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM images WHERE NOT hidden ORDER BY uploaded_at DESC, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list images: %w", err)
@@ -167,6 +184,8 @@ func (s *Store) Get(ctx context.Context, id string) (domain.Image, error) {
 	if !isID(id) {
 		return domain.Image{}, domain.ErrNotFound
 	}
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
 	img, err := scanImage(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM images WHERE id = $1 AND NOT hidden`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Image{}, domain.ErrNotFound
@@ -183,6 +202,8 @@ func (s *Store) Hide(ctx context.Context, id string) error {
 	if !isID(id) {
 		return domain.ErrNotFound
 	}
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
 	result, err := s.db.ExecContext(ctx, `UPDATE images SET hidden = true WHERE id = $1 AND NOT hidden`, id)
 	if err != nil {
 		return fmt.Errorf("hide image: %w", err)

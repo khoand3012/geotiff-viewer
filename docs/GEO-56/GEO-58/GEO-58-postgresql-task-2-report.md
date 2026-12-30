@@ -94,3 +94,35 @@ The containers, network, image and the volumes `geo58test-data` and `geo58test-d
 
 - The pages in a browser (task 4). `web/` did not change, so no web checks.
 - A restart of the computer or of Docker.
+
+## Fixes after review
+
+Two Minor findings. Both exist only because the database is a server now.
+
+1. **No time limit on a command.** `Insert`, `List`, `Get` and `Hide` now have 10 s in total (`commandTimeout`), also for the wait for a free connection and for reading rows. The error matches `context.DeadlineExceeded`, not `domain.ErrTimeout`, so the API gives its general message with 500 and logs it. `internal/api` did not change. A request that the user cancelled is still `context.Canceled`.
+2. **A cancelled upload could leave a record without files.** `Insert` returns at once when the context is done already. After that, a cancel does not stop it; only the time limit does.
+
+A record without files is still possible when the connection is lost, or the time limit is reached, before the answer arrives. The comment of `Insert` says so.
+
+For the tests: a TCP proxy that can hold the answers, `Config.Port` (only for tests, 0 means 5432) and `SetTimeout` in `export_test.go`.
+
+Before the fix (`Port` and the time limit field added, not used):
+
+```
+--- FAIL: TestTimeLimit/Insert, List, Get, Hide   (a call did not end within the time limit)
+--- FAIL: TestInsertCancelledWhileWaiting   (Insert: insert image: context canceled)
+```
+
+`TestCancelledGet` and `TestInsertCancelledBefore` passed before too: they guard behaviour that stays.
+
+After the fix, the whole Go check:
+
+```
+ok  	geotiff-viewer/internal/api	11.587s
+ok  	geotiff-viewer/internal/store	14.194s
+All checks passed.
+```
+
+(The other packages passed too.) The new tests also passed three times in a row.
+
+Not checked: these two cases on a test server, and an API test for the 500 answer (the code of `internal/api` shows it).
