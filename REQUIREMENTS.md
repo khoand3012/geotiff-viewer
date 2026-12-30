@@ -132,6 +132,26 @@ Known limits of the layer rendering (more in [the design](docs/GEO-44/GEO-44-lay
 
 Known limits of Docker: Docker Desktop must run, and its licence for companies has conditions. The GDAL of the image cannot read a GeoTIFF with JPEG XL compression. The images are not visible as normal files in the Windows Explorer.
 
+**Decided on 30 December 2026** (NDVI of a parcel). The full rules are in [the NDVI design](docs/GEO-61/GEO-61-ndvi-parcel-design.md). It is built.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Analysis | The NDVI (greenness) of a drawn parcel, as numbers and classes. The parcel is not coloured. This changes "no analysis" | Chosen by the project owner |
+| Parcels | Several, until the viewer closes. Nothing is saved | Chosen by the project owner |
+| Two dates | A parcel keeps one result for each image that was measured | The user can compare two dates |
+| Unmarked bands | Bands 3 and 4 are filled in, and the user confirms them. Bands named `red` and `nir` are used at once | The app cannot know what an unmarked band holds |
+| Large parcels | Refused, with the limit for that image | Chosen by the project owner |
+| Calculation | On the server, with GDAL | No new package, and one way to read files |
+
+Known limits of the NDVI (more in [the design](docs/GEO-61/GEO-61-ndvi-parcel-design.md#known-limits)):
+
+- Cloud counts as bare soil and lowers the score. Four bands cannot show what is cloud.
+- With a wrong choice of bands, the score is wrong but believable.
+- NoData 0 also removes real pixels with the value 0.
+- A Sentinel-2 file that still has the −1000 offset gives a wrong NDVI.
+- The hectares can be about 0.6% wrong, because they use a sphere.
+- The class uses the exact average, and the page shows 2 decimals. So 0.495 shows as 0.50 with "Thin or stressed plants".
+
 **Assumptions, used unless the project owner changes them:**
 
 | Question | Assumption |
@@ -146,7 +166,7 @@ Known limits of Docker: Docker Desktop must run, and its licence for companies h
 | Phase 1: must have | Phase 2: only if agreed | Not included |
 | --- | --- | --- |
 | Upload, one file at a time | Zoom with two fingers on a touch screen, on the plain picture | Login and permissions |
-| List with thumbnails | Several files at once | Editing or analysis, such as NDVI |
+| List with thumbnails | Several files at once | Editing, and analysis other than the NDVI of a parcel |
 | Whole image in a modal | Restore or permanently delete an image | Search and STAC catalogue |
 | Clear error messages | | Other formats |
 | Delete button that hides an image | | |
@@ -156,6 +176,7 @@ Known limits of Docker: Docker Desktop must run, and its licence for companies h
 | Upload, download and delete in the viewer | | |
 | The user chooses how the values of a layer become colours: bands, range, ramp, classes, codes, hillshade | | Saved or shared display settings, own colour ramps, calculations between bands |
 | Each layer has its own opacity, brightness, contrast, gamma and saturation | | A live preview of the sliders, blend modes |
+| The NDVI of drawn parcels, for one or more images | | Saved, imported or exported parcels, moving the corners of a parcel, a coloured NDVI map |
 
 ## 4. User stories
 
@@ -300,6 +321,25 @@ In the tab Layers:
 - Grey, colour ramp and codes have a legend below the row.
 - An applied change goes on the map even when the panel is closed. A failure is then shown in the row of the layer.
 - The messages are those of [the design](docs/GEO-32/GEO-32-display-settings-design.md) and the two questions above.
+
+### Story 10: Score the NDVI of a parcel
+As a user, I want to draw a parcel and see its NDVI, so that I know how green it is and how it changed.
+
+- [x] I can draw several parcels on the map. They stay until the viewer closes.
+- [x] Each parcel shows its hectares, and for each measured image the average with its class, lowest, highest, spread, the share of pixels with data, and the share of each class.
+- [x] A parcel keeps its results when I choose another image, so I can compare two dates.
+- [x] Without bands named red and nir, nothing is calculated before I click "Use these bands".
+- [x] A layer that cannot be measured is greyed out with its reason.
+- [x] Escape during a drawing cancels only the drawing.
+- [x] A failure shows in its parcel. "Try again" is there only when trying again can help.
+
+In the tab NDVI:
+
+- NDVI = (NIR − Red) / (NIR + Red) for each pixel, then the average. A pixel counts when its centre is inside the parcel. The edges of a parcel are straight on the map (EPSG:3857), not in the CRS of the image.
+- The classes are: below 0 "Water"; 0 to below 0.2 "Bare soil, buildings or cloud"; 0.2 to below 0.5 "Thin or stressed plants"; 0.5 and above "Dense plants".
+- Below 80% of pixels with data, a warning shows.
+- At most 1,000 corners, and 4,000,000 pixels in the box around the parcel (400 km² at 10 m).
+- The band table and the messages are those of [the design](docs/GEO-61/GEO-61-ndvi-parcel-design.md).
 
 ## 5. How to display the image
 
@@ -463,6 +503,15 @@ One tile is the command of the map. Classes and codes use `-co LOSSLESS=YES` in 
 2. `gdaldem hillshade -compute_edges -az ... -alt ... -z ... -s FACTOR`. `FACTOR` is the cosine of the latitude of the image centre, or 1 for an image without a real place.
 3. `gdal_translate -srcwin 1 1 512 512 -b 1 -b 1 -b 1 -b mask,1` to WebP.
 
+### GDAL commands for the NDVI
+
+Added on 30 December 2026. The files are in the temporary folder of the system, and are deleted after the answer. One calculation runs at a time.
+
+1. `gdaltransform -i -t_srs EPSG:3857 -output_xy`: the corners become pixels, which gives the box around the parcel.
+2. `gdal_translate -ot Float64 -b RED -b NIR -b mask,RED -b mask,NIR -srcwin ... -a_nodata none -colorinterp gray,gray,gray,gray`: this box. With an alpha band, that band is used in place of `mask,N`. Without `-colorinterp`, GDAL reads a mask as transparency.
+3. `gdalwarp -cutline outline.geojson -te ... -ts ... -dstalpha -r near`: the same pixels, and one more band that says what is inside.
+4. `gdal_translate` to raw values. Go calculates the numbers.
+
 ### API
 
 | Method and path | Does | Success | Errors |
@@ -480,6 +529,8 @@ One tile is the command of the map. Classes and codes use `-co LOSSLESS=YES` in 
 | `GET /api/images/{id}/tiles/{z}/{x}/{y}` | One map tile: WebP, 512 × 512 pixels, transparent outside the image. Display settings can follow in the address | 200 | 400 `This map tile does not exist.` or `These display settings are not valid.`, 404 (see below) |
 | `GET /api/images/{id}/bands/{band}` | Numbers of one band, from 1: `min`, `max`, `mean`, `stddev`, `low` and `high` (2nd and 98th percentile), `codes` (a list, or null) | 200 | 404 `Image not found.`, or `Not found.` for an unknown band; 422 `This band has no values.` |
 | `GET /api/images/{id}/display?...` | Checks the settings, makes the files, and answers with the tile address and the legend | 200 | 400 `These display settings are not valid.`, 404 `Image not found.`, or `Not found.` for an image that is not on the map |
+| `GET /api/images/{id}/ndvi` | Says if the NDVI can be calculated, and with which bands | 200, also when it cannot | 404 `Image not found.` |
+| `POST /api/images/{id}/ndvi` | The NDVI of the outline in the body. Saves nothing | 200 | 400 and 422 (see below), 404 `Image not found.`, or `Not found.` for an unknown band |
 
 Any request can also return 500, for a GDAL time limit or an unexpected error. Every error has a clear message.
 
@@ -497,6 +548,12 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 - The answer is `{"tiles": "...&type=...", "legend": {"kind": "ramp", "entries": [{"value": 80, "color": "#440154"}, ...]}}`. `kind` is `ramp`, `classes` or `codes`. The value of the highest class and of "Other" is null. `rgb` and `hillshade` have `"legend": null`.
 - A tile with settings has the checks of `/display`. A tile without them does not change. A tile address gives the same picture for ever.
 - All values are parsed as numbers or found in a fixed list. No text from the address goes into a command, a file name or a VRT.
+
+**The NDVI addresses** ([full rules](docs/GEO-61/GEO-61-ndvi-parcel-design.md#api)):
+
+- `GET` answers `{"available": true, "reason": null, "bands": [1,2,3,4], "red": 3, "nir": 4, "confirm": false}`. `confirm` is true when the user must check the bands. The reasons are `one_band`, `no_nir` and `no_position` (no real position, control points, or a rotated image).
+- The body of `POST` is `{"red": 3, "nir": 4, "outline": [[x, y], ...]}`, in EPSG:3857 metres. The answer has `mean`, `min`, `max` and `stddev` (null without valid pixels), `pixels`, `valid` and `classes` (4 counts).
+- 400: `This parcel is not valid.`, `The outline crosses itself. Draw it again.`, `This parcel is too large. The limit for this image is about N hectares.`, `This parcel is outside the image.` or `This band cannot be used for NDVI.` 422: `NDVI is not available for this image.`
 
 ### Image record
 
@@ -528,7 +585,7 @@ Start with step 1. It has all the GIS logic, and you can test it without a web p
 
 ## 9. Test files
 
-The first six are in the folder `testdata`. The Sentinel-2 image is in `E:\gis-onboard\reference\sentinel-2`.
+The first six are in the folder `testdata`. The Sentinel-2 images are in `E:\gis-onboard\reference\sentinel-2`.
 
 | File | Tests | Expected result |
 | --- | --- | --- |
@@ -539,6 +596,9 @@ The first six are in the folder `testdata`. The Sentinel-2 image is in `E:\gis-o
 | `scene_b_nodata.tif` | NoData borders | The top and right edges are transparent |
 | `scene_c_utm.tif` | A normal 8-bit image | Displays normally |
 | `S2A_51PTS_20240416_0_L2A_TCI.tif` | 334 MB, 10,980 × 10,980 pixels | Uploads without high memory use. The whole scene is visible |
+| `S2A_51PTS_20240416_0_L2A_4band_20km.tif` | NDVI: Luzon, April. 2000 × 2000 pixels, bands named blue, green, red, nir | The bands are used at once |
+| `S2B_51PTS_20241127_0_L2A_4band_20km.tif` | NDVI: the same place, November | A parcel shows the results of both dates |
+| `S2B_32TNR_20241228_0_L2A_4band_20km.tif` | NDVI: Italy, 38% of the image is empty | Across the empty part, fewer pixels with data and a warning |
 
 On the map, the first six files give:
 
@@ -554,6 +614,18 @@ On the map, the first six files give:
 The automated tests make small files with a colour table: 8-bit, 16-bit, with NoData, with an internal mask, and wider than 2048 pixels. Expected result: the colours of the table in the thumbnail, the large picture and zoom.
 
 For the display settings, the automated tests make other small files. Expected result: known values have their colours; classes and codes have only their own colours, also with averaged overviews for codes; NoData, an internal mask and an alpha band stay transparent; a hillshade tile differs from one large hillshade by at most 1 of 255.
+
+For the NDVI, a separate calculation without GDAL's cutline gives the same pixels and the same mean:
+
+| Case | Inside | With data | Mean |
+| --- | --- | --- | --- |
+| `multispectral_4band.tif`, inside the image | 17,980 | 17,711 | 0.5116765629 |
+| The same, past the west edge | 28,424 | 23,976 | 0.5160823771 |
+| The same image in degrees, pixels not square | 18,352 | 15,491 | 0.5159682707 |
+| Luzon in April, outline A | 106,204 | 106,204 | 0.4499015881 |
+| Luzon in November, outline A | 106,204 | 106,204 | 0.4950282607 |
+
+The first three are automated tests. Outline A was checked by hand, in EPSG:3857: 13435754.773708086, 1698693.2189580968; 13440467.48952449, 1698019.7350173753; 13439794.24440786, 1695325.7992544894; 13436091.3962664, 1695999.2831952109.
 
 Also test: a text file renamed to `.tif` (rejected), a file over the limit (rejected), the same file uploaded twice (two entries), and an upload cancelled halfway (no entry).
 

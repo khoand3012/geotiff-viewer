@@ -9,6 +9,7 @@ A local web app for GeoTIFF images. It runs in Docker. You can:
 - zoom in and move around that image, down to single pixels of the original file,
 - choose how the values of an image on the map become colours,
 - adjust the opacity, brightness, contrast, gamma and saturation of a layer,
+- draw a parcel and get its NDVI (how green it is),
 - put several images on top of each other as layers, hide them and change their order,
 - download the original file,
 - remove an image from the list.
@@ -222,6 +223,15 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 - "Download" saves the original file under its original name. In Chrome and Edge, on `localhost` or over HTTPS, the browser asks for the place. In other cases it is a normal download, and the browser's settings decide.
 - "Delete" hides the image and removes its layer.
 
+**NDVI** shows how green a parcel is, from −1 to 1. The image needs a red and a near infrared band.
+
+1. Choose the image. A layer that cannot be measured is grey, with the reason.
+2. Check the bands. If the file does not name them, click "Use these bands" first. A wrong choice gives a wrong score.
+3. Click "Draw a parcel", then click the corners on the map. Finish with a double-click or a click on the first corner. Escape cancels.
+4. To compare two dates, add the second image as a layer and choose it. The parcel shows both results.
+
+The parcels and results are lost when the viewer closes. They are calculated on your server, and are not sent to anyone else. See [Story 10](REQUIREMENTS.md#story-10-score-the-ndvi-of-a-parcel).
+
 ## Colours
 
 | Colours | Source |
@@ -259,7 +269,7 @@ web/src/              start of the app: main.tsx, App.tsx and the styles
   image/              one whole image: details, dialog and page
     picture/          the plain picture with zoom and pan
     map/              the world map
-    sidebar/          the tabs Layers and Images, and the layers
+    sidebar/          the tabs Layers, Images and NDVI, the layers and the parcels
 ```
 
 The dependencies go one way:
@@ -376,5 +386,6 @@ To close the app to the network again, change the line back to `ADDR=127.0.0.1:8
 - NaN ("not a number") values that the file does not declare as NoData appear black, not transparent.
 - Files with complex numbers are rejected.
 - Upload one file at a time.
+- NDVI: cloud counts as bare soil and lowers the score. Not for images with control points, a rotated image, or an image without a real position. One calculation runs at a time. See [the design](docs/GEO-61/GEO-61-ndvi-parcel-design.md#known-limits).
 - The app needs Chrome 111, Safari 16.4 or Firefox 128, or later. In an older browser, the layout can be wrong.
-- Not included: login, choosing a CRS, a map of all images at once, renaming, groups, saved projects, several uploads at once, satellite or offline basemaps, editing or analysis, search, and formats other than GeoTIFF and TIFF.
+- Not included: login, choosing a CRS, a map of all images at once, renaming, groups, saved projects, several uploads at once, satellite or offline basemaps, editing, analysis other than the NDVI of a parcel, saved parcels, search, and formats other than GeoTIFF and TIFF.

@@ -264,8 +264,8 @@ export function useParcels(layers: Layer[]): Parcels // held by OneImage, so tha
 > **Ticket (Task).** The documents describe the NDVI tab, and the whole branch is checked with the real images.
 > **Acceptance criteria:** see GEO-66.
 
-- [ ] **Step 1:** `REQUIREMENTS.md`: the decisions of 30 December 2026 (NDVI), scope (analysis with NDVI of a parcel is included; other analysis is not), story 10, both addresses, the GDAL commands, the known numbers in section 9. `README.md`: the tab, its privacy (nothing new is sent to others), known limits, and "Not included". Commit: `docs: the NDVI of a parcel`
-- [ ] **Step 2 (session that leads):** the checks of "Verification" below, on a test server.
+- [x] **Step 1:** `REQUIREMENTS.md`: the decisions of 30 December 2026 (NDVI), scope (analysis with NDVI of a parcel is included; other analysis is not), story 10, both addresses, the GDAL commands, the known numbers in section 9. `README.md`: the tab, its privacy (nothing new is sent to others), known limits, and "Not included". Commit: `docs: the NDVI of a parcel`
+- [x] **Step 2 (session that leads):** the checks of "Verification" below, on a test server.
 - [ ] **Step 3 (session that leads):** last review, fixes, summary.
 
 ## Verification
