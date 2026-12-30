@@ -69,3 +69,22 @@ All follow the new rule: a change shows only after "Apply".
 | `ImageView.test.tsx` "gives the map the address of a display..." | Clicks "Apply", and answers the question of "Reset" | New rule |
 | `layers.test.tsx` | `applyDisplay` in place of `requestDisplay` | New interface |
 | `Sidebar.test.tsx` | The fake `Layers` has the two new functions | New interface |
+
+## Fixes after review
+
+Findings of the browser check and the review, 1 to 6. Tests first: `Tests 19 failed | 647 passed (666)`.
+
+1. **Escape closed the viewer.** `ConfirmDialog` now takes the `keydown` of Escape on the document, calls `preventDefault` and closes only itself. The `cancel` handler stays for other ways to close. In the panel, four Escapes in a row open, cancel, open and cancel the question; the typed text stays.
+2. **Hidden choices count.** New `sameChange` in `display.ts`, used by "Apply" and "←". An empty list of colours is none, `firstLight` is no light. Such an "Apply" asks for the same display again (task 3 removes that).
+3. **`chooseType`** starts from the draft of the loading change, or else of the map, for its type. The chosen colours and light of the panel stay.
+4. **The second `pending` dispatch in `layers.ts` stays:** `sameChange` reads the numbers of a fixed range in the loading change, which can lack some when it is applied. It has a comment now, and a test. Without the dispatch: `Tests 1 failed | 665 passed (666)`.
+5. Added the test of a light that is chosen, hidden by Grey, applied and shown again.
+6. The unusable "Apply" has `hover:border-line`. The test checks the class only.
+
+This replaces two choices of step 9: a hidden code colour now counts as not applied, and going to another type and back keeps the band and range.
+
+Changed tests: "leaves Escape to the window while it is open" is now "opens and cancels the question with each Escape, one at a time" (the key is now `defaultPrevented`, by design). "takes Escape as Cancel..." in `ConfirmDialog.test.tsx` is now "takes a cancel without a key as Cancel...", with the same assertions.
+
+All web checks: `npx vitest run` 25 files, 666 tests passed, exit 0; `npm run lint` exit 0; `npm run build` exit 0.
+
+Not checked: no browser, so the Escape fix is not seen in Chromium. Check there: Escape four times in the viewer, and Escape after a click on the dark area.

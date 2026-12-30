@@ -258,6 +258,8 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
           settings = { type, band: bands[0], colors, changed }
         } else {
           const ranges = bands.map((band, i) => rangeFor({ ...draft, colours }, i, numbers[band]))
+          // The panel compares the numbers of a fixed range with those of the
+          // loading change, which can lack some when it is applied.
           dispatch({ type: 'pending', id, change: { ...change, draft: { ...draft, ranges } } })
           settings =
             type === 'rgb'

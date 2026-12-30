@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -72,7 +72,36 @@ describe('ConfirmDialog', () => {
     expect(closed).not.toHaveBeenCalled()
   })
 
-  it('takes Escape as Cancel, and keeps its events from the viewer', () => {
+  // The browser would close the viewer's dialog too.
+  it.each(['the button', 'the body'])(
+    'takes the Escape key on %s itself, and calls only onCancel, once',
+    (where) => {
+      show()
+      const target = where === 'the body' ? document.body : button('Cancel')
+
+      const event = createEvent.keyDown(target, { key: 'Escape' })
+      act(() => void fireEvent(target, event))
+
+      expect(event.defaultPrevented).toBe(true)
+      expect(onCancel).toHaveBeenCalledOnce()
+      expect(onConfirm).not.toHaveBeenCalled()
+    },
+  )
+
+  it('leaves other keys, and a used Escape, alone', () => {
+    show()
+    const used = createEvent.keyDown(document.body, { key: 'Escape' })
+    used.preventDefault()
+
+    act(() => void fireEvent(document.body, used))
+    const enter = createEvent.keyDown(document.body, { key: 'Enter' })
+    fireEvent(document.body, enter)
+
+    expect(enter.defaultPrevented).toBe(false)
+    expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  it('takes a cancel without a key as Cancel, and keeps its events from the viewer', () => {
     const inner = show()
 
     // What Escape does in the browser.

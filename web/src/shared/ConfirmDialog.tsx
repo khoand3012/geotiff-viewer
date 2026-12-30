@@ -22,6 +22,20 @@ export default function ConfirmDialog({ question, action, onConfirm, onCancel }:
     cancel.current!.focus()
   }, [])
 
+  // Escape is taken here, so that the browser closes nothing itself. It groups
+  // the windows that were opened without a click or a typed character, and would
+  // close the viewer with this one. The focus can be on the body, after a click
+  // on the dark area.
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      dialog.current!.close()
+    }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [])
+
   return (
     <dialog
       ref={dialog}

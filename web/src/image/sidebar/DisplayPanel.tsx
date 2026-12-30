@@ -10,7 +10,7 @@ import {
   firstLight,
   isDiverging,
   rangeFor,
-  sameDraft,
+  sameChange,
   startBands,
   startColour,
   type Change,
@@ -260,9 +260,10 @@ export default function DisplayPanel({
     if (reading?.draft) complete = reading.draft
     if (reading?.wrong) complaint = true
   }
+  const next = complete === draft ? shown : changeOf(complete)
   // What "Apply" changes.
-  const applied = layer.pending?.draft ?? mapped.draft
-  const usable = !complaint && !sameDraft(complete, applied)
+  const applied = layer.pending ?? mapped
+  const usable = !complaint && !sameChange(next, applied)
 
   // Is a typed text another one than the number of its field?
   const edited = Object.entries(typed).some(([key, text]) => {
@@ -280,11 +281,10 @@ export default function DisplayPanel({
 
   function apply() {
     if (!usable) return
-    const change = changeOf(complete)
     forget()
     // Kept here too: a failure can come before the panel sees the change load.
-    setSent(change)
-    onApply(change)
+    setSent(next)
+    onApply(next)
   }
 
   function reset() {
@@ -299,11 +299,19 @@ export default function DisplayPanel({
   }
 
   function goBack() {
-    if (edited || !sameDraft(draft, applied)) setQuestion('discard')
+    if (edited || !sameChange(shown, applied)) setQuestion('discard')
     else onClose()
   }
 
   function chooseType(type: Draft['type']) {
+    // Back to the type of the map, or of the change that is loading: its bands
+    // and range come back too. Chosen colours and light stay as they are.
+    const old = applied.draft
+    if (type === old.type) {
+      if (type === 'codes') return choose(codesDraft(old.bands[0]))
+      if (type === 'hillshade') return choose({ ...old, light: shown.light ?? old.light })
+      return choose(old)
+    }
     if (type === 'automatic') return choose(automatic)
     if (type === 'codes') return choose(codesDraft(oneBand))
     if (type === 'hillshade') return choose(hillshadeDraft(oneBand))
@@ -644,7 +652,7 @@ export default function DisplayPanel({
           className={
             usable
               ? 'border-transparent bg-accent font-semibold text-on-accent hover:bg-accent-hover'
-              : 'cursor-default border-line text-disabled'
+              : 'cursor-default border-line text-disabled hover:border-line'
           }
           aria-disabled={!usable}
           onClick={apply}

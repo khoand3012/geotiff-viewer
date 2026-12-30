@@ -8,9 +8,11 @@ import {
   queryOf,
   rangeOf,
   roundedLimit,
+  sameChange,
   sameDraft,
   startBands,
   startColour,
+  type Change,
   type Draft,
 } from './display.ts'
 
@@ -246,5 +248,39 @@ describe('sameDraft', () => {
   ])('sees another %s', (_, a, b) => {
     expect(sameDraft(a, b)).toBe(false)
     expect(sameDraft(b, a)).toBe(false)
+  })
+})
+
+describe('sameChange', () => {
+  const draft: Draft = { type: 'grey', bands: [1], range: 'percent', ranges: [null] }
+  const change: Change = { draft }
+  const chosen: Change = {
+    draft,
+    codeColours: { 1: { 5: '#123456', 2: '#000000' }, 2: { 1: '#111111' } },
+    light: { ...firstLight, azimuth: 90 },
+  }
+
+  it.each<[string, Change, Change]>([
+    ['no colours and an empty list', change, { draft, codeColours: {} }],
+    ['no colours and a band without one', change, { draft, codeColours: { 1: {} } }],
+    ['no light and the first light', change, { draft, light: { ...firstLight } }],
+    [
+      'the same colours in another order',
+      chosen,
+      { ...chosen, codeColours: { 2: { 1: '#111111' }, 1: { 2: '#000000', 5: '#123456' } } },
+    ],
+  ])('takes %s as the same change', (_, a, b) => {
+    expect(sameChange(a, b)).toBe(true)
+    expect(sameChange(b, a)).toBe(true)
+  })
+
+  it.each<[string, Change, Change]>([
+    ['draft', change, { draft: { ...draft, bands: [2] } }],
+    ['hidden code colour', change, { draft, codeColours: { 1: { 5: '#123456' } } }],
+    ['band of a colour', chosen, { ...chosen, codeColours: { 1: chosen.codeColours![1] } }],
+    ['hidden light', change, { draft, light: { ...firstLight, z: 2 } }],
+  ])('sees another %s', (_, a, b) => {
+    expect(sameChange(a, b)).toBe(false)
+    expect(sameChange(b, a)).toBe(false)
   })
 })

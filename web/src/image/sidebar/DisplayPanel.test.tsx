@@ -1692,15 +1692,19 @@ describe('the question of going back', () => {
     expect(screen.getByRole('dialog', { name: discard })).toBeInTheDocument()
   })
 
-  it('leaves Escape to the window while it is open', async () => {
+  it('opens and cancels the question with each Escape, one at a time', async () => {
     await grey()
-    choose('Range', 'minmax')
-    escape(document.body)
+    field('Max').focus()
+    type('Max', '1')
 
-    const second = escape(within(question()!).getByRole('button', { name: 'Cancel' }))
+    for (const open of [true, false, true, false]) {
+      // So that the browser closes no dialog by itself.
+      expect(escape(document.body).defaultPrevented).toBe(true)
+      expect(screen.queryAllByRole('dialog')).toHaveLength(open ? 1 : 0)
+    }
 
-    expect(second.defaultPrevented).toBe(false)
-    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    expect(field('Max')).toHaveValue('1')
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('does not come from a hidden panel, and goes when the panel is hidden', async () => {
@@ -1713,5 +1717,152 @@ describe('the question of going back', () => {
     expect(question()).not.toBeInTheDocument()
     expect(escape(document.body).defaultPrevented).toBe(false)
     expect(question()).not.toBeInTheDocument()
+  })
+})
+
+describe('the panel with choices that the type hides', () => {
+  // Grey on the map, on a band that has codes.
+  async function greyWithCodes() {
+    const shown = show()
+    await giveNumbers({ codes: [1, 5] })
+    choose('Type', 'grey')
+    choose('Band', '1')
+    apply()
+    await draw()
+    requests = []
+    onApply.mockClear()
+    return shown
+  }
+
+  it('asks before "←" drops a code colour, and Apply saves it', async () => {
+    await greyWithCodes()
+    choose('Type', 'codes')
+    pick(5, '#123456')
+    choose('Type', 'grey')
+
+    back()
+    expect(screen.getByRole('dialog', { name: discard })).toBeInTheDocument()
+    answerWith('Cancel')
+    expect(usable()).toBe(true)
+    apply()
+
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ codeColours: { 1: { 5: '#123456' } } }),
+    )
+    await draw()
+    back()
+    expect(question()).not.toBeInTheDocument()
+    openAgain()
+    choose('Type', 'codes')
+    expect(colour(5).value).toBe('#123456')
+  })
+
+  it('keeps a light that was chosen and then hidden, once it is applied', async () => {
+    await greyWithCodes()
+    choose('Type', 'hillshade')
+    slide('Direction', '90')
+    choose('Type', 'grey')
+
+    expect(usable()).toBe(true)
+    apply()
+    await draw()
+    back()
+    openAgain()
+    choose('Type', 'hillshade')
+
+    expect(slider('Direction')).toHaveValue('90')
+  })
+
+  it.each(['codes', 'hillshade'])('has no change after only a look at %s', async (kind) => {
+    await greyWithCodes()
+
+    choose('Type', kind)
+    choose('Type', 'grey')
+
+    expect(usable()).toBe(false)
+    back()
+    expect(question()).not.toBeInTheDocument()
+  })
+})
+
+describe('the type of the map, or of the change that is loading', () => {
+  it.each(['rgb', 'codes', 'hillshade', 'automatic'])(
+    'gives its band and range again after %s',
+    async (other) => {
+      show()
+      await giveNumbers({ codes: [1, 5] })
+      choose('Type', 'grey')
+      choose('Band', '2')
+      await giveNumbers({ codes: [1, 5] })
+      choose('Range', 'minmax')
+      apply()
+      await draw()
+
+      choose('Type', other)
+      choose('Type', 'grey')
+
+      expect(select('Band')).toHaveValue('2')
+      expect(select('Range')).toHaveValue('minmax')
+      expect(usable()).toBe(false)
+    },
+  )
+
+  it('starts from the change that is loading, not from the map', async () => {
+    await grey()
+    choose('Band', '2')
+    apply()
+
+    choose('Type', 'rgb')
+    choose('Type', 'grey')
+
+    expect(select('Band')).toHaveValue('2')
+    expect(usable()).toBe(false)
+  })
+
+  it.each([
+    ['codes', () => pick(5, '#123456'), () => expect(colour(5).value).toBe('#123456')],
+    [
+      'hillshade',
+      () => slide('Direction', '90'),
+      () => expect(slider('Direction')).toHaveValue('90'),
+    ],
+  ])('keeps what was chosen for the %s of the map', async (kind, change, check) => {
+    show()
+    await giveNumbers({ codes: [1, 5] })
+    choose('Type', kind)
+    apply()
+    await draw()
+
+    change()
+    choose('Type', 'grey')
+    choose('Type', kind)
+
+    check()
+    expect(usable()).toBe(true)
+  })
+
+  // The loading change then has the numbers of all colours.
+  it('has the calculated numbers of a fixed range that is loading', async () => {
+    show()
+    choose('Type', 'rgb')
+    await last().answer(numbers(2))
+    await requests[0].answer(numbers(1))
+    type('Green maximum', '50')
+    leave('Green maximum')
+    apply()
+    await giveNumbers()
+
+    for (const text of ['7', '6']) {
+      type('Red minimum', text)
+      leave('Red minimum')
+    }
+
+    expect(usable()).toBe(false)
+  })
+
+  it('does not react to the pointer on an Apply that cannot be used', () => {
+    show()
+
+    expect(button('Apply')).toHaveClass('hover:border-line')
   })
 })

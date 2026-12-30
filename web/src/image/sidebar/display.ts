@@ -120,6 +120,28 @@ export function sameDraft(a: Draft, b: Draft): boolean {
   return JSON.stringify(shownBy(a)) === JSON.stringify(shownBy(b))
 }
 
+// The same change? Also what the type does not use counts: it is kept with the
+// layer by "Apply".
+export function sameChange(a: Change, b: Change): boolean {
+  return sameDraft(a.draft, b.draft) && JSON.stringify(keptBy(a)) === JSON.stringify(keptBy(b))
+}
+
+// An empty list of colours is none, and the first light is no light: a look at
+// "Codes" or "Hillshade" chooses nothing.
+function keptBy({ codeColours = {}, light = firstLight }: Change) {
+  return [
+    Object.entries(codeColours)
+      .map(([band, colours]) => [Number(band), sorted(colours)] as const)
+      .filter(([, colours]) => colours.length > 0)
+      .sort(([a], [b]) => a - b),
+    [light.azimuth, light.altitude, light.z],
+  ]
+}
+
+// The codes can be negative, and then their order is that of the choices.
+const sorted = (colours: CodeColours) =>
+  Object.entries(colours).sort(([a], [b]) => Number(a) - Number(b))
+
 // All of a draft that the map shows, always in the same order.
 function shownBy({ type, bands, range, ranges, colours, changed, light }: Draft) {
   const fixed = range === 'fixed'
@@ -136,8 +158,7 @@ function shownBy({ type, bands, range, ranges, colours, changed, light }: Draft)
       // The numbers of a fixed range are used as they are.
       isDiverging(colours.ramp) && !fixed && colours.middle,
     ],
-    // The codes can be negative, and then their order is that of the choices.
-    Object.entries(changed ?? {}).sort(([a], [b]) => Number(a) - Number(b)),
+    sorted(changed ?? {}),
     light && [light.azimuth, light.altitude, light.z],
   ]
 }
