@@ -21,6 +21,7 @@ import (
 	"geotiff-viewer/internal/raster"
 	"geotiff-viewer/internal/service"
 	"geotiff-viewer/internal/store"
+	"geotiff-viewer/internal/store/storetest"
 )
 
 // app is one handler with its own database and data folder.
@@ -38,11 +39,7 @@ func newAPI(st *store.Store, r raster.Renderer, dataDir string, maxFileBytes int
 
 func newApp(t *testing.T, maxFileBytes int64) app {
 	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "viewer.db"))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := storetest.New(t)
 	root := t.TempDir()
 	dataDir := filepath.Join(root, "data")
 	handler := newAPI(st, raster.Renderer{Timeout: time.Minute}, dataDir, maxFileBytes)

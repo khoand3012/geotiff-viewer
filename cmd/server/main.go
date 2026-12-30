@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -37,7 +38,13 @@ func main() {
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "images"), 0o755); err != nil {
 		log.Fatalf("create the data folders in DATA_DIR %s: %v", cfg.DataDir, err)
 	}
-	st, err := store.Open(filepath.Join(cfg.DataDir, "viewer.db"))
+	// The names are those of the service database in compose.yaml.
+	st, err := store.Open(context.Background(), store.Config{
+		Host: "database", User: "viewer", Database: "viewer", Password: cfg.DatabasePassword,
+	})
+	if errors.Is(err, store.ErrPassword) {
+		fail(`POSTGRES_PASSWORD in .env is not the password of the database. See "Change the password" in the README.`)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}

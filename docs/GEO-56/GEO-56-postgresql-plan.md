@@ -160,26 +160,26 @@ CREATE TABLE IF NOT EXISTS images (
 )
 ```
 
-- [ ] **Step 1: Write `storetest`.** Each call makes a schema with a random name, and the connection uses it as its `search_path`. Without `TEST_DATABASE_HOST`, the test **fails** with a hint to `make test`. It is never skipped.
-- [ ] **Step 2: Change the existing store tests** to `storetest`, in the package `store_test` (an import circle otherwise). The ids become fixed UUIDs. `TestReopen` and `TestHide` open the same `Config` a second time. `TestHide` counts the rows with its own connection. What the tests check does not change.
-- [ ] **Step 3: Write the new failing tests:**
+- [x] **Step 1: Write `storetest`.** Each call makes a schema with a random name, and the connection uses it as its `search_path`. Without `TEST_DATABASE_HOST`, the test **fails** with a hint to `make test`. It is never skipped.
+- [x] **Step 2: Change the existing store tests** to `storetest`, in the package `store_test` (an import circle otherwise). The ids become fixed UUIDs. `TestReopen` and `TestHide` open the same `Config` a second time. `TestHide` counts the rows with its own connection. What the tests check does not change.
+- [x] **Step 3: Write the new failing tests:**
   - `TestIDThatIsNoUUID`: `Get` and `Hide` with `""`, `"nope"`, `"../x"`, a UUID in capital letters and one in `{}`, while the image exists: `domain.ErrNotFound`.
   - `TestTextThatPostgreSQLRefuses`: original name `"a\x00b\xffc.tif"` is read back as `"a�b�c.tif"`. The same for a band name, the data type, the NoData text and the CRS.
   - `TestTimeIsUTC`: `UploadedAt` has the location `time.UTC` and whole microseconds.
   - `TestLostConnection`: end the connections of the store with `pg_terminate_backend`. `List` works again within 5 seconds.
   - `TestWrongPassword`: `errors.Is(err, store.ErrPassword)`, and the text of the error does not contain the password.
   - `TestNoServer`: host `127.0.0.1`, where nothing listens: an error within 10 seconds, without the password.
-- [ ] **Step 4: Run them:** `docker compose -f compose.test.yaml run --rm --build go go test -count=1 ./internal/store/...`. Expected: FAIL.
-- [ ] **Step 5: Write `store.go`.**
+- [x] **Step 4: Run them:** `docker compose -f compose.test.yaml run --rm --build go go test -count=1 ./internal/store/...`. Expected: FAIL.
+- [x] **Step 5: Write `store.go`.**
   - Build the connection from the fields of a pgx configuration, not from a text with the password in it. Time limit to connect: 5 seconds. At most 10 connections. `SetMaxOpenConns(1)` and its comment go.
   - `Get` and `Hide` return `domain.ErrNotFound` for an id that is not a UUID in its normal form (`uuid.Parse`, then compare with `String()`), without asking the database.
   - `Insert` replaces zero bytes and bytes that are not UTF-8 with `�` in every text, **also in the band names before they become JSON**: PostgreSQL refuses `\u0000` in `jsonb`.
   - The order of the list stays: newest first, then the id.
-- [ ] **Step 6: Change `main.go`:** host `database`, user and database `viewer`. For `ErrPassword`: `POSTGRES_PASSWORD in .env is not the password of the database. See "Change the password" in the README.` The app no longer opens or makes `viewer.db`.
-- [ ] **Step 7: Change the API tests** to `storetest.New`. Then remove SQLite: `go mod tidy` in a container. Expected: `grep -c sqlite go.mod go.sum` gives 0 for both.
-- [ ] **Step 8: Run `make test`.** Expected: `All checks passed.`, and `git status` shows no change of `commands.golden`.
-- [ ] **Step 9: Check a test server** with an image of `testdata`: upload, thumbnail, map tile, download (same sha256), delete, `docker compose restart`. Then `docker compose stop database`: the list gives an error; `docker compose start database`: the list works without a restart of `viewer`. Then another password in `.env`: the message of step 6.
-- [ ] **Step 10: Commit:** `feat: image details in PostgreSQL`
+- [x] **Step 6: Change `main.go`:** host `database`, user and database `viewer`. For `ErrPassword`: `POSTGRES_PASSWORD in .env is not the password of the database. See "Change the password" in the README.` The app no longer opens or makes `viewer.db`.
+- [x] **Step 7: Change the API tests** to `storetest.New`. Then remove SQLite: `go mod tidy` in a container. Expected: `grep -c sqlite go.mod go.sum` gives 0 for both.
+- [x] **Step 8: Run `make test`.** Expected: `All checks passed.`, and `git status` shows no change of `commands.golden`.
+- [x] **Step 9: Check a test server** with an image of `testdata`: upload, thumbnail, map tile, download (same sha256), delete, `docker compose restart`. Then `docker compose stop database`: the list gives an error; `docker compose start database`: the list works without a restart of `viewer`. Then another password in `.env`: the message of step 6.
+- [x] **Step 10: Commit:** `feat: image details in PostgreSQL`
 
 ---
 

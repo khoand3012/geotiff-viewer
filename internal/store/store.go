@@ -1,4 +1,4 @@
-// Package store keeps the image records in an SQLite database.
+// Package store keeps the image records in a PostgreSQL database.
 package store
 
 import (
@@ -7,9 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
-	_ "modernc.org/sqlite" // the "sqlite" driver; needs no cgo
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"geotiff-viewer/internal/domain"
 )
@@ -20,47 +24,98 @@ type Store struct {
 	db *sql.DB
 }
 
+const (
+	port           = 5432
+	connectTimeout = 5 * time.Second
+	maxConns       = 10
+	// How long Open tries to reach a server that is not ready.
+	startTimeout = 8 * time.Second
+	retryPause   = 500 * time.Millisecond
+)
+
+// Config says how to reach the database.
+type Config struct {
+	Host, User, Password, Database string
+	Schema                         string // only for tests; empty: the normal one
+}
+
+// ErrPassword means that the database refused the password.
+var ErrPassword = errors.New("the database refused the password")
+
 const createTable = `CREATE TABLE IF NOT EXISTS images (
-	id            TEXT PRIMARY KEY,
-	original_name TEXT NOT NULL,
-	uploaded_at   INTEGER NOT NULL, -- microseconds since 1970, UTC
-	file_size     INTEGER NOT NULL,
-	width         INTEGER NOT NULL,
-	height        INTEGER NOT NULL,
-	band_count    INTEGER NOT NULL,
-	band_names    TEXT NOT NULL,    -- JSON
-	data_type     TEXT NOT NULL,
-	nodata        TEXT,
-	crs           TEXT,
-	pixel_size    TEXT,             -- JSON
-	bands_assumed INTEGER NOT NULL,
-	hidden        INTEGER NOT NULL DEFAULT 0
+	id            uuid PRIMARY KEY,
+	original_name text NOT NULL,
+	uploaded_at   timestamptz NOT NULL,
+	file_size     bigint NOT NULL,
+	width         integer NOT NULL,
+	height        integer NOT NULL,
+	band_count    integer NOT NULL,
+	band_names    jsonb NOT NULL,
+	data_type     text NOT NULL,
+	nodata        text,
+	crs           text,
+	pixel_size    jsonb,
+	bands_assumed boolean NOT NULL,
+	hidden        boolean NOT NULL DEFAULT false
 )`
 
 // columns is in the order that scanImage reads.
 const columns = `id, original_name, uploaded_at, file_size, width, height,
 	band_count, band_names, data_type, nodata, crs, pixel_size, bands_assumed`
 
-// Open opens the database file at path and creates the table when it is
-// missing. The folder of the file must exist.
-func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", path)
+// Open connects, and creates the table when it is missing. A server that is not
+// ready has some seconds: after "docker compose restart", Docker does not wait
+// for it before it starts the app.
+func Open(ctx context.Context, c Config) (*Store, error) {
+	// The password is set as a field, not in the text: an error could quote the
+	// text. The network inside Docker has no TLS.
+	cfg, err := pgx.ParseConfig("sslmode=disable")
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
-	// SQLite allows one writer at a time. With one connection, calls wait for
-	// each other instead of failing with "database is locked".
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(createTable); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("open database %s: %w", path, err)
+	cfg.Host, cfg.Port = c.Host, port
+	cfg.User, cfg.Password, cfg.Database = c.User, c.Password, c.Database
+	cfg.ConnectTimeout = connectTimeout
+	if c.Schema != "" {
+		cfg.RuntimeParams["search_path"] = c.Schema
 	}
-	return &Store{db: db}, nil
+
+	db := stdlib.OpenDB(*cfg)
+	db.SetMaxOpenConns(maxConns)
+	ctx, cancel := context.WithTimeout(ctx, startTimeout)
+	defer cancel()
+	for {
+		// The first command connects, so it also checks the password.
+		_, err := db.ExecContext(ctx, createTable)
+		if err == nil {
+			return &Store{db: db}, nil
+		}
+		var pgErr *pgconn.PgError
+		wrongPassword := errors.As(err, &pgErr) && pgErr.Code == "28P01" // invalid_password
+		if wrongPassword {
+			err = ErrPassword // another try does not help
+		} else {
+			select {
+			case <-time.After(retryPause):
+				continue
+			case <-ctx.Done():
+			}
+		}
+		db.Close()
+		return nil, fmt.Errorf("open database %s on %s: %w", c.Database, c.Host, err)
+	}
 }
 
-// Insert saves a new record. The time is kept in whole microseconds.
+// Insert saves a new record. The time is kept in whole microseconds. In a text,
+// each zero byte and each run of bytes that are not UTF-8 becomes "\uFFFD".
 func (s *Store) Insert(ctx context.Context, img domain.Image) error {
-	bandNames, err := json.Marshal(img.BandNames)
+	// A new slice: the one of the caller stays. PostgreSQL refuses a zero byte
+	// also inside JSON.
+	names := make([]string, len(img.BandNames))
+	for i, name := range img.BandNames {
+		names[i] = clean(name)
+	}
+	bandNames, err := json.Marshal(names)
 	if err != nil {
 		return fmt.Errorf("insert image: band names: %w", err)
 	}
@@ -75,9 +130,10 @@ func (s *Store) Insert(ctx context.Context, img domain.Image) error {
 	}
 
 	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO images (`+columns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		img.ID, img.OriginalName, img.UploadedAt.UnixMicro(), img.FileSize, img.Width, img.Height,
-		img.BandCount, string(bandNames), img.DataType, img.NoData, img.CRS, pixelSize, img.BandsAssumed)
+		`INSERT INTO images (`+columns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		img.ID, clean(img.OriginalName), img.UploadedAt, img.FileSize, img.Width, img.Height,
+		img.BandCount, string(bandNames), clean(img.DataType), cleanOptional(img.NoData), cleanOptional(img.CRS),
+		pixelSize, img.BandsAssumed)
 	if err != nil {
 		return fmt.Errorf("insert image: %w", err)
 	}
@@ -86,7 +142,7 @@ func (s *Store) Insert(ctx context.Context, img domain.Image) error {
 
 // List returns the records that are not hidden, newest first. It never returns a nil slice.
 func (s *Store) List(ctx context.Context) ([]domain.Image, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM images WHERE hidden = 0 ORDER BY uploaded_at DESC, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+` FROM images WHERE NOT hidden ORDER BY uploaded_at DESC, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list images: %w", err)
 	}
@@ -108,7 +164,10 @@ func (s *Store) List(ctx context.Context) ([]domain.Image, error) {
 
 // Get returns one record, or ErrNotFound when it is unknown or hidden.
 func (s *Store) Get(ctx context.Context, id string) (domain.Image, error) {
-	img, err := scanImage(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM images WHERE id = ? AND hidden = 0`, id))
+	if !isID(id) {
+		return domain.Image{}, domain.ErrNotFound
+	}
+	img, err := scanImage(s.db.QueryRowContext(ctx, `SELECT `+columns+` FROM images WHERE id = $1 AND NOT hidden`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Image{}, domain.ErrNotFound
 	}
@@ -121,7 +180,10 @@ func (s *Store) Get(ctx context.Context, id string) (domain.Image, error) {
 // Hide keeps the record but removes it from List and Get.
 // It returns ErrNotFound when the id is unknown or already hidden.
 func (s *Store) Hide(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE images SET hidden = 1 WHERE id = ? AND hidden = 0`, id)
+	if !isID(id) {
+		return domain.ErrNotFound
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE images SET hidden = true WHERE id = $1 AND NOT hidden`, id)
 	if err != nil {
 		return fmt.Errorf("hide image: %w", err)
 	}
@@ -140,11 +202,32 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+// isID tells whether id is a UUID in its normal form. PostgreSQL gives an error
+// for other text in a uuid column, and reads other forms as the same UUID.
+func isID(id string) bool {
+	parsed, err := uuid.Parse(id)
+	return err == nil && parsed.String() == id
+}
+
+// clean replaces what PostgreSQL refuses in a text. A file name can have it.
+func clean(text string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(text, "\uFFFD"), "\x00", "\uFFFD")
+}
+
+// cleanOptional is clean for a text that can be missing.
+func cleanOptional(text *string) *string {
+	if text == nil {
+		return nil
+	}
+	cleaned := clean(*text)
+	return &cleaned
+}
+
 // scanImage reads one row. Both *sql.Row and *sql.Rows can be passed.
 func scanImage(row interface{ Scan(...any) error }) (domain.Image, error) {
 	var (
 		img        domain.Image
-		uploadedAt int64
+		uploadedAt time.Time
 		bandNames  string
 		pixelSize  *string
 	)
@@ -154,7 +237,7 @@ func scanImage(row interface{ Scan(...any) error }) (domain.Image, error) {
 		return domain.Image{}, err
 	}
 
-	img.UploadedAt = time.UnixMicro(uploadedAt).UTC()
+	img.UploadedAt = uploadedAt.UTC()
 	if err := json.Unmarshal([]byte(bandNames), &img.BandNames); err != nil {
 		return domain.Image{}, fmt.Errorf("band names: %w", err)
 	}

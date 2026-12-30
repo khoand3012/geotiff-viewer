@@ -14,7 +14,7 @@ import (
 	"geotiff-viewer/internal/domain"
 	"geotiff-viewer/internal/gdal/gdaltest"
 	"geotiff-viewer/internal/raster"
-	"geotiff-viewer/internal/store"
+	"geotiff-viewer/internal/store/storetest"
 )
 
 const msgOutside = "The area is not inside the image."
@@ -176,11 +176,7 @@ func TestRegionFailures(t *testing.T) {
 	})
 
 	t.Run("time limit", func(t *testing.T) {
-		st, err := store.Open(filepath.Join(t.TempDir(), "viewer.db"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { st.Close() })
+		st := storetest.New(t)
 		if err := st.Insert(context.Background(), img); err != nil {
 			t.Fatal(err)
 		}
