@@ -22,11 +22,16 @@ Proposed in this design:
 | --- | --- | --- | --- |
 | GDAL | The official image `ghcr.io/osgeo/gdal:ubuntu-small-3.13.4` | The version of today. All five tools and WebP are in it | One line in the Dockerfile |
 | Settings | The file `.env` stays, and the container reads it | An empty `BASEMAP_URL` and the message for a typing mistake work as today | Small |
-| Network | `ADDR` in `.env` is the address on this computer, as today: `127.0.0.1:8080` | There is no login. The app must not become open to the network by accident | None |
+| Network | `ADDR` in `.env` is the address on this computer: `127.0.0.1:8080`. It must be an IP address and a port, see below | There is no login. The app must not become open to the network by accident | None |
 | User | The server runs as a normal user, not as root | GDAL reads files that somebody uploaded | Small |
 | Start with Docker | No. The app runs only when you start it, as today | No surprise on port 8080 | One line |
 | Web development | `npm` on the computer stays, for `make client`, the web tests and lint | They do not depend on the system or on GDAL | Small |
 | Code only for Windows | Removed | Nothing uses it any more | It is in Git |
+
+Added during the build (task 2, GEO-51): `ADDR` does not work as on Windows any more.
+
+- `8080`, `:8080`, `[]:8080`, `localhost:8080` and a missing `ADDR` are refused. Docker would publish an address without a host on the whole network, and it does not take a name.
+- Docker refuses a name, and `compose.yaml` refuses a missing `ADDR`. For an address without a host, a check in `compose.yaml` runs in the container before the server.
 
 ## Approaches
 
@@ -42,7 +47,7 @@ One `Dockerfile` with these steps:
 
 | Step | From | Makes |
 | --- | --- | --- |
-| Web | `node:26-slim` | `web/dist`, with `npm ci` and `npm run build` |
+| Web | `node:26.15.1-slim` | `web/dist`, with `npm ci` and `npm run build` |
 | Go | `golang:1.27.5` | The server, one file without C code |
 | Test | GDAL image, with Go added | Runs the Go checks. It is not part of the finished image |
 | App | GDAL image | The server and the web pages. This is what runs |
@@ -63,7 +68,7 @@ One `Dockerfile` with these steps:
 
 Each has a form without Make in the README, for example `docker compose up --build`.
 
-- **`.env` is needed now.** Without it, the start ends with `Copy .env.example to .env first`. Docker would else make an empty folder with this name.
+- **`.env` is needed now.** Without it, the start ends with `Copy .env.example to .env first, and set ADDR in it`. Docker would else make an empty folder with this name. Known exception: with `ADDR` set in the shell, it still does. The README says what to do.
 - `DATA_DIR` and `WEB_DIR` are fixed inside the image. They go out of `.env.example`. An existing `.env` with these lines still works, but they have no effect.
 - `ADDR=0.0.0.0:8080` opens the app to the office network, as today.
 - The volume has the name `geotiff-viewer-data`. It stays when the container is removed or built again. **`docker compose down --volumes` deletes all images.** The README warns about this, and describes how to make a backup.
@@ -104,20 +109,22 @@ On 30 December 2026, with GDAL 3.13.4 in the official image, as a normal user:
 - The server started, took an upload and placed it on the map. It stopped in half a second. After a new start, the image was still there.
 - With an empty `BASEMAP_URL`, the app has no basemap. A wrong name in `.env` stops the start with today's message.
 
-**Not tried yet:** the speed with a large image, the complete Dockerfile, and the copy of `data/`.
+Tried during the build, on the same day: the complete Dockerfile, the copy and the restore with synthetic images, and the speed with the 334 MB image (times in the report of GEO-53).
+
+**Not tried yet:** the copy of the real `data/`, the office network from a second computer, and a computer with Linux.
 
 ## Acceptance criteria of the epic
 
-- [ ] On a computer with only Docker, Git and a copy of `.env.example`, one command builds and starts the app.
+- [x] On a computer with only Docker, Git and a copy of `.env.example`, one command builds and starts the app.
 - [ ] Upload, map, display settings and download work in the browser as before.
-- [ ] The images are still there after the container is removed and made again.
-- [ ] With the `.env.example` of the project, only this computer can open the app.
-- [ ] An empty `BASEMAP_URL` turns the basemap off. An unknown setting stops the start with a clear message.
-- [ ] The server does not run as root. The image does not contain `data/` or `.env`.
-- [ ] All Go tests, `go vet` and `gofmt` pass on Linux, with one command.
-- [ ] The 334 MB image can be uploaded and shown, and its times are written down.
+- [x] The images are still there after the container is removed and made again.
+- [x] With the `.env.example` of the project, only this computer can open the app.
+- [x] An empty `BASEMAP_URL` turns the basemap off. An unknown setting stops the start with a clear message.
+- [x] The server does not run as root. The image does not contain `data/` or `.env`.
+- [x] All Go tests, `go vet` and `gofmt` pass on Linux, with one command.
+- [x] The 334 MB image can be uploaded and shown, and its times are written down.
 - [ ] After the owner agreed: the existing images are in the volume, and `data/` is not changed.
-- [ ] `README.md` and `REQUIREMENTS.md` describe Docker as the only way to run the app.
+- [x] `README.md` and `REQUIREMENTS.md` describe Docker as the only way to run the app.
 
 ## Known limits
 

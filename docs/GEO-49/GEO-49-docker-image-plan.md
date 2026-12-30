@@ -6,7 +6,7 @@
 
 **Architecture:** one `Dockerfile` with several stages. `compose.yaml` runs the app with a volume for the data and the file `.env`. `compose.test.yaml` runs the Go checks with GDAL.
 
-**Tech Stack:** Docker with Compose, `ghcr.io/osgeo/gdal:ubuntu-small-3.13.4`, `golang:1.27.5`, `node:26-slim`. No new Go module or npm package.
+**Tech Stack:** Docker with Compose, `ghcr.io/osgeo/gdal:ubuntu-small-3.13.4`, `golang:1.27.5`, `node:26.15.1-slim`. No new Go module or npm package.
 
 **Spec:** [Docker image on Linux](GEO-49-docker-image-design.md)
 
@@ -37,7 +37,7 @@ All are under the epic GEO-49.
 
 1. `docker build` in a folder with `data/` and `.env`: neither is sent to Docker or is in the image (task 2).
 2. `BASEMAP_URL=` with nothing after it, in `.env`: no basemap, for images with a sensitive location (task 2).
-3. `.env` is missing: a clear message, and no folder with the name `.env` appears (task 2).
+3. `.env` is missing: a clear message, and no folder with the name `.env` appears (task 2). Known exception: with `ADDR` set in the shell, Docker makes a folder `.env`. The README describes it.
 4. An older `.env` that still has `DATA_DIR=data`: the data goes into the volume, not into the container, where it would be lost (task 2).
 5. The copy stops halfway, or the volume has data already: nothing is overwritten without a word (task 3).
 
@@ -119,7 +119,7 @@ volumes: { data: { name: "${DATA_VOLUME:-geotiff-viewer-data}" } }
 > - The start of the app never looks for `data/`. The Dockerfile, `compose.yaml`, the Makefile and the server have no code for the copy.
 > - It stops with a message if the volume already has a database. It changes nothing then.
 > - After the copy, the files have the same number and the same sizes, and belong to the user of the server.
-> - A second documented command makes a backup of the volume into a folder of the computer.
+> - A second documented command makes a backup of the volume into a folder of the computer, and another one restores it.
 > - It was tried with synthetic images first. **The copy of the real `data/` is done only after the owner said yes and stopped the server.**
 
 - [x] **Step 1:** Write the backup command for the README, and the one-time copy command for `docs/GEO-49/GEO-52/GEO-52-docker-image-copy-data.md`, not for the README. They use the GDAL image, which is on the computer already. The data folder is read-only. The copy goes to a temporary name in the volume first, so that a copy that stopped halfway is not taken for a finished one.

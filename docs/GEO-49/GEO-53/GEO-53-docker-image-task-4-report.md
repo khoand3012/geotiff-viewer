@@ -103,3 +103,28 @@ The commands of "A test server" were tried word for word, with `NAME` = `geo49do
 - `down`, `volume rm`, `image rm`: no `geo49docs` object is left.
 
 Only documents changed, so no code tests. Not checked: `git clone` from GitHub (the address is the one of `origin`).
+
+## Fixes after the last review
+
+From 274fade. `CLAUDE.md` did not change.
+
+| Finding | Fix |
+| --- | --- |
+| Copy document: a backup cannot save images that were uploaded in Docker before a new copy | Download them in the app, and upload them again after the copy. New at the top: do the copy before the first start, and paste the command as it is |
+| Design: `ADDR` does not work as before | The decisions say what is refused and by what. "Not tried yet" is up to date. 8 of 10 criteria are ticked |
+| REQUIREMENTS: two decisions of the owner were missing | One-time copy by hand, and no start with Docker |
+| `node:26-slim` is a moving tag | `node:26.15.1-slim`, the version of the image on this computer (same digest, `sha256:a74d6378…`). Also in the design and the plan |
+| README: `rm -rf /data/images/FOLDER` without a name deletes all images | A form that stops without a name |
+| Plan: the restore, and the exception of Review Focus 3 | Added |
+
+Checks:
+
+- `make test` in the project folder, after the change of the `Dockerfile`: `All checks passed.`
+- In a copy (`geo49docs`, port 8099): `docker compose build --no-cache` with the new tag, `npm run build` in it, then 200 and an upload 201.
+- The remove command, from PowerShell: without a name, and with `""`, it says `write the folder name` and both folders stay. With `unfinished`, only that folder is gone. Without a name it also stops from Git Bash.
+- All `geo49docs` objects were removed by name. `node:26-slim` and `node:26.15.1-slim` stay on the computer.
+
+Open in the design:
+
+- "Upload, map, display settings and download work in the browser": the browser check of the lead, as given to this task, does not name the download. Over the API it was checked (task 2).
+- "The existing images are in the volume": waits for the owner.

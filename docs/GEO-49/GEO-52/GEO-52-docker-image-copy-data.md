@@ -2,6 +2,10 @@
 
 Ticket: GEO-52. This is done **one time only**, by hand. The app never looks for the folder `data` when it starts. The command only reads the folder, which stays as it is.
 
+**Do the copy before the first start of the app (`make` or `docker compose up`) in the project folder.** A start makes an empty database, and then the copy refuses.
+
+**Paste the command of step 3 as it is.** If it stops at once, without a line that starts with `STOP` or `DONE`, nothing was copied. The cause is then the line ends of the pasted text.
+
 Run the commands in PowerShell, in the project folder. The folder must have `data` and `.env`, and Docker Desktop must run.
 
 ## 1. Stop the server on Windows
@@ -86,6 +90,6 @@ Then start the app with `docker compose up` and open some images.
 | The copy stopped halfway (Ctrl+C, or Docker was closed) | Run the command of step 3 again |
 | `the copy failed` | The line above it says why, for example that the disk is full. Remove the cause, then run step 3 again |
 | `the copy differs from the folder` | Stop the server, then run step 3 again |
-| `the volume has a database already` | The copy was done, or the app was started. To copy again, the volume must be deleted. First check that `data\viewer.db` is still there. If you uploaded images in Docker, make a backup first (see the README). Then `docker compose down --volumes`, which **deletes all images in the volume**, and steps 2 and 3 again |
+| `the volume has a database already` | The copy was done, or the app was started. To copy again, the volume must be deleted. First check that `data\viewer.db` is still there. If you uploaded images in Docker, download them in the app first, and upload them again after the copy. A backup does not help here: a restore cannot put two sets of images together. Then `docker compose down --volumes`, which **deletes all images in the volume**, and steps 2 and 3 again |
 
 In Git Bash, run `export MSYS_NO_PATHCONV=1` first. Step 1 and the check of step 4 work in PowerShell only.

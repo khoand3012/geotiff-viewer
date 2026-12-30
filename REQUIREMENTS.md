@@ -127,6 +127,8 @@ Known limits of the layer rendering (more in [the design](docs/GEO-44/GEO-44-lay
 | --- | --- | --- |
 | Way to run | Docker only, on Linux, with the GDAL of the image. Running the server on Windows is no longer supported | Chosen by the project owner. Every computer has the same GDAL, and nobody installs Go or GDAL |
 | Data | In a Docker volume, on the Linux side. `docker compose down --volumes` deletes it | Chosen by the project owner |
+| The old folder `data/` | It is copied into the volume one time only, by hand. The app never looks for it at the start | Chosen by the project owner |
+| Start with Docker | No. The app runs only when you start it | Chosen by the project owner |
 
 Known limits of Docker: Docker Desktop must run, and its licence for companies has conditions. The GDAL of the image cannot read a GeoTIFF with JPEG XL compression. The images are not visible as normal files in the Windows Explorer.
 
