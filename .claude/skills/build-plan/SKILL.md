@@ -31,12 +31,33 @@ Run only the checks of the part that changed:
 - Within the part that changed, leave out nothing.
 
 ## A test server
-The app runs in Docker only. `docker compose up` in the project folder uses the owner's `.env` and images, so a test server runs from a copy:
+The app runs in Docker only, and a test server runs from a copy of the project.
 
-1. Make a new folder in the temporary folder. Put a copy of the project in it (`git archive`, plus the changed files that are not committed).
-2. There, copy `.env.example` to `.env` and set `ADDR=127.0.0.1:8099`.
-3. Choose a project name `NAME`. In **every** `docker compose` command, use `-p NAME` and set `DATA_VOLUME=NAME-data` and `ADDR=127.0.0.1:8099`. Without `DATA_VOLUME`, Compose uses the owner's volume. A new shell does not keep them.
-4. `docker compose -p NAME up --build -d`. At the end, `docker compose -p NAME down`, then `docker volume rm NAME-data` and `docker image rm NAME-viewer`. Never `down --volumes`, and never `prune`.
+**Never, in the project folder:** `make`, `make start`, or any `docker compose` command that uses `compose.yaml` (`up`, `run`, `create`, `down`, `stop`). It uses the owner's `.env` and images. Never run the server outside Docker either: `go run ./cmd/server` opens the owner's `data/` by default. `make test` and `compose.test.yaml` are allowed: they do not touch the images.
+
+In Git Bash, with `NAME` as a new name in small letters for this work, and `FOLDER` as a new folder in the temporary folder:
+
+```bash
+mkdir FOLDER && git archive HEAD | tar -x -C FOLDER   # then copy the changed files that are not committed
+cd FOLDER
+sed -i 's/geotiff-viewer/NAME/' compose.yaml          # the project name and the volume
+cp .env.example .env
+sed -i 's/^ADDR=.*/ADDR=127.0.0.1:8099/' .env
+docker compose config                                 # once, before the first start
+```
+
+The config must show the name `NAME`, the volume `NAME-data` and the address `127.0.0.1`, port `8099`. If it does not, stop: a variable of the shell (`DATA_VOLUME`, `ADDR` or `COMPOSE_PROJECT_NAME`) wins over the files.
+
+Then, in `FOLDER`:
+
+```bash
+docker compose up --build -d
+docker compose down                                   # at the end
+docker volume rm NAME-data
+docker image rm NAME-viewer
+```
+
+Remove by name. Never `down --volumes`, and never `prune`.
 
 ## Names of the documents
 All documents of an epic are in one folder, with a subfolder for each ticket: `docs/<epic ID>/<ticket ID>/<ticket ID>-<name>-<kind>.md`, for example `docs/GEO-2/GEO-16/GEO-16-gdal-package-task-1-report.md`.

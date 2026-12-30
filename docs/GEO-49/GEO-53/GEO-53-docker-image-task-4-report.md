@@ -83,3 +83,23 @@ Only documents changed, so no code tests are needed. `make test` and the web tes
 
 - **`CLAUDE.md`, proposed, not made:** (1) it says that the plan `docs/GEO-1/…` has "the build and test commands". Those are the Windows commands. Proposal: "Build and test commands are in README.md." (2) Add to "Workflow" or a new line: "`data/`, `.env`, port 8080 and the Docker volume `geotiff-viewer-data` belong to the owner."
 - `make test` in the project folder: Compose reads the project's `.env` for variables of the compose file. `compose.test.yaml` has none, and nothing of `.env` is in the container.
+
+## Fixes after the review
+
+From 7c7e6d6. The backup section and `CLAUDE.md` did not change.
+
+| Finding | Fix |
+| --- | --- |
+| A test server was safe only when every command had `-p`, `DATA_VOLUME` and `ADDR` | The copy is made safe one time: `sed` changes the project name and the volume default in its `compose.yaml`, and its `.env` has the port 8099. Then the commands are short. `docker compose config` is checked before the first start. This replaces the choice about `-p` above |
+| The project folder was protected only against `docker compose up` | `build-plan` and `implementer` forbid `make`, `make start`, every `docker compose` command with `compose.yaml`, and the server outside Docker. `make test` and `compose.test.yaml` are allowed |
+| README: "Put this line in `.env`" added a second line | "Change the line `BASEMAP_URL=...`" and "Change the line `ADDR=...`" |
+| README: how to get the project | `git clone` and `cd` in "Install" |
+| README: how to close the network again | `ADDR=127.0.0.1:8080`, then stop and start |
+
+The commands of "A test server" were tried word for word, with `NAME` = `geo49docs` and a folder in the temporary folder:
+
+- `docker compose config`: name `geo49docs`, volume `geo49docs-data`, `127.0.0.1`, port `8099`.
+- `up --build -d`: 200 on `127.0.0.1:8099`, and the only new volume is `geo49docs-data`.
+- `down`, `volume rm`, `image rm`: no `geo49docs` object is left.
+
+Only documents changed, so no code tests. Not checked: `git clone` from GitHub (the address is the one of `origin`).

@@ -17,7 +17,12 @@ A Go server uses the GDAL command-line tools to make WebP pictures. The web page
 
 ## Install
 
-The commands are for PowerShell on Windows. Run them in the project folder.
+The commands are for PowerShell on Windows. Get the project, then run all commands in its folder:
+
+```powershell
+git clone https://github.com/khoand3012/geotiff-viewer.git
+cd geotiff-viewer
+```
 
 | Tool | Needed for | Tested with | Check |
 | --- | --- | --- | --- |
@@ -188,7 +193,7 @@ The button to the right of "Fit" changes the street map between raster (ready-ma
 
 Some images are not drawn: the map cannot convert their position, or their CRS is in degrees and they have no position. Such an image shows a badge with the reason. Alone, it is shown as the plain picture.
 
-**Privacy warning: opening an image on the map tells the basemap provider (by default openstreetmap.org) where the image is, and your network address.** The image itself is not sent. The vector map has another provider, openfreemap.org, which learns the same, but only while you use that map. This also applies to images without a CRS: they now load the basemap too, and a file whose numbers are real web map metres shows its true place. For images with a sensitive location, use no basemap. Put this line in `.env`, with nothing after the `=`, then stop the app and start it again. It turns off both maps:
+**Privacy warning: opening an image on the map tells the basemap provider (by default openstreetmap.org) where the image is, and your network address.** The image itself is not sent. The vector map has another provider, openfreemap.org, which learns the same, but only while you use that map. This also applies to images without a CRS: they now load the basemap too, and a file whose numbers are real web map metres shows its true place. For images with a sensitive location, use no basemap. Change the line `BASEMAP_URL=...` in `.env` to this, with nothing after the `=`, then stop the app and start it again. It turns off both maps:
 
 ```
 BASEMAP_URL=
@@ -324,7 +329,7 @@ If you publish a screenshot of this image, add the credit: `Contains modified Co
 
 **Warning: the app has no login. Anyone on the network can see, upload and remove images. Never open it to the internet.**
 
-Put this line in `.env`, then stop the app and start it again:
+Change the line `ADDR=...` in `.env` to this, then stop the app and start it again:
 
 ```
 ADDR=0.0.0.0:8080
@@ -334,6 +339,8 @@ ADDR=0.0.0.0:8080
 2. On the other computer, open `http://<IPv4 address>:8080`.
 
 With Docker Desktop, the program that listens on the port is a program of Docker, not this app. So a rule of Windows Firewall for it is a rule for Docker, not only for this app. If Windows Firewall asks, allow **private networks only**. It may not ask, when it has a rule for Docker already. Such a rule can also allow public networks: check it before you open the app.
+
+To close the app to the network again, change the line back to `ADDR=127.0.0.1:8080`, then stop the app and start it again.
 
 ## Known limits
 
