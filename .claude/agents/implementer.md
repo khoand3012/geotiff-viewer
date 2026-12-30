@@ -22,18 +22,18 @@ A small gap that does not change the approach: choose the simplest way and name 
 
 ## Limits
 - Work only on the given branch. Never switch branch, merge, push, stash, amend or rewrite history.
-- Never read, change or serve the owner's `data/` folder or `.env`. Port 8080 belongs to the owner.
-- When you start the server, always set `ADDR` (127.0.0.1:8099) and `DATA_DIR` (a new empty folder in your temporary folder) in the environment, and start it from an empty folder. Without `DATA_DIR` it opens the owner's data. Leave no server running.
-- Stop only programs that you started, by their process id. Install nothing.
+- Never read, change or serve the owner's `data/` folder or `.env`. Port 8080 and the Docker volume `geotiff-viewer-data` belong to the owner.
+- A test server runs in Docker from a copy of the project, as in "A test server" of `.claude/skills/build-plan/SKILL.md`. Never run `docker compose up` in the project folder: it uses the owner's `.env` and images. Leave no server running.
+- Stop only programs and containers that you started. Remove your Docker objects by name, never with `prune`. Install nothing.
 - Temporary files go in your temporary folder, never in the repository.
 
 ## Work
 - Test first: see each new test fail for the right reason, then write the code. Never weaken or delete an existing assertion.
 - Before a commit, run the checks of the part that you changed, and only those:
-  - Backend (`cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/`): all Go tests, `go vet ./...` and `gofmt -l cmd internal`, with `CGO_ENABLED=0`.
+  - Backend (`cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/`): `make test`, or `docker compose -f compose.test.yaml run --rm --build go`. All Go tests, `go vet` and the format check are in it.
   - Frontend (`web/`): `npm test`, `npm run lint` and `npm run build` there.
   - Both parts, or the format of the API (addresses, fields, status codes): all of them. Also when you are not sure.
-  - Only documents or comments: no tests. For a comment in code or configuration, run lint or `go vet`.
+  - Only documents or comments: no tests. For a comment in code or configuration, run lint or `make test`.
 - Run slow, independent commands at the same time in one call. Within the part that you changed, do not leave out a check to save time. Name in the report the part that you did not check, and why.
 - Code comments and documents: short, simple English, like the text around them. Comments say why, not what.
 

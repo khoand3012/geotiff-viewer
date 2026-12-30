@@ -1,6 +1,6 @@
 # GeoTIFF Viewer
 
-A local web app for GeoTIFF images. You can:
+A local web app for GeoTIFF images. It runs in Docker. You can:
 
 - upload a `.tif` or `.tiff` file (5000 MB at most, you can change this),
 - see a list of your images with thumbnails,
@@ -19,41 +19,86 @@ A Go server uses the GDAL command-line tools to make WebP pictures. The web page
 
 The commands are for PowerShell on Windows. Run them in the project folder.
 
-| Tool | Version | Check |
-| --- | --- | --- |
-| Go | 1.27.5 or newer | `go version` |
-| Node.js (with npm) | tested with 26.15.1 | `node --version` |
-| GDAL | 3.11 or newer; tested only with 3.13.4 from OSGeo4W | `gdalinfo --version` |
-| GNU Make (optional) | tested with 4.4.1, from `winget install ezwinports.make` | `make --version` |
+| Tool | Needed for | Tested with | Check |
+| --- | --- | --- | --- |
+| Docker Desktop | the app and the Go tests. It must run | Docker 29.10.2, Compose 5.8.1 | `docker compose version` |
+| Git | getting the project | | `git --version` |
+| Node.js (with npm) | only web development and the web tests | 26.15.1 | `node --version` |
+| GNU Make (optional) | the short commands | 4.4.1, from `winget install ezwinports.make` | `make --version` |
 
-The server needs five GDAL tools on the PATH: `gdalinfo`, `gdal_translate`, `gdalwarp`, `gdaltransform` and `gdaldem`. It does not start without them. GDAL 3.11 or newer is needed, because the numbers of a band use the pixel function `reclassify`. It was tested with 3.13.4 only. If `gdalinfo --version` fails, find the `bin` folder of OSGeo4W, for example `C:\OSGeo4W\bin`. Add it to the `Path` variable in the Windows environment variables. Then open a new terminal.
+You do not need Go or GDAL. They are in the Docker images, and the versions are fixed in the [Dockerfile](Dockerfile).
 
-## Build and run
+## Start and stop
+
+The first time, make the settings file. The app does not start without it:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Then start the app:
 
 ```powershell
 make
 ```
 
-This is the same as `make start`. It builds the web pages and starts the Go server, which serves them. Open `http://127.0.0.1:8080`. Press Ctrl+C to stop the server.
+This is the same as `make start`. Without Make:
 
-The settings are in the file `.env`, see "Settings". Without this file, the server is open to this computer only.
+```powershell
+docker compose up --build
+```
+
+It builds the image if something changed, then starts the app. The first build downloads the base images and packages, so it needs the internet and takes some minutes.
+
+Wait for the line with `GeoTIFF viewer:`, then open `http://127.0.0.1:8080`. That line says `http://[::]:8080`, which is the address inside the container. Open the address of `ADDR` in `.env`.
+
+To stop the app, press Ctrl+C, or run this in a second terminal:
+
+```powershell
+docker compose stop
+```
+
+The app does not start by itself with Docker or with Windows.
 
 | Command | Does |
 | --- | --- |
-| `make start` | Builds the web pages, then starts the server |
-| `make build:client` | Only builds the web pages, into `web/dist` |
-| `make server` | Only starts the server, with the pages of the last build |
-| `make client` | Starts the web development server |
+| `make start` | Builds the image if something changed, then starts the app |
+| `make test` | Runs the Go checks, see "Tests" |
+| `make client` | Starts the web development server, see "Development" |
 
-Without Make:
+## Settings
 
-```powershell
-npm --prefix web install
-npm --prefix web run build
-go run ./cmd/server
-```
+All settings are in the file `.env` in the project folder. Git does not keep this file. Make it from the example, see "Start and stop".
 
-Uploads are saved in the `data` folder and stay there after a restart.
+| Name | Does | Default |
+| --- | --- | --- |
+| `ADDR` | Address of the app on this computer: an IP address and a port. It must be in the file | none |
+| `BASEMAP_URL` | Tile address of the basemap. Empty means no basemap | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
+| `BASEMAP_ATTRIBUTION` | Credit for the basemap, shown on the map. It can contain HTML | `© OpenStreetMap contributors`, with a link |
+| `BASEMAP_VECTOR_URL` | Style address of the vector basemap. Empty means no button for it. An empty `BASEMAP_URL` turns it off too | `https://tiles.openfreemap.org/styles/liberty` |
+| `MAX_FILE_MB` | Largest file of an upload, in MB (1 MB = 1,000,000 bytes) | `5000` |
+| `GDAL_TIMEOUT` | Time limit of one GDAL command, such as `60s` or `2m` | `60s` |
+
+- After a change, stop the app and start it again.
+- Only `.env` sets the settings. A variable of the computer has no effect. So a `BASEMAP_URL` variable of the computer does not turn the basemap off.
+- `ADDR` is the exception: Docker takes an `ADDR` variable of the shell before the line in `.env`.
+- `ADDR` needs an IP address and a port, such as `127.0.0.1:8080`. `8080`, `:8080` and `localhost:8080` are refused. For the network, write `0.0.0.0:8080`, see "Open the app to the office network".
+- A setting that is not in `.env` has its default. `ADDR` has none.
+- A wrong value stops the start, with a message that names the setting.
+- An unknown name in `.env` also stops the start.
+- `DATA_DIR` and `WEB_DIR` are not settings in Docker. An older `.env` that has them still works, but they have no effect.
+- Put a value with `$` or ` #` in single quotes.
+- Put a comment on its own line.
+- Save `.env` as UTF-8 without a byte order mark. `Copy-Item` keeps this. In Windows PowerShell 5.1, `>` and `Set-Content -Encoding utf8` add the mark.
+- If `.env` is missing and `ADDR` is set in the shell, Docker makes a folder with the name `.env`, and the app does not start. Delete the folder and copy the example. Then run `docker compose down`, which keeps the images, and start the app again. Without this, the old container still expects a folder.
+
+If you change `BASEMAP_URL`, change `BASEMAP_ATTRIBUTION` too.
+
+## Where the images are
+
+The database and the images are in the Docker volume `geotiff-viewer-data`, not in the project folder. You cannot see them as normal files in the Windows Explorer. They stay when you stop the app, build it again or run `docker compose down`.
+
+**Warning: `docker compose down --volumes` deletes all images.** So does removing the volume in Docker Desktop. There is no undo. Make a backup first.
 
 ## Back up the images of Docker
 
@@ -131,36 +176,6 @@ If it stops before `DONE`, run it again. If it says that the volume has a databa
 
 To restore the older backup, move `geotiff-viewer.tar` to another folder and give `geotiff-viewer-older.tar` its name.
 
-## Settings
-
-All settings are in the file `.env` in the project folder. Git does not keep this file. Make it from the example:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-| Name | Does | Default |
-| --- | --- | --- |
-| `ADDR` | Address of the server | `127.0.0.1:8080` |
-| `DATA_DIR` | Folder for the database and the images | `data` |
-| `WEB_DIR` | Folder with the built web pages | `web/dist` |
-| `BASEMAP_URL` | Tile address of the basemap. Empty means no basemap | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
-| `BASEMAP_ATTRIBUTION` | Credit for the basemap, shown on the map. It can contain HTML | `© OpenStreetMap contributors`, with a link |
-| `BASEMAP_VECTOR_URL` | Style address of the vector basemap. Empty means no button for it. An empty `BASEMAP_URL` turns it off too | `https://tiles.openfreemap.org/styles/liberty` |
-| `MAX_FILE_MB` | Largest file of an upload, in MB (1 MB = 1,000,000 bytes) | `5000` |
-| `GDAL_TIMEOUT` | Time limit of one GDAL command, such as `60s` or `2m` | `60s` |
-
-- `make` and `go run ./cmd/server` read the same file. Run them in the project folder. Restart the server after a change.
-- An environment variable with the same name wins over `.env`. A setting that is in neither has its default.
-- A wrong value stops the start, with a message that names the setting.
-- An unknown name in `.env` also stops the start.
-- Write paths in the Linux form, with `/`: `DATA_DIR=D:/maps/images`. Do not use `\`: in double quotes it is removed.
-- Put a value with `$` or ` #` in single quotes.
-- Put a comment on its own line.
-- Save `.env` as UTF-8 without a byte order mark. `Copy-Item` keeps this. In Windows PowerShell 5.1, `>` and `Set-Content -Encoding utf8` add the mark.
-
-If you change `BASEMAP_URL`, change `BASEMAP_ATTRIBUTION` too.
-
 ## Image on the world map
 
 An image with a position in its file opens on a street map, at its true place. You can zoom and pan with the mouse, two fingers or the buttons "+", "−" and "Fit". The map cannot be rotated.
@@ -171,7 +186,7 @@ The button to the right of "Fit" changes the street map between raster (ready-ma
 
 Some images are not drawn: the map cannot convert their position, or their CRS is in degrees and they have no position. Such an image shows a badge with the reason. Alone, it is shown as the plain picture.
 
-**Privacy warning: opening an image on the map tells the basemap provider (by default openstreetmap.org) where the image is, and your network address.** The image itself is not sent. The vector map has another provider, openfreemap.org, which learns the same, but only while you use that map. This also applies to images without a CRS: they now load the basemap too, and a file whose numbers are real web map metres shows its true place. For images with a sensitive location, use no basemap. Put this line in `.env`, with nothing after the `=`, and restart the server. It turns off both maps:
+**Privacy warning: opening an image on the map tells the basemap provider (by default openstreetmap.org) where the image is, and your network address.** The image itself is not sent. The vector map has another provider, openfreemap.org, which learns the same, but only while you use that map. This also applies to images without a CRS: they now load the basemap too, and a file whose numbers are real web map metres shows its true place. For images with a sensitive location, use no basemap. Put this line in `.env`, with nothing after the `=`, then stop the app and start it again. It turns off both maps:
 
 ```
 BASEMAP_URL=
@@ -209,15 +224,22 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 
 ## Development
 
-Start the server and the web development server together:
+Web development needs Node.js. Start the app and the web development server together:
 
 ```powershell
-make -j2 server client
+make -j2 start client
 ```
 
-Wait for the line that starts with `GeoTIFF viewer:`, then open `http://localhost:5173`. The pages change as you edit them. Press Ctrl+C to stop both.
+Wait for the line with `GeoTIFF viewer:`, then open `http://localhost:5173`. The pages change as you edit them. A change of the Go code needs a new start. Press Ctrl+C to stop both.
 
-Without Make, run `go run ./cmd/server` in one terminal and `npm --prefix web run dev` in a second one.
+Without Make, run `docker compose up --build` in one terminal. In a second one:
+
+```powershell
+npm --prefix web install
+npm --prefix web run dev
+```
+
+`make client` installs the packages only when `web/node_modules` is missing. After a change in `package.json`, run `npm --prefix web install`.
 
 The web development server sends API calls to `127.0.0.1`, at the port of `ADDR`.
 
@@ -254,33 +276,44 @@ Styles are Tailwind classes on the element. `web/src/styles.css` has only the th
 
 ## Tests
 
+The Go checks run in Docker on Linux: the tests, `go vet` and the format check `gofmt`.
+
 ```powershell
-go test ./...
+make test
+```
+
+Without Make:
+
+```powershell
+docker compose -f compose.test.yaml run --rm --build go
+```
+
+The web tests and the code check of the web pages run on the computer:
+
+```powershell
+npm --prefix web install
 npm --prefix web test
-```
-
-`TestCommands` compares the GDAL commands with `commands.golden`. Some numbers in them come from GDAL, so another GDAL version can change them. Read the difference first. Only when it is expected, run `go test ./internal/raster -run TestCommands -update`.
-
-One test:
-
-```powershell
-go test ./internal/raster -run TestSelectBands
-```
-
-Code checks:
-
-```powershell
-go vet ./...
 npm --prefix web run lint
+```
+
+One Go test:
+
+```powershell
+docker compose -f compose.test.yaml run --rm --build go go test -count=1 ./internal/domain -run TestSelectBands
+```
+
+`TestCommands` compares the GDAL commands with `commands.golden`. Some numbers in them come from GDAL, so another GDAL version can change them. Read the difference first. Only when it is expected, write the file again. The checks can only read the project, so this command also mounts the folder of the file for writing:
+
+```powershell
+docker compose -f compose.test.yaml run --rm --build -v ./internal/raster/testdata:/src/internal/raster/testdata go go test -count=1 ./internal/raster -run TestCommands -update
 ```
 
 The six files in `testdata` are small synthetic images.
 
-The large-file test is skipped unless you give it a file. It expects a 10,980 x 10,980 pixel Sentinel-2 image (334 MB). This file is not in Git. Change the path to your copy:
+The large-file test is skipped unless you give it a file. It expects a 10,980 x 10,980 pixel Sentinel-2 image (334 MB). This file is not in Git. Change the folder and the file name to your copy:
 
 ```powershell
-$env:SENTINEL_TIF = "C:\path\to\S2A_51PTS_20240416_0_L2A_TCI.tif"
-go test -count=1 -v -run Sentinel ./internal/api
+docker compose -f compose.test.yaml run --rm --build -v "C:\path\to\folder:/big:ro" -e SENTINEL_TIF=/big/S2A_51PTS_20240416_0_L2A_TCI.tif go go test -count=1 -v -run Sentinel ./internal/api
 ```
 
 If you publish a screenshot of this image, add the credit: `Contains modified Copernicus Sentinel data 2024`.
@@ -289,25 +322,30 @@ If you publish a screenshot of this image, add the credit: `Contains modified Co
 
 **Warning: the app has no login. Anyone on the network can see, upload and remove images. Never open it to the internet.**
 
-Put this line in `.env`, then start the server:
+Put this line in `.env`, then stop the app and start it again:
 
 ```
 ADDR=0.0.0.0:8080
 ```
 
 1. Run `ipconfig` and find the IPv4 address of this computer.
-2. If Windows Firewall asks, allow the program on **private networks only**.
-3. On the other computer, open `http://<IPv4 address>:8080`.
+2. On the other computer, open `http://<IPv4 address>:8080`.
+
+With Docker Desktop, the program that listens on the port is a program of Docker, not this app. So a rule of Windows Firewall for it is a rule for Docker, not only for this app. If Windows Firewall asks, allow **private networks only**. It may not ask, when it has a rule for Docker already. Such a rule can also allow public networks: check it before you open the app.
 
 ## Known limits
 
+- Docker Desktop must run. Its licence for companies has conditions: check that yours is covered.
+- The GDAL of the Docker image cannot read a GeoTIFF with JPEG XL compression. Such files are rare. The upload then fails with a message.
+- The images are not visible as normal files in the Windows Explorer.
 - The delete button only hides an image. It does not free disk space. There is no restore. A browser can keep map tiles of a removed image in its cache.
 - On the map, an image that crosses the 180° line is not placed. A world image with longitudes from 0° to 360° that reaches the poles is not placed either. An image that is partly north or south of about 85° is cut there.
 - A wrong CRS in the file gives a wrong place. The app cannot know this.
 - A file that has only RPC data is treated as a file without a CRS: "No CRS detected", at a place that is not real. Companion files such as `.tfw` are not read.
 - "Save as": when you replace an existing file, the browser empties it at once. If the download then fails, the old file is lost. A new name has no such risk.
 - Layers are not remembered after the viewer closes or the page reloads.
-- Before you go back to an older version of the app, delete the folders `map` in `data/images/*/`. They are made again. Otherwise the older version shows images that have no real place, for example without a CRS, on the map without a badge.
+- Before you go back to an older version of the app, delete the folders `map` of all images, with the command below. They are made again. Otherwise the older version shows images that have no real place, for example without a CRS, on the map without a badge.
+  `docker compose run --rm viewer sh -c 'rm -rf /data/images/*/map'`
 - Many visible layers load more slowly: the server makes at most 8 tiles at a time.
 - On an iPhone or iPad, a long press may not open the menu of a layer.
 - You can delete an image while it is being saved.
@@ -316,7 +354,7 @@ ADDR=0.0.0.0:8080
 - On a very large file without built-in small copies, the middle zoom levels of the map can be slow.
 - For a file with control points, the accuracy between the points depends on the file.
 - Each image on the map needs the internet for its basemap.
-- If the server stops during an upload, the unfinished folder stays in `data/images`. Remove it by hand. A stop during the first map request of an image can leave a `map-*` folder in the folder of that image. The server does not clean up.
+- If the server stops during an upload, the unfinished folder stays in `/data/images` of the volume. Remove it by hand: `docker compose run --rm viewer ls -l /data/images` lists the folders, and `docker compose run --rm viewer rm -rf /data/images/FOLDER` removes one. A folder has the name of its image, as in `/images/{id}`. A removed image has a folder too, so check the time of the folder. A stop during the first map request of an image can leave a `map-*` folder in the folder of that image. The server does not clean up.
 - If you cancel an upload while the server saves the record, the list can show an entry without files. This is very rare. Remove it with the delete button.
 - A web page open in your browser can add files to the app. This is not blocked. Add a check before any production use.
 - There is no limit on the number of pixels. A small harmful file can use much time or memory. Each GDAL command stops after 60 seconds (`GDAL_TIMEOUT`).

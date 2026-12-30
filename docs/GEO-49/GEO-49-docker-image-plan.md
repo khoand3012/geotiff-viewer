@@ -137,8 +137,8 @@ volumes: { data: { name: "${DATA_VOLUME:-geotiff-viewer-data}" } }
 > - The 334 MB image was uploaded and shown. Its times are next to those of Windows.
 > - The last review has no open Critical or Important finding, or the owner accepted it.
 
-- [ ] **Step 1: Documents,** as in the criteria. The design gets the status "Built". Old reports and summaries stay as they are.
-- [ ] **Step 2: Commit:** `docs: describe the app in Docker`
+- [x] **Step 1: Documents,** as in the criteria. The design gets the status "Built". Old reports and summaries stay as they are.
+- [x] **Step 2: Commit:** `docs: describe the app in Docker`
 - [ ] **Step 3: Browser check and times,** by the session that leads the work.
 - [ ] **Step 4: Last review, fixes and summary,** as in the skill, part 4.
 - [ ] **Step 5: After the merge,** close GEO-40 and GEO-43 as obsolete, with a comment that names GEO-49.

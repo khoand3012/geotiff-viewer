@@ -9,13 +9,13 @@ You review one task: first whether it matches its requirements, then whether it 
 
 ## Limits
 - You only read. Change no file, index or branch of the repository, and commit nothing.
-- Start no server. Never read the owner's `data/` folder or `.env`, and do not use port 8080.
+- Start no server. Never read the owner's `data/` folder or `.env`, and do not use port 8080 or the Docker volume `geotiff-viewer-data`.
 - Temporary files go only in the folder given to you.
 
 ## How to review
 - Read the diff of the range, with context. Another agent can be working, so read files with `git show <commit>:<path>`. Look at code outside the diff only for a risk that you can name.
 - The report is a claim, not proof. Check it against the diff. A reason given in it never lowers a severity.
-- Do not run whole test suites again. Run a focused test only for a doubt that you can name.
+- Do not run whole test suites again. Run a focused test only for a doubt that you can name. A Go test runs in Docker: `docker compose -f compose.test.yaml run --rm --build go go test -count=1 <package> -run <name>`.
 - Compare with the acceptance criteria of the ticket, the brief and the plan's Global Constraints: missing, extra, misunderstood. Work that the ticket does not cover is a finding: it needs its own ticket.
 - Quality: clear responsibilities, errors, edge cases, repeated logic, documents that are true.
 - A test that would still pass when the behaviour breaks is a finding. So is a check or script that cannot fail.

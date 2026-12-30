@@ -1,0 +1,85 @@
+# GEO-53: Describe Docker as the only way, and check the whole app (task 4 report)
+
+Ticket **GEO-53**, epic GEO-49. Branch `docker-image`, BASE `5cae376`. Date: 30 December 2026.
+
+This report covers steps 1 and 2. Steps 3 to 5 belong to the session that leads the work. The sections were written together at the end.
+
+The owner's `data/`, `.env`, port 8080 and the volume `geotiff-viewer-data` were not used.
+
+## Step 1: documents
+
+- `README.md`: install (Docker Desktop, Git; Node.js only for web development), start and stop, settings without `DATA_DIR` and `WEB_DIR`, where the images are and the warning about `down --volumes`, web development, tests, office network, known limits. The backup section is byte for byte the same (compared by script); "Settings" now stands before it.
+- `REQUIREMENTS.md`: the settings and network rows, a new table "Decided on 30 December 2026" (Docker), the technology table (Backend, Files, new row Run), `/data/images/…` in the map and display sections, one Docker time at the speed target, the test files in `testdata`, the definition of done without "including GDAL". The display rules, the API and the GDAL commands did not change.
+- Skill `build-plan`: the Go check is `make test`, a new section "A test server", the volume belongs to the owner.
+- Agent `implementer`: the same. Agents `task-reviewer` and `branch-reviewer`: the volume in "Limits"; `task-reviewer` also how to run one Go test.
+- Design: status "Built". Old reports and summaries did not change.
+
+Choices:
+
+- The office network text names only what is known: on this computer, the program that listens on the published port is `com.docker.backend.exe` of Docker Desktop. The rules of Windows Firewall were not read.
+- A test server removes its volume with `docker volume rm NAME-data`, not with `down --volumes`. The latter would delete the owner's volume if `DATA_VOLUME` was not set in that shell.
+- `-update` of `commands.golden`: a second mount of `internal/raster/testdata`, for writing.
+- The one-time copy of `data/` is not in the README, as the owner decided.
+
+Found while trying the commands:
+
+- **The old README command for one test was wrong:** `TestSelectBands` is in `internal/domain`, not in `internal/raster` (`no tests to run`). Corrected.
+- **A missing `.env` with `ADDR` in the shell needs one step more** than "delete the folder". The old container still expects a folder, so the next `up` fails with `not a directory`. `docker compose down`, then `up`, works (200). The README says so.
+- `Copy-Item .env.example .env` copies *into* a folder `.env` without a message. So the folder must be deleted first.
+
+## Commands of the README, tried
+
+In a copy (`git archive HEAD` plus the new README) with its own `.env` (`127.0.0.1:8099`), project `geo49docs`, volume `geo49docs-data`. Docker 29.10.2, Compose 5.8.1.
+
+| Command or claim | Result |
+| --- | --- |
+| `Copy-Item .env.example .env` | File without a byte order mark |
+| `docker compose up --build` (with `-d`), `make start` | `GeoTIFF viewer: http://[::]:8080`; `127.0.0.1:8099` answers 200; upload works |
+| `docker compose stop`, `down`, `up` | The image is still listed |
+| `make -j2 start client` | App and Vite start; `localhost:5173/api/config` 200. The processes were ended with `taskkill`, not Ctrl+C |
+| `make test` | `All checks passed.` (without Make: the same command as in the Makefile) |
+| One test | `ok geotiff-viewer/internal/domain` |
+| `-update` with the second mount, after a changed golden file | `ok`; the file is the same as the committed one again |
+| Large-file test with the 334 MB file | `PASS`: upload 1.71 s, end of upload to answer 0.84 s |
+| `npm --prefix web test`, `run lint` | 701 tests passed; lint without a finding. `node_modules` was copied, not installed |
+| `ls -l /data/images`, `rm -rf /data/images/FOLDER`, `rm -rf /data/images/*/map` with `docker compose run --rm viewer` | Work from PowerShell; `map` is gone after it |
+| `BASEMAP_URL=` in `.env`, a `BASEMAP_URL` variable in the shell, stop and start | `"basemap_url":""`, no vector basemap |
+| `.env` with a byte order mark | `Cannot read .env: it starts with a byte order mark.` |
+| No `.env`, `ADDR` set in the shell | A folder `.env`, `Cannot read .env: read .env: is a directory.` |
+
+All `geo49docs` containers, volumes, images and the copy were removed by name.
+
+## Times of the 334 MB image
+
+Measured by the lead on 30 December 2026 in Docker (image of 334 MB). The Windows times are from GEO-11 and GEO-32.
+
+| Step | Docker | Windows |
+| --- | --- | --- |
+| Upload | 2.07 s | 2.48 s |
+| First `/map` | 0.22 s | 0.78 s |
+| Tile, zoom 8 | 0.17 s | 0.29–0.36 s |
+| Tile, zoom 11 | 0.08 s | 0.19 s |
+| Tile, zoom 13 | 0.07 s | 0.17 s |
+| Numbers of one band, first time | 3.9 s | 5.3 s |
+| Prepare a display | 0.57–2.25 s | 1.3–3.4 s |
+| 12 tiles at once | 0.24–0.44 s | 0.4–1.2 s |
+
+The lead also checked in the browser: upload over the API, map, all five display types, opacity and saturation, two layers, the Reset dialog, no console errors. The download is not named in that list, and is one of the criteria of the ticket.
+
+## Step 2: commit
+
+Only documents changed, so no code tests are needed. `make test` and the web tests passed in the copy, see above.
+
+## Not checked
+
+- The backup and restore commands (a reviewer checks them).
+- `docker compose stop` of an attached app with Ctrl+C (checked in task 2).
+- The refused values of `ADDR` (checked in task 2).
+- The office network from a second computer, and the rules of Windows Firewall.
+- A Linux computer as host, also for `-update`.
+- Pasting into an interactive PowerShell window.
+
+## For the lead
+
+- **`CLAUDE.md`, proposed, not made:** (1) it says that the plan `docs/GEO-1/…` has "the build and test commands". Those are the Windows commands. Proposal: "Build and test commands are in README.md." (2) Add to "Workflow" or a new line: "`data/`, `.env`, port 8080 and the Docker volume `geotiff-viewer-data` belong to the owner."
+- `make test` in the project folder: Compose reads the project's `.env` for variables of the compose file. `compose.test.yaml` has none, and nothing of `.env` is in the container.

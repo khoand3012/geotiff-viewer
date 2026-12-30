@@ -1,6 +1,6 @@
 # Docker image on Linux: design
 
-Status: **Approved** by the owner, 30 December 2026. Epic: GEO-49.
+Status: **Built**, 30 December 2026. Approved by the owner on the same day. Epic: GEO-49.
 
 ## Intent
 

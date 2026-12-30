@@ -41,8 +41,8 @@ If sources disagree, the code wins, then this document, then the research report
 | Transparency | Use the file's mask: declared NoData, alpha band or internal mask | GDAL gives this mask directly |
 | Delete button | It only hides the image. The files and the record stay on the server. No restore function in phase 1 | Chosen by the project owner. Nothing is lost by a wrong click. Known limit: disk space is not freed |
 | Cancel during the last step | Accepted as a known limit. If an upload is cancelled in the few milliseconds while the record is saved, a list entry without files can remain | Very rare. The user can remove the entry with the delete button |
-| Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand |
-| Network access | The default address of the server program is this computer only (`127.0.0.1:8080`). Set `ADDR=0.0.0.0:8080` in `.env` to open the app to the office network. The owner's own `.env` does this | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
+| Files left after a sudden stop | No clean-up at start-up. If the server stops during an upload, the unfinished folder stays in `data/images` | Chosen by the project owner. The server never deletes finished images. Known limit: the folder must be removed by hand. In Docker, `data/images` is `/data/images` in the volume, see 30 December below |
+| Network access | With `.env.example`, only this computer can open the app (`ADDR=127.0.0.1:8080`). Set `ADDR=0.0.0.0:8080` in `.env` to open the app to the office network. The owner's own `.env` does this | This is a demo, and the tech lead can open it from another computer. Known risk: there is no login, so anyone on the network can see, upload and remove images |
 | Uploads sent by other websites | Not blocked | This is a demo. Known risk: a web page open in the user's browser could add files. Add a check before any production use |
 | Undeclared NaN and infinite values | Leave them out when calculating the brightness | Chosen by the project owner. Before this, many such values made the upload fail. Known limit: undeclared NaN ("not a number") appears black, not transparent |
 | Research report | Of its nine suggested changes, only three are added, one of them in part: transparency from the mask, 422 for damaged pixel data, and average resampling for the thumbnail only. See [the research report](docs/GEO-1/GEO-1-displaying-geotiff-on-the-web-research.md) | Reviewed by the project owner |
@@ -75,7 +75,7 @@ If sources disagree, the code wins, then this document, then the research report
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
-| Settings | All settings of the app are in the file `.env` in the project folder: `ADDR`, `DATA_DIR`, `WEB_DIR`, `BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `BASEMAP_VECTOR_URL`, `MAX_FILE_MB`, `GDAL_TIMEOUT`. The server program has no command-line options. An environment variable wins over `.env`, and `.env` over the default. A wrong value or an unknown name in `.env` stops the start. Paths are written in the Linux form, with `/`. Git keeps `.env.example`, not `.env` | Chosen by the project owner |
+| Settings | All settings of the app are in the file `.env` in the project folder: `ADDR`, `BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `BASEMAP_VECTOR_URL`, `MAX_FILE_MB`, `GDAL_TIMEOUT`. The server program has no command-line options. Only `.env` sets them: a variable of the computer does not reach the container. `ADDR` is the exception: Docker takes it from the shell first. `ADDR` must be in the file, as an IP address and a port. It is the address on the computer. The other settings have a default. A wrong value or an unknown name in `.env` stops the start. `DATA_DIR` and `WEB_DIR` are fixed in the Docker image (changed on 30 December 2026). Git keeps `.env.example`, not `.env` | Chosen by the project owner |
 | The link of the basemap credit | Opens in a new tab, so that the image stays open | Chosen by the project owner |
 
 **Decided on 29 December 2026** (display settings of a layer). The full rules are in [the display settings design](docs/GEO-32/GEO-32-display-settings-design.md). It is built.
@@ -120,6 +120,15 @@ Known limits of the layer rendering (more in [the design](docs/GEO-44/GEO-44-lay
 - The sliders are not live while they move.
 - After "Apply" of both sections, the new filter and opacity can show for a moment on the old tiles, until the new ones are here.
 - Tested in Chromium only, not in Firefox or Safari.
+
+**Decided on 30 December 2026** (Docker). The full rules are in [the Docker design](docs/GEO-49/GEO-49-docker-image-design.md). It is built.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Way to run | Docker only, on Linux, with the GDAL of the image. Running the server on Windows is no longer supported | Chosen by the project owner. Every computer has the same GDAL, and nobody installs Go or GDAL |
+| Data | In a Docker volume, on the Linux side. `docker compose down --volumes` deletes it | Chosen by the project owner |
+
+Known limits of Docker: Docker Desktop must run, and its licence for companies has conditions. The GDAL of the image cannot read a GeoTIFF with JPEG XL compression. The images are not visible as normal files in the Windows Explorer.
 
 **Assumptions, used unless the project owner changes them:**
 
@@ -352,7 +361,7 @@ With the start values, a layer has no filter and opacity 1. The formulas are in 
 | Vector basemap | `ol-mapbox-style`, loaded only when the vector basemap is shown | The library of the OpenLayers project for such styles |
 | Order of the layers | `@dnd-kit/core` and `@dnd-kit/sortable` | Mouse, touch and keyboard |
 | Icons | `lucide-react` | Icon buttons have a tooltip, with the mouse and with the keyboard |
-| Backend | Go 1.27.5 or later, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
+| Backend | Go 1.27.5, with the standard `net/http` package | Its router supports methods and `{id}` in paths, so no framework is needed |
 | Structure | `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` (image rules), `gdal` (GDAL commands) | The rules can be tested without HTTP, SQLite or GDAL |
 | Read GeoTIFF | `gdalinfo -json` and `gdal_translate` | Read metadata and small versions of large files |
 | Brightness | Go calculates the percentiles, and `gdal_translate -scale` applies them | GDAL has no direct option for a 2nd to 98th percentile stretch |
@@ -362,7 +371,8 @@ With the start values, a layer has no filter and opacity 1. The formulas are in 
 | Hillshade | `gdaldem hillshade` | GDAL's own method |
 | Layer rendering | An SVG filter of the browser, and the opacity of OpenLayers | No WebGL and no new tiles |
 | Image details | SQLite, with the `modernc.org/sqlite` driver | No server to set up, and no C compiler needed. Can move to PostgreSQL later |
-| Files | A local `data/` folder, not in Git | Simple. Can move to object storage later |
+| Files | A Docker volume, mounted at `/data` in the container | In a folder of Windows, a rename can be refused and SQLite can have problems with locks. Can move to object storage later |
+| Run | Docker with Compose. The image has GDAL 3.13.4 (`ghcr.io/osgeo/gdal:ubuntu-small-3.13.4`) | One command, and the same GDAL on every computer |
 
 **Upload steps:** receive in parts → check → read metadata → create the large picture → create the thumbnail from it → save the record last. If any step fails, delete the files. Saving the record last means that the list never shows a broken image.
 
@@ -401,7 +411,7 @@ Rules for running them:
 
 Added on 28 December 2026. They use GDAL 3.13.4 and the same rules as above. The server now needs `gdalwarp` and `gdaltransform` too. Every command that opens the upload directly has `-if GTiff`, except `gdaltransform`, which has no such option. A command that reads a VRT does not have it.
 
-The first map or tile request for an image prepares it, also for old uploads. The server writes `data/images/{id}/map/`:
+The first map or tile request for an image prepares it, also for old uploads. The server writes `/data/images/{id}/map/`:
 
 1. `gdalinfo -json -if GTiff` is the first check: does the image have a CRS that is not local, and a geotransform or control points? Never decide this from the exit code of `gdalwarp`.
 
@@ -431,14 +441,14 @@ It uses the largest level whose pixels are not larger than the pixels of the til
 
 Added on 29 December 2026. The server now needs `gdaldem` too, and does not start without it. It needs GDAL 3.11 or newer, because the numbers of a band use the pixel function `reclassify`. It was tested with 3.13.4 only. Every command that opens the upload, directly or through a VRT, has `EMPTY_DIR`, and one that opens it directly has `-if GTiff`.
 
-**Numbers of a band.** Calculated on the first request, and saved in `data/images/{id}/bands/{band}.json`.
+**Numbers of a band.** Calculated on the first request, and saved in `/data/images/{id}/bands/{band}.json`.
 
 1. `gdal_translate -ot Float64 -oo OVERVIEW_LEVEL=NONE -b N -b mask,N [-outsize ...]`, then to raw values (`-of ENVI`): the small version. Go calculates 2–98% and the codes from it. The overviews of a file are not used, because averages are values that are in no pixel.
 2. `gdal_translate -of VRT -b N -mask mask,N`, then `gdalinfo -json -stats` on that VRT: min, max, mean and SD of all pixels.
 
 The mask in both steps is the alpha band when the file has one, `N` is another band and the mask of `N` is not one for the whole file. For a declared NoData value or an alpha mask, the VRT of step 2 turns NoData and infinite values into NaN with GDAL's pixel function `reclassify`. Other bands get this only when the first run gives no finite numbers. Step 1 leaves out the declared NoData value, NaN and infinite values in Go.
 
-**Files of a display**, in `data/images/{id}/displays/{key}/`. The key is a hash of the settings.
+**Files of a display**, in `/data/images/{id}/displays/{key}/`. The key is a hash of the settings.
 
 - `level-K.vrt`: as in `map/`, with the bands of the display and the mask of its first band. Go replaces the scale of bands 1 to 3 with a lookup table (`<LUT>`). Codes use `-oo OVERVIEW_LEVEL=NONE`.
 - `picture.tif`: the display with at most 2048 pixels on its longest side. `base.vrt` is this picture with the position of the image.
@@ -493,7 +503,7 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 ## 7. Quality and safety
 
 - **Large files:** write the upload to disk in parts. Do not hold the whole file in memory.
-- **Speed target (proposal):** after the upload finishes, the thumbnail of the 334 MB test image appears within 10 seconds on a developer laptop.
+- **Speed target (proposal):** after the upload finishes, the thumbnail of the 334 MB test image appears within 10 seconds on a developer laptop. In Docker on 30 December 2026, the upload took 2.07 seconds (2.48 on Windows).
 - **File names:** save files under the generated `id`, never under the user's file name. A name such as `../../file.tif` must not be able to leave the data folder.
 - **File check:** open the file with `gdalinfo -if GTiff`, which allows only the GeoTIFF driver. Do not trust the file extension. Reject complex-number data with a clear message.
 - **Data:** use only synthetic or open data. Do not upload client or operational data.
@@ -516,7 +526,7 @@ Start with step 1. It has all the GIS logic, and you can test it without a web p
 
 ## 9. Test files
 
-The first six are in `E:\GIS-Developer-Course\sample-data`. The Sentinel-2 image is in `E:\gis-onboard\reference\sentinel-2`.
+The first six are in the folder `testdata`. The Sentinel-2 image is in `E:\gis-onboard\reference\sentinel-2`.
 
 | File | Tests | Expected result |
 | --- | --- | --- |
@@ -550,6 +560,6 @@ Also test: a text file renamed to `.tif` (rejected), a file over the limit (reje
 - [x] All acceptance criteria in section 4 pass.
 - [x] Every file in section 9 gives the expected result.
 - [x] Automated tests cover band choice, colour tables, brightness, NoData, missing CRS and rejected files.
-- [x] The README explains how to install (including GDAL), run and test the app.
+- [x] The README explains how to install, run and test the app.
 - [x] No uploaded data or secrets are in Git.
 - [ ] The tech lead has seen a demo.

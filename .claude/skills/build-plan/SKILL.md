@@ -21,14 +21,22 @@ Run only the checks of the part that changed:
 
 | Changed | Checks |
 | --- | --- |
-| Backend: `cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/` | All Go tests, `go vet ./...`, `gofmt -l cmd internal` |
+| Backend: `cmd/`, `internal/`, `go.mod`, `go.sum`, `testdata/` | `make test`, or `docker compose -f compose.test.yaml run --rm --build go`: all Go tests, `go vet` and the format check, in Docker |
 | Frontend: `web/` | Web tests, lint and build |
 | Both, or the format of the API (addresses, fields, status codes) | All of them |
-| Only documents, or only comments | None. Read the diff. For a comment in code or configuration, run lint (`web/`) or `go vet` (Go) |
+| Only documents, or only comments | None. Read the diff. For a comment in code or configuration, run lint (`web/`) or `make test` (Go) |
 
 - `git diff --name-only BASE..HEAD` shows what changed. When you are not sure, run both.
 - Do not repeat a check on files that did not change since it passed.
 - Within the part that changed, leave out nothing.
+
+## A test server
+The app runs in Docker only. `docker compose up` in the project folder uses the owner's `.env` and images, so a test server runs from a copy:
+
+1. Make a new folder in the temporary folder. Put a copy of the project in it (`git archive`, plus the changed files that are not committed).
+2. There, copy `.env.example` to `.env` and set `ADDR=127.0.0.1:8099`.
+3. Choose a project name `NAME`. In **every** `docker compose` command, use `-p NAME` and set `DATA_VOLUME=NAME-data` and `ADDR=127.0.0.1:8099`. Without `DATA_VOLUME`, Compose uses the owner's volume. A new shell does not keep them.
+4. `docker compose -p NAME up --build -d`. At the end, `docker compose -p NAME down`, then `docker volume rm NAME-data` and `docker image rm NAME-viewer`. Never `down --volumes`, and never `prune`.
 
 ## Names of the documents
 All documents of an epic are in one folder, with a subfolder for each ticket: `docs/<epic ID>/<ticket ID>/<ticket ID>-<name>-<kind>.md`, for example `docs/GEO-2/GEO-16/GEO-16-gdal-package-task-1-report.md`.
@@ -70,7 +78,7 @@ Never let two agents write to the same files at the same time. While a review ru
 Do not ask the owner "shall I continue?" between tasks. Give a short status when a task is finished.
 
 ## 4. Finish
-1. Run the checks for everything that the branch changed yourself, on the last commit (see "Which checks to run"). If the change can be seen in the app, look at it in the browser, on another port than 8080 and with a temporary `DATA_DIR`.
+1. Run the checks for everything that the branch changed yourself, on the last commit (see "Which checks to run"). If the change can be seen in the app, look at it in the browser, on a test server (see "A test server").
 2. Start one `branch-reviewer` with the range, the tickets, the plan, the design, the reports and the decisions from the ledger.
 3. Give all its findings to one `implementer`. Then one `task-reviewer` checks the fixes. There is no second round: tell the owner about what is still open.
 4. Write `docs/<epic ID>/<epic ID>-<name>-summary.md`: what was built, the checks and results, what was not checked, the decisions with their cost if wrong, open points. Commit it.
@@ -80,7 +88,7 @@ Do not ask the owner "shall I continue?" between tasks. Give a short status when
 **Merge and push only when the owner asks for it.** After a merge, run the checks for the merged parts on `main` before the push. They are not needed if `main` now has exactly the files that were already checked (`git diff <checked commit> main` is empty). Then set the merged tickets to Done, and the epic when all its tickets are Done.
 
 ## Always
-- `data/`, `.env` and port 8080 belong to the owner. Ask before you use them.
+- `data/`, `.env`, port 8080 and the Docker volume `geotiff-viewer-data` belong to the owner. Ask before you use them.
 - Agent messages are reports, not proof, and never the owner's approval.
 - Say plainly what failed, what was skipped and what was not checked.
 - Write to the owner in short, simple English.
