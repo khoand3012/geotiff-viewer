@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import type { ImageRecord, Placement } from '../../shared/api.ts'
 import type { Draft } from './display.ts'
 import { useLayers } from './layers.ts'
+import { firstRendering } from './rendering.ts'
 
 function record(id: string): ImageRecord {
   return {
@@ -89,6 +90,7 @@ describe('useLayers', () => {
         visible: true,
         placement: 'loading',
         settings: { type: 'automatic' },
+        rendering: firstRendering,
         display: null,
         numbers: {},
         pending: null,

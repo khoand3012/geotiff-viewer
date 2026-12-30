@@ -6,6 +6,8 @@ import LoadBoundary from '../shared/LoadBoundary.tsx'
 import type { Images } from '../shared/useImages.ts'
 import PictureViewer from './picture/PictureViewer.tsx'
 import { placedOf, useLayers } from './sidebar/layers.ts'
+import { filterStyle } from './sidebar/rendering.ts'
+import RenderingFilters from './sidebar/RenderingFilters.tsx'
 import Sidebar, { type Tab } from './sidebar/Sidebar.tsx'
 import { useFileDrop } from './sidebar/useFileDrop.ts'
 
@@ -77,7 +79,10 @@ function OneImage({ image, images, children }: Props) {
         const placement = placedOf(layer)
         if (!placement) return []
         const tiles = layer.display?.tiles ?? placement.tiles
-        return [{ id: layer.image.id, placement: { ...placement, tiles }, visible: layer.visible }]
+        const { image, visible, rendering } = layer
+        const opacity = rendering.opacity / 100
+        const filter = filterStyle(rendering)
+        return [{ id: image.id, placement: { ...placement, tiles }, visible, opacity, filter }]
       }),
     [layers.layers],
   )
@@ -180,6 +185,8 @@ function OneImage({ image, images, children }: Props) {
         </div>
         {children}
       </header>
+      {/* The filters that the layers of the map name. */}
+      <RenderingFilters renderings={layers.layers.map((layer) => layer.rendering)} />
       {/* In a narrow window, the sidebar lies over the picture. */}
       <div className="relative flex min-h-0 flex-1">
         <Sidebar

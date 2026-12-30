@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ImageRecord, NotPlacedReason, Placed } from '../../shared/api.ts'
 import type { Layer, Layers } from './layers.ts'
 import LayersTab from './LayersTab.tsx'
+import { firstRendering } from './rendering.ts'
 
 const emptyText = 'No layers. Add an image from the tab Images.'
 
@@ -47,6 +48,7 @@ const layer = (id: string, more: Partial<Layer> = {}): Layer => ({
   visible: true,
   placement: placed(),
   settings: { type: 'automatic' },
+  rendering: firstRendering,
   display: null,
   numbers: {},
   pending: null,

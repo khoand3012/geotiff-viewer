@@ -5,6 +5,7 @@ import PinchRotate from 'ol/interaction/PinchRotate.js'
 import LayerGroup from 'ol/layer/Group.js'
 import TileLayer from 'ol/layer/Tile.js'
 import type { Projection } from 'ol/proj.js'
+import RenderEvent from 'ol/render/Event.js'
 import ImageTileSource from 'ol/source/ImageTile.js'
 import XYZ from 'ol/source/XYZ.js'
 import TileQueue from 'ol/TileQueue.js'
@@ -73,7 +74,7 @@ function createEmpty() {
 
 function layer(id: string, more: Partial<Placed> = {}, visible = true): MapLayer {
   const tiles = `/api/images/${id}/tiles/{z}/{x}/{y}?v=1`
-  return { id, placement: { ...placement, tiles, ...more }, visible }
+  return { id, placement: { ...placement, tiles, ...more }, visible, opacity: 1 }
 }
 
 // A map with one image.
@@ -632,5 +633,90 @@ describe('a basemap tile that never answers', () => {
   it('cannot take every place: the map loads 64 tiles at a time', () => {
     const map = create().map as unknown as { maxTilesLoading_: number }
     expect(map.maxTilesLoading_).toBe(64)
+  })
+})
+
+describe('the rendering of a layer', () => {
+  const filter = 'url("#rendering-b10-c20-g1.5-s50")'
+  const layerOf = (layerMap: LayerMap, id: string) =>
+    (layerMap.map.getLayers().getArray() as TileLayer[]).find(
+      (l) => l.getSource() === layerMap.sourceOf(id),
+    )!
+
+  // jsdom draws nothing. So this fires what OpenLayers fires after it has drawn
+  // a layer: a canvas inside the element of the layer. Returns that element.
+  function draw(tileLayer: TileLayer, element = document.createElement('div')) {
+    const canvas = element.appendChild(document.createElement('canvas'))
+    const context = { canvas } as unknown as CanvasRenderingContext2D
+    tileLayer.dispatchEvent(new RenderEvent('postrender', undefined, undefined, context))
+    return element
+  }
+
+  // Neighbours with the same name share one element, and then one filter.
+  it('gives each image layer its own class name, unlike the basemap', () => {
+    const layerMap = createEmpty()
+    layerMap.setLayers([layer('a'), layer('b')])
+    layerMap.addBasemap(config)
+    const names = (layerMap.map.getLayers().getArray() as TileLayer[]).map((l) => l.getClassName())
+
+    expect(new Set(names).size).toBe(3)
+    for (const name of names) expect(name.split(' ')).toContain('ol-layer')
+  })
+
+  it('gives a layer that comes again a name of its own', () => {
+    const layerMap = createEmpty()
+    layerMap.setLayers([layer('a'), layer('b')])
+    layerMap.setLayers([layer('b')])
+    layerMap.setLayers([layer('a'), layer('b')])
+    expect(layerOf(layerMap, 'a').getClassName()).not.toBe(layerOf(layerMap, 'b').getClassName())
+  })
+
+  it('sets the opacity of one layer, and loads no tile again', () => {
+    const layerMap = createEmpty()
+    layerMap.setLayers([layer('a'), layer('b')])
+    const source = layerMap.sourceOf('a')!
+    const setUrl = vi.spyOn(source, 'setUrl')
+
+    layerMap.setLayers([{ ...layer('a'), opacity: 0.4, filter }, layer('b')])
+
+    expect(layerOf(layerMap, 'a').getOpacity()).toBe(0.4)
+    expect(layerOf(layerMap, 'b').getOpacity()).toBe(1)
+    expect(layerMap.sourceOf('a')).toBe(source)
+    expect(setUrl).not.toHaveBeenCalled()
+  })
+
+  it('puts the filter on the element of its layer only, also in a new order', () => {
+    const layerMap = createEmpty()
+    layerMap.setLayers([{ ...layer('a'), filter }, layer('b')])
+    layerMap.addBasemap(config)
+    const a = draw(layerOf(layerMap, 'a'))
+    const b = draw(layerOf(layerMap, 'b'))
+    expect(a.style.filter).toBe(filter)
+    expect(b.style.filter).toBe('')
+
+    layerMap.setLayers([layer('b'), { ...layer('a'), filter }])
+    draw(layerOf(layerMap, 'a'), a)
+    draw(layerOf(layerMap, 'b'), b)
+    expect(a.style.filter).toBe(filter)
+    expect(b.style.filter).toBe('')
+
+    layerMap.setLayers([layer('b'), layer('a')])
+    draw(layerOf(layerMap, 'a'), a)
+    expect(a.style.filter).toBe('')
+  })
+
+  it('draws a layer again for a new filter only', () => {
+    const layerMap = createEmpty()
+    layerMap.setLayers([layer('a'), layer('b')])
+    const changed = vi.spyOn(layerOf(layerMap, 'a'), 'changed')
+    const other = vi.spyOn(layerOf(layerMap, 'b'), 'changed')
+
+    layerMap.setLayers([{ ...layer('a'), filter }, layer('b')])
+    expect(changed).toHaveBeenCalledTimes(1)
+    layerMap.setLayers([{ ...layer('a'), filter }, layer('b')])
+    expect(changed).toHaveBeenCalledTimes(1)
+    layerMap.setLayers([layer('a'), layer('b')])
+    expect(changed).toHaveBeenCalledTimes(2)
+    expect(other).not.toHaveBeenCalled()
   })
 })

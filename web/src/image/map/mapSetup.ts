@@ -78,6 +78,8 @@ export interface MapLayer {
   id: string
   placement: Placed
   visible: boolean
+  opacity: number // 0 to 1
+  filter?: string // the CSS value
 }
 
 export interface LayerMap {
@@ -129,7 +131,25 @@ export function createLayerMap(target: HTMLElement): LayerMap {
   // The layers that are kept, so that a change of them loads no tile again.
   const drawn = new globalThis.Map<string, TileLayer<XYZ>>()
   let current: MapLayer[] = []
+  let layersMade = 0 // for a class name of its own for each
   const basemaps: Partial<Record<Basemap, TileLayer<ImageTileSource> | LayerGroup>> = {}
+
+  function addImageLayer(id: string, source: XYZ) {
+    // OpenLayers draws neighbours with the same class name into one element, and
+    // a filter would then change all of them.
+    layersMade += 1
+    const tileLayer = new TileLayer({ source, className: `ol-layer image-layer-${layersMade}` })
+    // After drawing, and not before: with the vector basemap, "prerender" can
+    // give a stand-in for the canvas.
+    tileLayer.on('postrender', (event) => {
+      const element = (event.context as CanvasRenderingContext2D).canvas.parentElement
+      const filter = current.find((layer) => layer.id === id)?.filter
+      if (element) element.style.filter = filter ?? ''
+    })
+    drawn.set(id, tileLayer)
+    map.addLayer(tileLayer)
+    return tileLayer
+  }
 
   function fitLayer(id: string) {
     const layer = current.find((layer) => layer.id === id)
@@ -141,13 +161,14 @@ export function createLayerMap(target: HTMLElement): LayerMap {
   return {
     map,
     setLayers(layers) {
+      const before = current
       current = layers
       for (const [id, tileLayer] of drawn) {
         if (layers.some((layer) => layer.id === id)) continue
         map.removeLayer(tileLayer)
         drawn.delete(id)
       }
-      layers.forEach(({ id, placement, visible }, index) => {
+      layers.forEach(({ id, placement, visible, opacity, filter }, index) => {
         let tileLayer = drawn.get(id)
         if (!tileLayer) {
           const source = new XYZ({
@@ -155,9 +176,7 @@ export function createLayerMap(target: HTMLElement): LayerMap {
             tileGrid: imageTileGrid(placement),
             wrapX: false,
           })
-          tileLayer = new TileLayer({ source })
-          drawn.set(id, tileLayer)
-          map.addLayer(tileLayer)
+          tileLayer = addImageLayer(id, source)
         }
         // A new display. The layer keeps its old tiles until the new ones are here.
         const source = tileLayer.getSource()!
@@ -165,6 +184,9 @@ export function createLayerMap(target: HTMLElement): LayerMap {
         // Above the basemap, which has none: that counts as 0.
         tileLayer.setZIndex(layers.length - index)
         tileLayer.setVisible(visible)
+        tileLayer.setOpacity(opacity)
+        // The filter is set when the layer is drawn, so ask for that.
+        if (filter !== before.find((layer) => layer.id === id)?.filter) tileLayer.changed()
       })
 
       const largest = layers.length

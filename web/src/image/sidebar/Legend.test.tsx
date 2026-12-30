@@ -5,6 +5,7 @@ import type { Legend as ServerLegend } from '../../shared/api.ts'
 import { firstColours, type Settings } from './display.ts'
 import type { Layer } from './layers.ts'
 import Legend from './Legend.tsx'
+import { firstRendering } from './rendering.ts'
 
 afterEach(cleanup)
 
@@ -35,6 +36,7 @@ const layer = (settings: Settings, legend: ServerLegend | null, names: string[] 
   visible: true,
   placement: 'loading',
   settings,
+  rendering: firstRendering,
   display: legend && { tiles: '', legend },
   numbers: {},
   pending: null,

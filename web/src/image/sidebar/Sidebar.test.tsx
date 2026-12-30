@@ -7,6 +7,7 @@ import { saveImage } from '../../shared/saveImage.ts'
 import { useDownloads } from '../../shared/useDownloads.ts'
 import type { Images } from '../../shared/useImages.ts'
 import type { Layers } from './layers.ts'
+import { firstRendering } from './rendering.ts'
 import Sidebar, { type Tab } from './Sidebar.tsx'
 
 vi.mock('../../shared/saveImage.ts', () => ({ saveImage: vi.fn() }))
@@ -219,6 +220,7 @@ describe('what is open over the tab Layers', () => {
         visible: true,
         placement: 'loading',
         settings: { type: 'automatic' },
+        rendering: firstRendering,
         display: null,
         numbers: {},
         pending: null,

@@ -108,23 +108,23 @@ filter?: string // the CSS value
 rendering: Rendering
 ```
 
-- [ ] **Step 1: Failing tests of `rendering.ts`:**
+- [x] **Step 1: Failing tests of `rendering.ts`:**
   - `filterOf(firstRendering)` is null, also with another opacity.
   - Contrast 20, brightness 10, gamma 1.5, saturation 50 give slope 1.44, intercept −0.12, exponent 0.6667, and the first row of the matrix 1.3937, −0.3576, −0.0361, 0, 0 (`toBeCloseTo`, 4 digits). The last row is 0, 0, 0, 1, 0.
   - Contrast −100 gives slope 0 and intercept 0.5. Saturation −100 gives three equal rows 0.2126, 0.7152, 0.0722.
   - Equal values give the same id, and each other value another id. The opacity is not in the id.
-- [ ] **Step 2: Run** `npm test -- rendering` in `web/`. Expected: FAIL, no such file. **Implement with the formulas of the design, run again:** PASS.
-- [ ] **Step 3: Failing test of `RenderingFilters`:** three renderings, two of them equal and one at the start, give one `<filter>` with `color-interpolation-filters="sRGB"`, and in this order `feComponentTransfer` (linear), `feComponentTransfer` (gamma), `feColorMatrix`. The SVG has `aria-hidden` and no size, but not `display: none`, because some browsers then ignore the filter.
-- [ ] **Step 4: Implement, run:** PASS.
-- [ ] **Step 5: Failing tests of `mapSetup.ts`:**
+- [x] **Step 2: Run** `npm test -- rendering` in `web/`. Expected: FAIL, no such file. **Implement with the formulas of the design, run again:** PASS.
+- [x] **Step 3: Failing test of `RenderingFilters`:** three renderings, two of them equal and one at the start, give one `<filter>` with `color-interpolation-filters="sRGB"`, and in this order `feComponentTransfer` (linear), `feComponentTransfer` (gamma), `feColorMatrix`. The SVG has `aria-hidden` and no size, but not `display: none`, because some browsers then ignore the filter.
+- [x] **Step 4: Implement, run:** PASS.
+- [x] **Step 5: Failing tests of `mapSetup.ts`:**
   - Two image layers and the basemap have three different class names. Each still contains `ol-layer`.
   - `setLayers` with opacity 0.4 for one layer sets only that layer. The source is the same object, and `setUrl` is not called.
   - After a `postrender` event with `{ context: { canvas } }`, the parent of the canvas has the `style.filter` of its layer. Without a filter it is empty again.
   - A new filter asks the layer to draw again. The same filter does not.
-- [ ] **Step 6: Implement.** Use `className: \`ol-layer image-layer-${n}\`` with a counter of the map. Set the filter in a `postrender` listener of each `TileLayer`, on `event.context.canvas.parentElement`: for `prerender`, OpenLayers can give a stand-in for the canvas when the vector basemap is shown. Call `changed()` only when the filter is new.
-- [ ] **Step 7: Failing test of `ImageView`:** the map gets `opacity: 1` and no filter for a new layer.
-- [ ] **Step 8: Implement.** `ImageView` gives `opacity: rendering.opacity / 100` and `filterStyle(rendering)` to the map, and draws `RenderingFilters` with the renderings of all layers.
-- [ ] **Step 9: Run all web checks. Commit:** `feat: give each layer its own opacity and filter`
+- [x] **Step 6: Implement.** Use `className: \`ol-layer image-layer-${n}\`` with a counter of the map. Set the filter in a `postrender` listener of each `TileLayer`, on `event.context.canvas.parentElement`: for `prerender`, OpenLayers can give a stand-in for the canvas when the vector basemap is shown. Call `changed()` only when the filter is new.
+- [x] **Step 7: Failing test of `ImageView`:** the map gets `opacity: 1` and no filter for a new layer.
+- [x] **Step 8: Implement.** `ImageView` gives `opacity: rendering.opacity / 100` and `filterStyle(rendering)` to the map, and draws `RenderingFilters` with the renderings of all layers.
+- [x] **Step 9: Run all web checks. Commit:** `feat: give each layer its own opacity and filter`
 - [ ] **Step 10: Speed and browser check,** by the session that leads the work, on port 8099 with a temporary `DATA_DIR`: three layers over the vector basemap. Set a filter on the elements of the layers from the browser tools, and measure the time between frames while the map moves, with and without filters. "Clearly slower" is a median above 33 ms with filters and below it without. Then stop and ask the owner. Also compare a screenshot of a layer at the start values with one of `main`: no pixel is different.
 
 ### Task 2 (GEO-46): Apply the display settings with one button

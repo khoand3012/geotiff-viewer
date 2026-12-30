@@ -23,12 +23,14 @@ import {
   type Light,
   type Settings,
 } from './display.ts'
+import { firstRendering, type Rendering } from './rendering.ts'
 
 export interface Layer {
   image: ImageRecord
   visible: boolean
   placement: Placement | 'loading' | 'failed' | 'not found'
   settings: Settings // of the display that is on the map
+  rendering: Rendering
   display: DisplayAnswer | null // null: automatic
   numbers: Record<number, BandNumbers> // of the bands that were asked for
   codeColours?: Record<number, CodeColours> // that the user chose, for each band
@@ -82,6 +84,7 @@ const newLayer = (image: ImageRecord): Layer => ({
   visible: true,
   placement: 'loading',
   settings: { type: 'automatic' },
+  rendering: firstRendering,
   display: null,
   numbers: {},
   pending: null,

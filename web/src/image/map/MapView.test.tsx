@@ -28,6 +28,7 @@ function layer(id: string, visible = true): MapLayer {
     id,
     placement: { ...placement, tiles: `/api/images/${id}/tiles/{z}/{x}/{y}?v=1` },
     visible,
+    opacity: 1,
   }
 }
 

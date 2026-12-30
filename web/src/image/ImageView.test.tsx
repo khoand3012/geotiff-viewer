@@ -189,7 +189,8 @@ describe('ImageView', () => {
     await screen.findByTestId('map')
 
     const { layers, zoom } = mapProps.at(-1)!
-    expect(layers).toEqual([{ id: 'abc', placement: answer, visible: true }])
+    expect(layers).toEqual([{ id: 'abc', placement: answer, visible: true, opacity: 1 }])
+    expect(layers[0].filter).toBeUndefined()
     expect(zoom).toEqual({ id: 'abc' })
   })
 
