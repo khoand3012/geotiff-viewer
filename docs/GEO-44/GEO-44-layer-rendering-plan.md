@@ -125,7 +125,7 @@ rendering: Rendering
 - [x] **Step 7: Failing test of `ImageView`:** the map gets `opacity: 1` and no filter for a new layer.
 - [x] **Step 8: Implement.** `ImageView` gives `opacity: rendering.opacity / 100` and `filterStyle(rendering)` to the map, and draws `RenderingFilters` with the renderings of all layers.
 - [x] **Step 9: Run all web checks. Commit:** `feat: give each layer its own opacity and filter`
-- [ ] **Step 10: Speed and browser check,** by the session that leads the work, on port 8099 with a temporary `DATA_DIR`: three layers over the vector basemap. Set a filter on the elements of the layers from the browser tools, and measure the time between frames while the map moves, with and without filters. "Clearly slower" is a median above 33 ms with filters and below it without. Then stop and ask the owner. Also compare a screenshot of a layer at the start values with one of `main`: no pixel is different.
+- [x] **Step 10: Speed and browser check,** by the session that leads the work, on port 8099 with a temporary `DATA_DIR`: three layers over the vector basemap. Set a filter on the elements of the layers from the browser tools, and measure the time between frames while the map moves, with and without filters. "Clearly slower" is a median above 33 ms with filters and below it without. Then stop and ask the owner. Also compare a screenshot of a layer at the start values with one of `main`: no pixel is different. **Result, 30 December 2026:** three layers over the vector basemap, 1600 × 1015 pixels, 238 drawn frames: median 16.7 ms and 95% below 17.8 ms, with and without filters. A colour image and an elevation image had the same pixels as on `main`.
 
 ### Task 2 (GEO-46): Apply the display settings with one button
 
