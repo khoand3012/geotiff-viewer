@@ -23,6 +23,7 @@ export default function Slider({ label, value, min, max, step, text, onValue }: 
         type="range"
         className="min-h-8 w-full cursor-pointer accent-accent -outline-offset-2 pointer-coarse:min-h-11"
         aria-label={label}
+        aria-valuetext={text}
         min={min}
         max={max}
         step={step}

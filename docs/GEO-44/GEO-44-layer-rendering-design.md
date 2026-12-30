@@ -85,7 +85,7 @@ Both sections are always open and have a heading. "Layer rendering" works with e
 - **Chosen code colours and light that the shown type hides** count as not applied.
 - **"Band rendering" changed:** the panel shows `Loading…`, and the map keeps the whole old display until the answer. Then both sections change.
 - A new "Apply" replaces the change that is loading. It sends the full change and its request, also when only "Layer rendering" is another one.
-- **After a failure**, the controls keep the choices, and "Apply" tries again.
+- **After a failure**, the controls keep the choices, and "Apply" tries again. A panel that is closed and opened again shows the map, not the failed choices, so they must be made again.
 
 ### Reset
 
@@ -147,7 +147,7 @@ Opacity is `setOpacity` of the OpenLayers layer. The other four are one SVG filt
 
 **Tested** on 30 December 2026 on a small page in Microsoft Edge, with contrast 20, brightness 10, gamma 1.5 and saturation 50: three colours, also at half opacity, were at most 2 of 255 away from the calculation. The transparent parts stayed transparent.
 
-**Tested in the built app** on the same day, in Edge, with six colours of a colour image and of a colour ramp with 5 classes: at most 1 of 255 away for each slider alone, and at most 2.5 for all five together. With the start values again, the pixels were the same as before. The NoData hole of an elevation file and the basemap did not change.
+**Tested in the built app** on the same day, in Edge, with six colours of a colour image and of a colour ramp with 5 classes: at most 1 of 255 away for each slider alone, and at most 2.5 for all five together. With the start values again, the pixels were the same as before. The NoData hole of an elevation file and the basemap did not change. Checked in the browser pane: two layers with equal values, a width of 375 pixels, the sliders with the keyboard, the legend and both questions.
 
 **Speed**, measured on 30 December 2026 with three layers over the vector basemap, 1600 × 1015 pixels: a median of 16.7 ms between two frames, with and without filters.
 

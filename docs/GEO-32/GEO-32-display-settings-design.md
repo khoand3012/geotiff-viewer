@@ -59,7 +59,7 @@ A layer row gets an icon button with a palette (`Palette` of `lucide-react`) and
 └───────────────────┘
 ```
 
-"←" goes back to the list. Escape does the same, and does not close the viewer.
+"←" goes back to the list. Escape does the same, and does not close the viewer. **Changed** by [GEO-44](../GEO-44/GEO-44-layer-rendering-design.md): both ask first if there is a change that is not applied.
 
 | Type | Settings |
 | --- | --- |

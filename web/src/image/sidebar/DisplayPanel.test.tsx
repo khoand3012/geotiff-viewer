@@ -1906,6 +1906,16 @@ describe('the section "Layer rendering"', () => {
     }
   })
 
+  // A screen reader says the value of the slider, not the text above it.
+  it('gives a screen reader the value with its unit', () => {
+    show()
+
+    expect(slider('Opacity')).toHaveAttribute('aria-valuetext', '100%')
+    expect(slider('Gamma')).toHaveAttribute('aria-valuetext', '1.0')
+    slide('Opacity', '40')
+    expect(slider('Opacity')).toHaveAttribute('aria-valuetext', '40%')
+  })
+
   it('changes the map only with Apply, which gives all five values', async () => {
     await grey()
 

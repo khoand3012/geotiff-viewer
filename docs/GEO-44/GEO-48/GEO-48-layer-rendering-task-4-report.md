@@ -40,7 +40,7 @@ Changed test: "replaces the loading change with the draft of the map" used Autom
 
 Ticked from the tests, the browser check of the leading session (as it reported it) and the speed and pixel check in the plan. I did not check the browser myself.
 
-Open: "Transparent parts stay transparent". The tests draw nothing. Only the small test page of the design showed it, not the built app.
+"Transparent parts stay transparent" was open after this step, because the tests draw nothing. It is no longer open: the browser check of the leading session showed it (commit `5730983`).
 
 ## Step 2
 
@@ -50,3 +50,21 @@ Commit `docs: describe the layer rendering`. No tests: only documents.
 
 - No browser: the look of the swatch and of the focus frame.
 - The Go checks: no Go file changed.
+
+## Fixes after the last review
+
+BASE `5730983`. Commit `fix: read the sliders with their unit`.
+
+- `Slider.tsx`: the input has `aria-valuetext`, so a screen reader says "100%" and "1.0". Test first: `Tests 1 failed | 139 passed (140)` (`npx vitest run DisplayPanel`), because the attribute was not there.
+- Design of GEO-44: a panel that is opened again after a failure shows the map; what else was checked in the browser pane (as the leading session reported it).
+- Design of GEO-32: a note at "←" and Escape.
+- `layers.ts`: the comment of `applyDisplay` says that Automatic is put on the map at once, also while a change is loading.
+- This report: the transparency criterion.
+
+```
+npx vitest run   Test Files 25 passed (25), Tests 701 passed (701), exit 0
+npm run lint     exit 0
+npm run build    exit 0
+```
+
+Not checked: no screen reader and no browser. The Go checks: no Go file changed.

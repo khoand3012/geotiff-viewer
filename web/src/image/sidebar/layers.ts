@@ -48,8 +48,9 @@ export interface Layers {
   remove(id: string): void
   setVisible(id: string, visible: boolean): void
   move(id: string, overId: string): void // id takes the place of overId
-  // Puts the change on the map: at once when the display stays and nothing is
-  // loading. It replaces the change that is loading.
+  // Puts the change on the map: at once for Automatic, also while a change is
+  // loading, and when the display stays and nothing is loading. It replaces the
+  // change that is loading.
   applyDisplay(id: string, change: Change): void
   // Gives the automatic display and the first rendering, and forgets the chosen
   // colours and light.
