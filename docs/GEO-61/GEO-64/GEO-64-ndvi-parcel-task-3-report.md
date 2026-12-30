@@ -53,3 +53,19 @@ No existing assertion changed. In the old tests only imports and the map mock (t
 
 - A real browser and a touch screen. jsdom has no layout and draws nothing, so the look of the lines and numbers is not seen. Nothing uses the new props yet (task 4).
 - The Go code: not changed by this task.
+
+## Fixes after review
+
+Made with task 4, in their own commit. Only `web/src/image/map/` changed.
+
+1. **Shift + drag drew freehand.** `Draw` now has `freehandCondition: never`. Test: a drag with Shift gives no drawing. Red: `expected "vi.fn()" to not be called at all`.
+2. **`fitParcel` on a map without a size** used up the request. A zoom to a parcel now waits for the size, as a zoom to a layer does. Both share one waiting request, so the latest one wins. This replaces the note in step 5. Red: `expected "fitParcel" to not be called at all, but actually been called 1 times`.
+3. **A, B, A, B gave an outline with area 0.** The different corners are counted now. Red: `expected "vi.fn()" to not be called at all`.
+4. **Double tap:** the double-click test also runs with `pointerType: 'touch'`. It passed at once, so no code changed.
+5. **The test "above the image and the basemap"** now also checks that a filtered element is below the outlines. It passed at once.
+
+A fault in one of my new tests (it made a second zoom request by mistake) was fixed. No existing assertion changed.
+
+Red run: `4 failed | 98 passed (102)`. After the code, in `web/`: `npm test` `729 passed (729)`, `npm run lint` no message, `npm run build` `built`.
+
+Not checked: a real browser and a touch screen.

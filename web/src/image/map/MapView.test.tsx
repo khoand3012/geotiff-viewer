@@ -596,6 +596,29 @@ describe('the parcels of the MapView', () => {
     expect(last().fitParcel).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps a zoom to a parcel until the frame has a size', async () => {
+    const result = await showWith({ parcels })
+    result.rerender(view({ parcels, parcelZoom: { id: 1 } }))
+    const { imageMap, fitParcel } = last()
+    expect(fitParcel).not.toHaveBeenCalled()
+
+    resize(imageMap, 1000, 500)
+    expect(fitParcel).toHaveBeenCalledExactlyOnceWith(1)
+    resize(imageMap, 600, 400)
+    expect(fitParcel).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes only the latest of a zoom to a parcel and one to a layer', async () => {
+    const result = await showWith({ parcels })
+    const toParcel = { id: 1 }
+    result.rerender(view({ parcels, parcelZoom: toParcel }))
+    result.rerender(view({ parcels, parcelZoom: toParcel, zoom: { id: 'abc' } }))
+    resize(last().imageMap, 1000, 500)
+
+    expect(last().fitLayer).toHaveBeenCalledExactlyOnceWith('abc')
+    expect(last().fitParcel).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['', Fragment],
     [' in StrictMode', StrictMode],

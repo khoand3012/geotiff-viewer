@@ -917,6 +917,17 @@ describe('a drawing', () => {
     expect(onDrawn).toHaveBeenCalledTimes(1)
   })
 
+  it('counts different corners, also ones that are not next to each other', () => {
+    const { layerMap } = create()
+    const onDrawn = vi.fn()
+    layerMap.startDrawing(onDrawn)
+    const [a, b] = square
+    drawCorners(layerMap, [a, b, a, b])
+
+    expect(onDrawn).not.toHaveBeenCalled()
+    expect(drawsOf(layerMap)).toHaveLength(1)
+  })
+
   it('can end early, and then leaves nothing', () => {
     const { layerMap, outlines } = create()
     const onDrawn = vi.fn()
@@ -964,38 +975,40 @@ describe('a drawing with the mouse', () => {
     return { ...made, zoom }
   }
 
-  function click({ map }: LayerMap, x: number, y: number) {
+  function click({ map }: LayerMap, x: number, y: number, pointerType = 'mouse') {
     for (const type of ['pointerdown', 'pointerup']) {
       const init = { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1 }
-      map.getViewport()!.dispatchEvent(new PointerEvent(type, { ...init, pointerType: 'mouse' }))
+      map.getViewport()!.dispatchEvent(new PointerEvent(type, { ...init, pointerType }))
     }
   }
 
   // Longer than the time of a double-click.
   const wait = () => vi.advanceTimersByTime(1000)
 
-  function clickCorners(layerMap: LayerMap) {
+  function clickCorners(layerMap: LayerMap, pointerType = 'mouse') {
     for (const [x, y] of [
       [100, 100],
       [200, 100],
       [200, 200],
     ]) {
-      click(layerMap, x, y)
+      click(layerMap, x, y, pointerType)
       wait()
     }
   }
 
   it.each([
-    ['a double-click on a new corner', [100, 200], 4],
-    ['a double-click on the first corner', [100, 100], 3],
-  ])('finishes with %s, which does not zoom', (_, [x, y], corners) => {
+    ['a double-click on a new corner', [100, 200], 4, 'mouse'],
+    ['a double-click on the first corner', [100, 100], 3, 'mouse'],
+    ['a double tap on a new corner', [100, 200], 4, 'touch'],
+    ['a double tap on the first corner', [100, 100], 3, 'touch'],
+  ] as const)('finishes with %s, which does not zoom', (_, [x, y], corners, pointerType) => {
     const { layerMap, zoom } = createDrawn()
     const onDrawn = vi.fn()
     layerMap.startDrawing(onDrawn)
-    clickCorners(layerMap)
+    clickCorners(layerMap, pointerType)
 
-    click(layerMap, x, y)
-    click(layerMap, x, y)
+    click(layerMap, x, y, pointerType)
+    click(layerMap, x, y, pointerType)
     wait()
 
     expect(onDrawn).toHaveBeenCalledTimes(1)
@@ -1023,6 +1036,43 @@ describe('a drawing with the mouse', () => {
     expect(drawsOf(layerMap)).toHaveLength(1)
   })
 
+  // The design says: click the corners. A drag with Shift draws nothing.
+  it('does not draw by hand with Shift and a drag', () => {
+    const { layerMap } = createDrawn()
+    const onDrawn = vi.fn()
+    layerMap.startDrawing(onDrawn)
+    const viewport = layerMap.map.getViewport()!
+    const send = (type: string, x: number, y: number) =>
+      viewport.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          clientX: x,
+          clientY: y,
+          button: 0,
+          buttons: type === 'pointerup' ? 0 : 1,
+          pointerId: 1,
+          pointerType: 'mouse',
+          shiftKey: true,
+        }),
+      )
+
+    send('pointerdown', 100, 100)
+    for (const [x, y] of [
+      [200, 100],
+      [200, 200],
+      [100, 200],
+    ]) {
+      send('pointermove', x, y)
+    }
+    send('pointerup', 100, 200)
+    wait()
+
+    expect(onDrawn).not.toHaveBeenCalled()
+    const sketch = drawOf(layerMap).getOverlay().getSource()!
+    const lines = sketch.getFeatures().filter((f) => f.getGeometry()!.getType() !== 'Point')
+    expect(lines).toEqual([])
+  })
+
   // The filter of an image layer is on its element, so the outlines need another one.
   it('draws the outlines in an element of their own, above the image and the basemap', () => {
     const { layerMap } = createDrawn()
@@ -1037,5 +1087,7 @@ describe('a drawing with the mouse', () => {
     expect(top.className).toContain('outline-layer')
     expect(top.style.filter).toBe('')
     expect(top.style.opacity).toBe('')
+    // The filtered image is in an element below.
+    expect(elements.slice(0, -1).map((element) => element.style.filter)).toContain('grayscale(1)')
   })
 })

@@ -4,6 +4,7 @@ import type { Coordinate } from 'ol/coordinate.js'
 import Attribution from 'ol/control/Attribution.js'
 import Feature from 'ol/Feature.js'
 import Polygon from 'ol/geom/Polygon.js'
+import { never } from 'ol/events/condition.js'
 import { defaults } from 'ol/interaction/defaults.js'
 import Draw from 'ol/interaction/Draw.js'
 import LayerGroup from 'ol/layer/Group.js'
@@ -336,7 +337,8 @@ export function createLayerMap(target: HTMLElement): LayerMap {
       if (drawing) map.removeInteraction(drawing)
       // stopClick: no click comes from the clicks of a drawing. So the
       // double-click that finishes it does not zoom, also after it is removed.
-      const draw = new Draw({ type: 'Polygon', stopClick: true })
+      // freehandCondition: else Shift and a drag draws by hand.
+      const draw = new Draw({ type: 'Polygon', stopClick: true, freehandCondition: never })
       drawing = draw
       const end = () => {
         map.removeInteraction(draw)
@@ -344,8 +346,9 @@ export function createLayerMap(target: HTMLElement): LayerMap {
       draw.on('drawend', ({ feature }) => {
         const polygon = feature.getGeometry() as Polygon
         const outline = openOutline(polygon)
-        // Not a parcel: the drawing stays on for a new try.
-        if (outline.length < 3) return
+        // Not a parcel: the drawing stays on for a new try. A corner can also
+        // come again later, so different corners are counted.
+        if (new Set(outline.map((corner) => corner.join())).size < 3) return
         end()
         onDrawn({ outline, area: getArea(polygon) })
       })

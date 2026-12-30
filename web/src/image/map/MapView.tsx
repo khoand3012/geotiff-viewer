@@ -44,13 +44,21 @@ interface Props {
   onReady?(ready: boolean): void // true when the map is there, false when it goes
 }
 
-// The requested zoom needs its layer and the size of the frame. Until both are
-// there, it waits.
-function zoomWhenSized(layerMap: LayerMap, waiting: { current: string | null }) {
+// The requested zoom, to a layer or to a parcel. The latest one wins.
+type Waiting = { layer: string } | { parcel: number }
+
+// A zoom needs the size of the frame, and one to a layer needs its layer. Until
+// then, it waits.
+function zoomWhenSized(layerMap: LayerMap, waiting: { current: Waiting | null }) {
   const size = layerMap.map.getSize()
-  if (waiting.current === null || !size?.[0] || !size[1]) return
-  if (!layerMap.sourceOf(waiting.current)) return
-  layerMap.fitLayer(waiting.current)
+  const request = waiting.current
+  if (request === null || !size?.[0] || !size[1]) return
+  if ('parcel' in request) {
+    layerMap.fitParcel(request.parcel)
+  } else {
+    if (!layerMap.sourceOf(request.layer)) return
+    layerMap.fitLayer(request.layer)
+  }
   waiting.current = null
 }
 
@@ -65,7 +73,7 @@ export default function MapView({
 }: Props) {
   const targetRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LayerMap>(null)
-  const waitingRef = useRef<string>(null)
+  const waitingRef = useRef<Waiting>(null)
   // How to stop watching the tiles of each layer.
   const watchedRef = useRef(new Map<string, () => void>())
   const [config, setConfig] = useState<Config | null>(null)
@@ -181,7 +189,8 @@ export default function MapView({
     for (const [id, stop] of watched) {
       if (layers.some((layer) => layer.id === id)) continue
       // A removed layer ends its request.
-      if (waitingRef.current === id) waitingRef.current = null
+      const waiting = waitingRef.current
+      if (waiting && 'layer' in waiting && waiting.layer === id) waitingRef.current = null
       stop()
       watched.delete(id)
       setLayerFailed(id, false)
@@ -199,7 +208,7 @@ export default function MapView({
   // After the layers: a request can name a layer that is new in the same render.
   useEffect(() => {
     if (!zoom) return
-    waitingRef.current = zoom.id
+    waitingRef.current = { layer: zoom.id }
     zoomWhenSized(mapRef.current!, waitingRef)
   }, [zoom])
 
@@ -209,7 +218,9 @@ export default function MapView({
 
   // After the parcels: a request can name one that is new in the same render.
   useEffect(() => {
-    if (parcelZoom) mapRef.current!.fitParcel(parcelZoom.id)
+    if (!parcelZoom) return
+    waitingRef.current = { parcel: parcelZoom.id }
+    zoomWhenSized(mapRef.current!, waitingRef)
   }, [parcelZoom])
 
   const tellDrawn = useEffectEvent((drawn: Drawn) => onDrawn?.(drawn))
