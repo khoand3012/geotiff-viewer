@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Read these files before you change anything. Do not copy their content here.
 
-- [REQUIREMENTS.md](REQUIREMENTS.md): what to build and why. It has the decisions, scope, acceptance criteria, display rules, GDAL commands, API and test files.
+- The designs in `docs/`: what was built and why, one folder for each epic. A file `*-design.md` has the decisions, the rules, the API and the known limits, and `*-summary.md` has the checks and the open points. Read [the base design](docs/GEO-1/GEO-1-geotiff-viewer-design.md) first: it has the scope, the rules for the pictures and the GDAL commands, the API and the test files. Then read the designs of the parts that you change.
 - [README.md](README.md): how to build, start and test the app. Use only these commands.
 - [Implementation plan](docs/GEO-1/GEO-1-geotiff-viewer-plan.md): how the first version was built. It has the file structure, interfaces and tasks. Its commands are for Windows and are out of date: do not use them.
 
@@ -17,10 +17,10 @@ The server runs only in Docker. Never start it with `go run`: it would open the 
 When two sources disagree, the higher one wins:
 
 1. The code
-2. [REQUIREMENTS.md](REQUIREMENTS.md)
+2. The designs in `docs/`, the files that end in `-design.md`. When two designs disagree, the newer one wins
 3. The research: [the report](docs/GEO-1/GEO-1-displaying-geotiff-on-the-web-research.md) and the other files in `docs/GEO-1/` and its subfolders that end in `-research.md`
 
-The implementation plan is a work list, not a source of truth. When you find a difference, tell the user and correct the lower document. Do not change working code only to match a document. A requirement that is not built yet is not a difference: it is work to do.
+The implementation plan is a work list, not a source of truth. When you find a difference, tell the user and correct the lower document. Do not change working code only to match a document. A part of an approved design that is not built yet is not a difference: it is work to do.
 
 ## Workflow
 

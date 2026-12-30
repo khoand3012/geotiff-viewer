@@ -2,6 +2,8 @@
 
 Status: **approved by the owner**, 28 December 2026. **Built.** Part 1 of 2. Part 2 is [Image on the world map](GEO-11-image-on-map-design.md), which needs this part.
 
+**Replaced in part:** an image with `no_crs`, `local_crs` or `no_position` is now placed as QGIS places it, except with a CRS in degrees and no position. See [Layers and images sidebar](../GEO-1-layers-sidebar-design.md), "Images without a map position", and "GDAL commands" below.
+
 ## Intent
 
 A user wants to see an image at its true place on a world map. The browser cannot do this from the file itself: stretching the picture between its four corners was up to 484 m wrong for a Sentinel-2 image at 45° north. So the server finds the position of each image, and makes small pictures (tiles) that are already in the projection of the map.
@@ -106,9 +108,9 @@ The VRT files must name their source relative to themselves, so that the data fo
 
 Use the largest level whose pixels are not larger than the pixels of the tile. If that level is not made, use `base.vrt` with `-r average`.
 
-**Limits.** At most 8 tile commands run at the same time, or the number of processors if that is lower. Others wait. A request that the browser cancels stops waiting, and its command is stopped. The rules for GDAL commands in REQUIREMENTS section 6 still apply, including the time limit (`GDAL_TIMEOUT`, 60 seconds by default) and `EMPTY_DIR`. The tile is written to the temporary folder of the system.
+**Limits.** At most 8 tile commands run at the same time, or the number of processors if that is lower. Others wait. A request that the browser cancels stops waiting, and its command is stopped. The [rules for GDAL commands](../GEO-1-geotiff-viewer-design.md#gdal-commands) still apply, including the time limit (`GDAL_TIMEOUT`, 60 seconds by default) and `EMPTY_DIR`. The tile is written to the temporary folder of the system.
 
-**The CRS in the image details.** For new uploads, `crs` is the CRS of the control points when there is no other. Old records stay as they are; the page uses the `crs` of the map answer.
+**The CRS in the image details.** For new uploads, `crs` is the CRS of the control points when they place the image, or when there is no other. Old records stay as they are; the page uses the `crs` of the map answer.
 
 ## Measured
 
@@ -132,3 +134,33 @@ GDAL 3.13.4 on the development computer, 28 December 2026:
 ## Left to the builder
 
 Names inside the code, how the lock and the job limit are written, and the extra numbers in `map.json`.
+
+## GDAL commands
+
+Moved here from `REQUIREMENTS.md` on 30 December 2026. They use GDAL 3.13.4 and the rules of [the base design](../GEO-1-geotiff-viewer-design.md#gdal-commands). Every command that opens the upload directly has `-if GTiff`, except `gdaltransform`, which has no such option. A command that reads a VRT does not have it.
+
+The first map or tile request for an image prepares it, also for old uploads. The server writes `/data/images/{id}/map/`:
+
+1. `gdalinfo -json -if GTiff` is the first check: does the image have a CRS that is not local, and a geotransform or control points? Never decide this from the exit code of `gdalwarp`.
+
+   An image that fails this check has no real place (`no_crs`, `local_crs` or `no_position`). It is placed as QGIS places it:
+   - With no CRS or a local one, its numbers are metres in EPSG:3857: `-a_srs EPSG:3857`.
+   - With no geotransform and no control points, it also gets `-a_ullr 0 0 WIDTH -HEIGHT`: from 0,0 to the east and south, one for each pixel.
+   - With a CRS but no position, the pixel numbers are coordinates of that CRS. A CRS in degrees is not placed.
+   - `gdal_translate -if GTiff -of VRT` with these options makes `placed.vrt`, which steps 2 to 4 read. `level-K.vrt` and `position.vrt` of steps 5 and 6 get the same options. For control points, the server writes the CRS of the points into these VRT files itself.
+2. `gdalwarp -q -if GTiff -of VRT -t_srs EPSG:3857 [-tps] original.tif /vsistdout/`, then `gdalinfo -json grid.vrt`, gives the extent and the pixel width on the map. The server writes `grid.vrt` from the output of `gdalwarp`, so that a full disk is an error and not a reason. `-tps` is used only for control points. If the command fails, the reason is `not_convertible`. If the extent is completely north or south of the map, it is `outside_map`. For an image without a real place, this also applies east and west, and it keeps its first reason when it cannot be placed.
+3. Only for an extent at least 25% of the world wide: `gdaltransform -t_srs EPSG:3857 -output_xy [-tps] original.tif` converts the image centre and the point one pixel to its right. This finds images that cross the 180° line (`crosses_180`).
+4. The command of step 2 again, with `-to ONLY_BEST=YES -to ALLOW_BALLPARK=NO`. If only this one fails, the position is marked as approximate.
+5. `level-0.vrt`, `level-1.vrt`, …: `gdal_translate -of VRT` with the bands, mask and `-scale` values of `display.json`, as for the zoom of the plain picture. Level `k` is 2^k times smaller. Level 0 is always made, and more levels while the longest side is over 2048 pixels. For a colour table, an `expanded-K.vrt` in colour comes first.
+6. `base.vrt`: `preview.webp` with the position data of the original. Zoomed-out tiles use it, so they do not read the large original.
+7. `map.json` keeps the answer. An image that cannot be placed is also remembered there. It has `"version": 2`. An older answer that did not place an image for `no_crs`, `local_crs` or `no_position` is made again.
+
+**VRT rule:** each VRT names its source relative to itself, so that the data folder can be moved. The folder `map/` is written under a temporary name and then renamed.
+
+One tile is one command:
+
+`gdalwarp -q -of WEBP -co QUALITY=80 -t_srs EPSG:3857 -te WEST SOUTH EAST NORTH -ts 512 512 -dstalpha -r near [-tps] level-K.vrt tile.webp`
+
+It uses the largest level whose pixels are not larger than the pixels of the tile. When the map is zoomed in further than the original, it uses level 0. If the level is not made, it uses `base.vrt` with `-r average`. The tile is written to the temporary folder of the system. At most 8 tile commands run at the same time, or the number of processors if that is lower.
+
+`EMPTY_DIR` is on for every command that opens the upload, directly or through a VRT.

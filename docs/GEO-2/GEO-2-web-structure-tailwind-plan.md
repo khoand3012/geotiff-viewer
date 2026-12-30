@@ -10,7 +10,7 @@ Status: **Part 1 approved by the owner**, 28 December 2026. **Part 2 (Tailwind) 
 
 **Tech Stack:** React 19, Vite 8, TypeScript 7, oxlint. New in Part 2: `tailwindcss` and `@tailwindcss/vite`, version 4.3.5 or later 4.x.
 
-**Spec:** There is no separate design. This plan follows the review of 28 December 2026. [REQUIREMENTS.md](../../REQUIREMENTS.md) section 4 stays valid.
+**Spec:** There is no separate design. This plan follows the review of 28 December 2026. `REQUIREMENTS.md` section 4 stays valid.
 
 ## New structure
 

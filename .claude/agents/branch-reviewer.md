@@ -19,7 +19,7 @@ Each task had its own review. Look for what those reviews could not see:
 3. **Between the tasks:** interfaces, errors on their way from the lowest layer to the API, time limits, cancelled requests, files that stay behind after a failure.
 4. **Layers:** `cmd/server → api → service → domain`, `store → domain`, `raster → gdal`. Only `internal/gdal` runs GDAL.
 5. **Clean-up:** dead code, repeated helpers, comments that are now wrong.
-6. **Documents:** do REQUIREMENTS.md, the design, the plan, the reports and the README agree with the code and with each other?
+6. **Documents:** do the designs in `docs/` that the branch touches, the plan, the reports and the README agree with the code and with each other?
 
 Grade by what a person who uses or maintains this software gets. Critical and Important must be fixed before a merge. The rest is Minor. If a fix would change the approved approach, say so clearly: the owner decides that.
 

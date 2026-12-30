@@ -75,7 +75,7 @@ Alpha bands and bands with a colour table are not in the lists. With a click nee
 | Thin or stressed plants | 0.2 to below 0.5 |
 | Dense plants | 0.5 and above |
 
-- NDVI = (NIR − Red) / (NIR + Red) for each pixel, in decimals, then the average. A pixel counts when its centre is inside the parcel.
+- NDVI = (NIR − Red) / (NIR + Red) for each pixel, in decimals, then the average. A pixel counts when its centre is inside the parcel. The edges of a parcel are straight on the map (EPSG:3857), not in the CRS of the image.
 - No data: masked or NoData in either band, NaN or infinite, a negative value, or a sum of 0. A part outside the image also counts as no data. Below 80% with data, there is a warning.
 - No pixel centre inside: `This parcel is smaller than one pixel.` No valid pixel: `This parcel has no data in this image.`
 - Hectares come from `getArea` of OpenLayers, not from Web Mercator (about 7.6% too large near Manila).
@@ -105,7 +105,7 @@ Reasons: `one_band`, `no_nir`, `no_position` (no real position, control points, 
 ## GDAL steps, in a temporary folder
 
 1. `gdaltransform -i -t_srs EPSG:3857`: the corners become pixels, which gives the window.
-2. `gdal_translate -ot Float64 -b RED -b NIR -b mask,RED -b mask,NIR -srcwin … -a_nodata none -colorinterp gray,gray,gray,gray`. Without the last option, GDAL reads a mask band as transparency.
+2. `gdal_translate -ot Float64 -b RED -b NIR -b mask,RED -b mask,NIR -srcwin … -a_nodata none -colorinterp gray,gray,gray,gray`. Without the last option, GDAL reads a mask band as transparency. When the image has an alpha band, that band is used in place of `mask,N`.
 3. `gdalwarp -cutline outline.geojson -te … -ts … -dstalpha -r near`: same grid; the alpha band says what is inside.
 4. Raw values to Go, which calculates the numbers.
 
@@ -137,5 +137,6 @@ The November image is from the 27th. The scene of 22 November has 3% cloud and 2
 - The app cannot know what an unmarked band holds. A wrong choice gives a believable but wrong score.
 - NoData 0 also removes real pixels with the value 0. In the Luzon areas this is 4 pixels of 4,000,000 in April and none in November. In the synthetic `multispectral_4band.tif`, about 1,000 water pixels are lost.
 - A file from another source that still has the Sentinel-2 offset gives a wrong NDVI.
+- The class uses the exact average, and the page shows 2 decimals. So 0.495 shows as 0.50 with "Thin or stressed plants".
 - Hectares use a sphere, so they can be about 0.6% wrong.
 - Drawing needs a mouse or a finger. No editing of corners, no import or export of parcels.

@@ -68,7 +68,7 @@ These rules mirror QGIS 3.44. They were checked with the QGIS on the owner's com
 
 ## Decisions that this replaces
 
-In [REQUIREMENTS.md](../../REQUIREMENTS.md), to be updated with the build:
+In the earlier rules:
 
 - "No guess of a CRS … A wrong place is worse than no place", and the rule that no map loads without a CRS. The owner chose the QGIS behaviour on 28 December 2026.
 - "A list or map of all images" moves out of "Not included" in part: images can be combined on one map.
@@ -126,7 +126,7 @@ In [REQUIREMENTS.md](../../REQUIREMENTS.md), to be updated with the build:
 - Many visible layers load more slowly: the server makes at most 8 tiles at a time.
 - On an iPhone or iPad, a long press may not open the menu.
 
-**Not included:** opacity, renaming, groups, choosing a CRS, saved projects, several uploads at once.
+**Not included:** opacity (added later, see [Layer rendering](../GEO-44/GEO-44-layer-rendering-design.md)), renaming, groups, choosing a CRS, saved projects, several uploads at once.
 
 ## Finished when
 

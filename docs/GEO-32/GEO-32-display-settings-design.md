@@ -249,7 +249,7 @@ Each step can be used alone. The plan makes tickets from them.
 - **With GDAL, on small files:** the colour of known values for each type; a file with NoData, with an internal mask and with an alpha band stays transparent; classes and codes have exactly their own colours in the WebP; a hillshade tile differs from one large hillshade by at most 1 of 255 (measured).
 - **Service:** the eleventh display, a deleted folder, two requests at the same time.
 - **Web:** panel, messages, legend, and the old map until the answer comes.
-- **In the browser:** the files of section 9 of the requirements, and one elevation file.
+- **In the browser:** the [test files](../GEO-1/GEO-1-geotiff-viewer-design.md#test-files), and one elevation file.
 
 ## Acceptance criteria of the epic
 

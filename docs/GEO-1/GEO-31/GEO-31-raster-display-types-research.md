@@ -219,7 +219,7 @@ The layer `WebGLTile` gets raw values and calculates the colour on the graphics 
 
    The raster is smooth and synthetic. Real data will give other sizes.
 
-It needs WebGL. Smooth float values also need a WebGL extension that some devices do not have; then the nearest pixel is used. [V] We chose OpenLayers partly because it "needs no WebGL" ([REQUIREMENTS.md](../../../REQUIREMENTS.md), section 2), so this would change a decision.
+It needs WebGL. Smooth float values also need a WebGL extension that some devices do not have; then the nearest pixel is used. [V] We chose OpenLayers partly because it "needs no WebGL" (`REQUIREMENTS.md`, section 2), so this would change a decision.
 
 `ol/source/Raster` can also change pixels, without WebGL. It works on the 8-bit pixels of finished pictures, so the original values are lost. We did not study it further.
 

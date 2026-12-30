@@ -33,8 +33,8 @@ type display struct {
 	Palette bool `json:"palette,omitempty"`
 }
 
-// Renderer runs the GDAL tools. The steps and rules are in REQUIREMENTS
-// section 6, "GDAL commands".
+// Renderer runs the GDAL tools. The steps and rules are in
+// docs/GEO-1/GEO-1-geotiff-viewer-design.md, "GDAL commands".
 type Renderer struct {
 	Timeout time.Duration // for each GDAL command
 

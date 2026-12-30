@@ -10,7 +10,7 @@ Date: 25 December 2026
 
 **Tech Stack:** Go, `net/http`, `modernc.org/sqlite`, `github.com/google/uuid`, GDAL command-line tools, React, TypeScript, Vite, Vitest, Testing Library.
 
-**Spec:** [REQUIREMENTS.md](../../REQUIREMENTS.md)
+**Spec:** `REQUIREMENTS.md`
 
 ## Global Constraints
 

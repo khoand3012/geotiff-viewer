@@ -2,6 +2,8 @@
 
 > **For agentic workers:** one task, done after the fixes of the image-on-map review and before the GDAL package. Test first.
 
+**Replaced in part** by [the Docker design](../../GEO-49/GEO-49-docker-image-design.md) and the [README](../../../README.md#settings): `ADDR` has no default, `DATA_DIR` and `WEB_DIR` are fixed in the Docker image, only `.env` sets the values (except `ADDR`), the server does not run with `go run`, and `BASEMAP_VECTOR_URL` was added.
+
 **Asked by the owner,** 28 December 2026: "make a separate .env file. move all the configuration settings to that .env and make the app read from there. Also fix point 4" (the OpenStreetMap link opens in the same tab).
 
 **Goal:** every setting of the app is in one file, `.env`, in the project folder. The command-line options are gone. `make` and `go run ./cmd/server` use the same settings.

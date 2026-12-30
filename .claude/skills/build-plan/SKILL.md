@@ -69,7 +69,7 @@ All documents of an epic are in one folder, with a subfolder for each ticket: `d
 
 ## 1. Design and plan
 1. Create the epic in Paca, with the idea of the owner and the status Refinement. Look for an existing one first.
-2. Read CLAUDE.md, REQUIREMENTS.md and the code that the work touches.
+2. Read CLAUDE.md, the designs in `docs/` and the code that the work touches.
 3. Show two or three approaches with a recommendation. The owner chooses.
 4. Write the design to `docs/<epic ID>/<epic ID>-<name>-design.md`, with its date. **Wait for approval.** Then update the epic: goal, scope, acceptance criteria and the path of the design. Set it to Todo.
 5. Write the plan to `docs/<epic ID>/<epic ID>-<name>-plan.md`, with its date, Global Constraints, Review Focus, and tasks with interfaces, test-first steps and a commit message. For each task, define its ticket: title, type (Story, Task or Bug), description (a user story where it fits), clear and testable acceptance criteria, and what it depends on. The last task is the documents. Its ticket also covers the check in the browser and the last review, which you do in part 4. **Wait for approval.**

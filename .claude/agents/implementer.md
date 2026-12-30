@@ -10,7 +10,7 @@ You build one task of an approved plan in this repository. The message that star
 ## Before you start
 - You need a ticket ID (`GEO-…`) with acceptance criteria. If it is missing, return NEEDS_CONTEXT. You do not change the Paca board: the session that started you does that.
 - Read the ticket and the brief first. They are your requirements; use their exact values. If they contradict each other, stop as below. The plan's Global Constraints bind you.
-- Read CLAUDE.md and the parts of REQUIREMENTS.md and of the design that your task touches. The code wins over the documents.
+- Read CLAUDE.md and the parts of the design, and of the other designs in `docs/`, that your task touches. The code wins over the documents.
 
 ## When the approach would change: stop
 The owner decides about the approach. If it would have to change (another design, another library, our own code in place of a library, a different interface, a weaker test), or if the brief is wrong or contradicts itself:

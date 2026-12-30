@@ -14,7 +14,9 @@ A local web app for GeoTIFF images. It runs in Docker. You can:
 - download the original file,
 - remove an image from the list.
 
-A Go server uses the GDAL command-line tools to make WebP pictures. The web pages use React. [REQUIREMENTS.md](REQUIREMENTS.md) has the scope and the decisions.
+Use only synthetic or open data. Do not upload client or operational data: there is no login.
+
+A Go server uses the GDAL command-line tools to make WebP pictures. The web pages use React. [The base design](docs/GEO-1/GEO-1-geotiff-viewer-design.md) has the scope and links to the other designs.
 
 ## Install
 
@@ -212,7 +214,7 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 - Drag a row by its handle to change the order, with the mouse, a finger or the keyboard.
 - A right-click on a row, the menu key or Shift+F10 opens "Zoom to layer", "Display" and "Properties". A double-click on a row also zooms to its layer.
 - "Fit" shows the whole top layer that is switched on.
-- The palette button of a row, "Display", chooses how a layer looks: colour of 3 bands, grey, a colour ramp or classes, a colour for each code, or hillshade. "Automatic" is how it looks at first. The settings are lost when the viewer closes. See [Story 9](REQUIREMENTS.md#story-9-choose-how-a-layer-looks).
+- The palette button of a row, "Display", chooses how a layer looks: colour of 3 bands, grey, a colour ramp or classes, a colour for each code, or hillshade. "Automatic" is how it looks at first. The settings are lost when the viewer closes. See [the design](docs/GEO-32/GEO-32-display-settings-design.md).
 - The same panel has sliders for the opacity, brightness, contrast, gamma and saturation of the layer.
 - The map changes only when you click "Apply". "Reset" gives the start values at once. The page asks before "Reset" changes the image, and before "←" or Escape drop a change that is not applied.
 
@@ -230,7 +232,7 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 3. Click "Draw a parcel", then click the corners on the map. Finish with a double-click or a click on the first corner. Escape cancels.
 4. To compare two dates, add the second image as a layer and choose it. The parcel shows both results.
 
-The parcels and results are lost when the viewer closes. They are calculated on your server, and are not sent to anyone else. See [Story 10](REQUIREMENTS.md#story-10-score-the-ndvi-of-a-parcel).
+The parcels and results are lost when the viewer closes. They are calculated on your server, and are not sent to anyone else. See [the design](docs/GEO-61/GEO-61-ndvi-parcel-design.md).
 
 ## Colours
 

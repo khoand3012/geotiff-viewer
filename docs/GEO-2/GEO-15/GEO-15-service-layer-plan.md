@@ -10,7 +10,7 @@ Status: **approved by the owner**, 28 December 2026.
 
 **Tech Stack:** Go standard library, and the packages already in `go.mod`. No new package, no ORM, no GDAL library.
 
-**Spec:** There is no separate design. This plan follows the review of 28 December 2026. [REQUIREMENTS.md](../../../REQUIREMENTS.md) sections 6 and 7 stay valid and are not changed in meaning.
+**Spec:** There is no separate design. This plan follows the review of 28 December 2026. `REQUIREMENTS.md` sections 6 and 7 stay valid and are not changed in meaning.
 
 ```
 cmd/server ──> api ──> service ──> domain

@@ -4,11 +4,13 @@ Status: **approved by the owner**, 28 December 2026. **Built.** All checks in "F
 
 **Replaced in part:** the rule for images without a CRS or a position (no map for them) is replaced by [Layers and images sidebar](../GEO-1-layers-sidebar-design.md), "Images without a map position".
 
+**Added on 29 December 2026:** the [vector basemap](#vector-basemap).
+
 ## Intent
 
 When a user opens an image, they see it on a world map at the exact place that its CRS gives. So they know at once where the image was taken. If the file has no CRS, the page says so and shows the plain picture, with no map.
 
-This replaces the assumption "no basemap" in [REQUIREMENTS.md](../../../REQUIREMENTS.md), section 2.
+This replaces the assumption "no basemap" in `REQUIREMENTS.md`, section 2.
 
 ## Goals
 
@@ -95,7 +97,7 @@ Two settings of the server, in the file `.env` (see [the settings plan](../../GE
 
 The link in the credit opens in a new tab, so that the image stays open.
 
-The page gets them from `GET /api/config`: `{"basemap_url": "...", "basemap_attribution": "...", "max_file_bytes": 5000000000}`. The last field is for the upload form. If this request fails, the page shows the basemap message and the image without a basemap. For the map, the page asks for it only when an image is placed. The list page also asks for it when it opens, for the upload form.
+The page gets them from `GET /api/config`: `{"basemap_url": "...", "basemap_attribution": "...", "basemap_vector_url": "...", "max_file_bytes": 5000000000}`. An empty address means no basemap of that kind. The last field is for the upload form. If this request fails, the page shows the basemap message and the image without a basemap. For the map, the page asks for it only when an image is placed. The list page also asks for it when it opens, for the upload form.
 
 The rules of OpenStreetMap: the attribution is always visible, the browser sends its normal `Referer` header, and nothing is downloaded in advance.
 
@@ -119,3 +121,13 @@ The rules of OpenStreetMap: the attribution is always visible, the browser sends
 - `scene_a_no_crs.tif` and `multispectral_bad_no_crs.tif` show "No CRS detected", and the browser asks for no map code, tile or basemap.
 - A Sentinel-1 file uploaded before this change opens on the map with `Position from control points`.
 - `REQUIREMENTS.md` and `README.md` describe the new behaviour.
+
+## Vector basemap
+
+Decided by the owner on 29 December 2026. Built.
+
+- OpenFreeMap, style Liberty, online, with no key. Its address is the setting `BASEMAP_VECTOR_URL`. An empty value removes the button, and an empty `BASEMAP_URL` turns off both maps.
+- A button to the right of "Fit" changes between raster and vector. The first map is raster, then the browser remembers the choice. Each provider is asked only when its map is shown.
+- The library is `ol-mapbox-style`, of the OpenLayers project. It is loaded only when the vector map is shown.
+- Labels use a font of the computer, so that no font server is asked.
+- Known limit: OpenFreeMap gives no guarantee.
