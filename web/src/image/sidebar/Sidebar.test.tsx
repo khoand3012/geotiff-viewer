@@ -22,7 +22,8 @@ const layers: Layers = {
   remove: vi.fn(),
   setVisible: vi.fn(),
   move: vi.fn(),
-  requestDisplay: vi.fn(),
+  applyDisplay: vi.fn(),
+  resetDisplay: vi.fn(),
   requestNumbers: vi.fn(),
 }
 

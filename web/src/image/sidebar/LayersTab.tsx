@@ -41,7 +41,15 @@ interface Menu {
 }
 
 export default function LayersTab({
-  layers: { layers, remove, setVisible, move, requestDisplay, requestNumbers },
+  layers: {
+    layers,
+    remove,
+    setVisible,
+    move,
+    applyDisplay,
+    resetDisplay,
+    requestNumbers,
+  },
   onZoom,
   hidden = false,
 }: Props) {
@@ -150,13 +158,15 @@ export default function LayersTab({
 
   return (
     // Everything stays inside the viewer's dialog: nothing outside it can be used.
-    <div>
+    // The panel fills the height of the tab.
+    <div className={panelLayer ? 'flex min-h-full flex-col' : undefined}>
       {panel && panelLayer && (
         <DisplayPanel
           key={panel.id}
           layer={panelLayer}
           hidden={hidden}
-          onChange={(draft) => requestDisplay(panel.id, draft)}
+          onApply={(change) => applyDisplay(panel.id, change)}
+          onReset={() => resetDisplay(panel.id)}
           onNumbers={(band) => requestNumbers(panel.id, band)}
           onClose={closePanel}
         />

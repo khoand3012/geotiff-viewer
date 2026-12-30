@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { ImageRecord, Placement } from '../../shared/api.ts'
-import type { Draft } from './display.ts'
+import { firstLight, type Draft } from './display.ts'
 import { useLayers } from './layers.ts'
 import { firstRendering } from './rendering.ts'
 
@@ -327,7 +327,9 @@ describe('useLayers', () => {
 })
 
 describe('the display of a layer', () => {
-  const grey: Draft = { type: 'grey', bands: [1], range: 'fixed', ranges: [[0, 10]] }
+  const draft: Draft = { type: 'grey', bands: [1], range: 'fixed', ranges: [[0, 10]] }
+  const grey = { draft }
+  const chosen = { draft, codeColours: { 2: { 5: '#123456' } }, light: { ...firstLight, z: 3 } }
   const settings = { type: 'grey', band: 1, range: 'fixed', ranges: [[0, 10]] }
   const drawn = { tiles: '/api/images/b/tiles/{z}/{x}/{y}?v=1&type=grey', legend: null }
   const numbers = { min: 1, max: 9, mean: 5, stddev: 2, low: 2, high: 8, codes: null }
@@ -345,7 +347,7 @@ describe('the display of a layer', () => {
     const { result } = showThree()
     expect(layerOf(result, 'a')).toMatchObject(automatic)
 
-    act(() => result.current.requestDisplay('b', grey))
+    act(() => result.current.applyDisplay('b', grey))
     expect(layerOf(result, 'b')).toMatchObject({ ...automatic, pending: grey })
     await answerDisplay()
 
@@ -357,22 +359,22 @@ describe('the display of a layer', () => {
   it('keeps the display after a failure, until the next change', async () => {
     const { result } = showThree()
 
-    act(() => result.current.requestDisplay('b', grey))
+    act(() => result.current.applyDisplay('b', grey))
     await requests.at(-1)!.fail()
 
     expect(layerOf(result, 'b')).toMatchObject({
       ...automatic,
       failure: 'This display could not be made. Please try again.',
     })
-    act(() => result.current.requestDisplay('b', grey))
+    act(() => result.current.applyDisplay('b', grey))
     expect(layerOf(result, 'b').failure).toBeNull()
   })
 
   it('gets both displays of two layers whose requests run at the same time', async () => {
     const { result } = showThree()
-    act(() => result.current.requestDisplay('b', grey))
+    act(() => result.current.applyDisplay('b', grey))
     const first = requests.at(-1)!
-    act(() => result.current.requestDisplay('c', grey))
+    act(() => result.current.applyDisplay('c', grey))
     const second = requests.at(-1)!
 
     expect(first.signal.aborted).toBe(false)
@@ -394,7 +396,7 @@ describe('the display of a layer', () => {
   it('never gives an old answer to a layer that is removed and added again', async () => {
     abortFails = false
     const { result } = showThree()
-    act(() => result.current.requestDisplay('b', grey))
+    act(() => result.current.applyDisplay('b', grey))
     const old = requests.at(-1)!
 
     act(() => result.current.remove('b'))
@@ -404,5 +406,48 @@ describe('the display of a layer', () => {
 
     expect(layerOf(result, 'b')).toMatchObject({ ...automatic, numbers: {} })
     expect(urls().filter((url) => url.includes('/display?'))).toEqual([])
+  })
+
+  it('keeps the code colours and the light of a change, also of another type', async () => {
+    const { result } = showThree()
+
+    act(() => result.current.applyDisplay('b', chosen))
+
+    const kept = { codeColours: chosen.codeColours, light: chosen.light }
+    expect(layerOf(result, 'b')).toMatchObject({ ...kept, pending: chosen })
+    await answerDisplay()
+    expect(layerOf(result, 'b')).toMatchObject({ ...kept, settings, pending: null })
+
+    const none = { type: 'automatic' as const, bands: [], range: 'percent' as const, ranges: [] }
+    act(() => result.current.applyDisplay('b', { ...chosen, draft: none }))
+    expect(layerOf(result, 'b')).toMatchObject({ ...automatic, ...kept })
+  })
+
+  it('replaces the change that is loading with a new one', async () => {
+    const { result } = showThree()
+    act(() => result.current.applyDisplay('b', grey))
+    await requests.at(-1)!.answer(Response.json(numbers))
+    const first = requests.at(-1)!
+
+    act(() => result.current.applyDisplay('b', { draft: { ...draft, ranges: [[0, 5]] } }))
+    await act(async () => {})
+
+    expect(first.signal.aborted).toBe(true)
+    expect(layerOf(result, 'b').pending?.draft.ranges).toEqual([[0, 5]])
+    expect(urls().at(-1)).toMatch(/min=0&max=5$/)
+  })
+
+  it('gives automatic with Reset, stops the request, and forgets the choices', async () => {
+    const { result } = showThree()
+    act(() => result.current.applyDisplay('b', chosen))
+    await requests.at(-1)!.answer(Response.json(numbers))
+    const running = requests.at(-1)!
+
+    act(() => result.current.resetDisplay('b'))
+
+    expect(running.signal.aborted).toBe(true)
+    expect(layerOf(result, 'b')).toMatchObject(automatic)
+    expect(layerOf(result, 'b').codeColours).toBeUndefined()
+    expect(layerOf(result, 'b').light).toBeUndefined()
   })
 })

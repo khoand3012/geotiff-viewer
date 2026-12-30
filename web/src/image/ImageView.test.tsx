@@ -205,12 +205,23 @@ describe('ImageView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Display of abc.tif' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), { target: { value: 'grey' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
     await act(async () => {})
     expect(map()).toHaveTextContent(answer.tiles)
     await act(async () => display.resolve(Response.json({ tiles, legend: null })))
 
     expect(map()).toHaveTextContent(tiles)
+    // jsdom's dialog cannot open or close.
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true
+    }
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false
+      this.dispatchEvent(new Event('close'))
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    const question = screen.getByRole('dialog', { name: 'Reset the display of this layer?' })
+    fireEvent.click(within(question).getByRole('button', { name: 'Reset' }))
     expect(map()).toHaveTextContent(answer.tiles)
   })
 

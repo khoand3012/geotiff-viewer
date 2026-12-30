@@ -63,7 +63,8 @@ function fakeLayers(layers: Layer[]) {
     remove: vi.fn(),
     setVisible: vi.fn(),
     move: vi.fn(),
-    requestDisplay: vi.fn(),
+    applyDisplay: vi.fn(),
+    resetDisplay: vi.fn(),
     requestNumbers: vi.fn(),
   }
 }
@@ -816,12 +817,20 @@ describe('the panel "Display"', () => {
     const { user, fake } = show(layer('b'), layer('river'))
     await user.click(button())
 
-    await user.click(screen.getByRole('button', { name: 'Reset' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Type' }), {
+      target: { value: 'hillshade' },
+    })
+    expect(fake.applyDisplay).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
 
-    expect(fake.requestDisplay).toHaveBeenCalledExactlyOnceWith(
+    expect(fake.applyDisplay).toHaveBeenCalledExactlyOnceWith(
       'river',
-      expect.objectContaining({ type: 'automatic' }),
+      expect.objectContaining({ draft: expect.objectContaining({ type: 'hillshade' }) }),
     )
+
+    // Nothing is on the map yet, so there is no question.
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(fake.resetDisplay).toHaveBeenCalledExactlyOnceWith('river')
   })
 })
 

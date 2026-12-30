@@ -18,8 +18,8 @@ import {
   queryOf,
   rangeFor,
   startColour,
+  type Change,
   type CodeColours,
-  type Draft,
   type Light,
   type Settings,
 } from './display.ts'
@@ -35,7 +35,7 @@ export interface Layer {
   numbers: Record<number, BandNumbers> // of the bands that were asked for
   codeColours?: Record<number, CodeColours> // that the user chose, for each band
   light?: Light // of a hillshade, that the user chose
-  pending: Draft | null // the settings of the running request
+  pending: Change | null // the change of the running request
   failure: string | null // why the last change is not on the map
 }
 
@@ -46,8 +46,10 @@ export interface Layers {
   remove(id: string): void
   setVisible(id: string, visible: boolean): void
   move(id: string, overId: string): void // id takes the place of overId
-  // Puts the draft on the map. It replaces the running request of the layer.
-  requestDisplay(id: string, draft: Draft): void
+  // Puts the change on the map. It replaces the change that is loading.
+  applyDisplay(id: string, change: Change): void
+  // Gives the automatic display, and forgets the chosen colours and light.
+  resetDisplay(id: string): void
   // Gets the numbers of a band in the background. A failure is silent.
   requestNumbers(id: string, band: number): void
 }
@@ -73,7 +75,7 @@ type Action =
   | { type: 'show'; id: string; visible: boolean }
   | { type: 'move'; id: string; overId: string }
   | { type: 'answer'; id: string; placement: Layer['placement'] }
-  | { type: 'pending'; id: string; draft: Draft }
+  | { type: 'pending'; id: string; change: Change }
   | { type: 'numbers'; id: string; numbers: Layer['numbers'] }
   | { type: 'display'; id: string; settings: Settings; display: DisplayAnswer | null }
   | { type: 'failure'; id: string; failure: string }
@@ -114,15 +116,15 @@ function reduce(layers: Layer[], action: Action): Layer[] {
     case 'answer':
       return change(action.id, { placement: action.placement })
     case 'pending': {
-      const { draft } = action
-      const part: Partial<Layer> = { pending: draft, failure: null }
+      const { change: pending } = action
+      const old = layers[at(action.id)]
       // Kept at once, so that another type does not lose a chosen colour.
-      if (draft.type === 'codes') {
-        const old = layers[at(action.id)]?.codeColours
-        part.codeColours = { ...old, [draft.bands[0]]: draft.changed ?? {} }
-      }
-      if (draft.type === 'hillshade') part.light = draft.light
-      return change(action.id, part)
+      return change(action.id, {
+        pending,
+        failure: null,
+        codeColours: pending.codeColours ?? old?.codeColours,
+        light: pending.light ?? old?.light,
+      })
     }
     case 'numbers':
       return change(action.id, {
@@ -228,7 +230,8 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
     displays.current.delete(id)
   }
 
-  async function loadDisplay(id: string, draft: Draft, signal: AbortSignal) {
+  async function loadDisplay(id: string, change: Change, signal: AbortSignal) {
+    const { draft } = change
     const { type, bands, range } = draft
     const colours = type === 'ramp' ? (draft.colours ?? firstColours) : undefined
     try {
@@ -255,7 +258,7 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
           settings = { type, band: bands[0], colors, changed }
         } else {
           const ranges = bands.map((band, i) => rangeFor({ ...draft, colours }, i, numbers[band]))
-          dispatch({ type: 'pending', id, draft: { ...draft, ranges } })
+          dispatch({ type: 'pending', id, change: { ...change, draft: { ...draft, ranges } } })
           settings =
             type === 'rgb'
               ? { type, bands: bands as [number, number, number], range, ranges }
@@ -316,20 +319,20 @@ export function useLayers(first: ImageRecord): Layers & { firstPlacement: Placem
     },
     setVisible: (id, visible) => dispatch({ type: 'show', id, visible }),
     move: (id, overId) => dispatch({ type: 'move', id, overId }),
-    requestDisplay(id, draft) {
+    applyDisplay(id, change) {
       cancelDisplay(id)
-      if (draft.type === 'automatic') {
-        dispatch(
-          draft.reset
-            ? { type: 'reset', id }
-            : { type: 'display', id, settings: { type: 'automatic' }, display: null },
-        )
+      dispatch({ type: 'pending', id, change })
+      if (change.draft.type === 'automatic') {
+        dispatch({ type: 'display', id, settings: { type: 'automatic' }, display: null })
         return
       }
       const controller = new AbortController()
       displays.current.set(id, controller)
-      dispatch({ type: 'pending', id, draft })
-      loadDisplay(id, draft, controller.signal)
+      loadDisplay(id, change, controller.signal)
+    },
+    resetDisplay(id) {
+      cancelDisplay(id)
+      dispatch({ type: 'reset', id })
     },
     requestNumbers(id, band) {
       // The panel asks again when it opens again. A change that needs the numbers

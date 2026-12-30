@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react'
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useId, useRef, useState, type ComponentProps } from 'react'
+import ConfirmDialog from '../../shared/ConfirmDialog.tsx'
 import IconButton from '../../shared/IconButton.tsx'
 import {
   automatic,
@@ -8,8 +9,11 @@ import {
   firstColours,
   firstLight,
   isDiverging,
+  rangeFor,
+  sameDraft,
   startBands,
   startColour,
+  type Change,
   type Colours,
   type Draft,
   type Light,
@@ -17,11 +21,13 @@ import {
 } from './display.ts'
 import { NO_CODES, type Layer } from './layers.ts'
 import { gradient, RAMPS, type RampName } from './ramps.ts'
+import Slider from './Slider.tsx'
 
 interface Props {
   layer: Layer
   hidden: boolean // its tab is not shown
-  onChange(draft: Draft): void // to put it on the map
+  onApply(change: Change): void // to put it on the map
+  onReset(): void
   onNumbers(band: number): void // to get them in the background
   onClose(): void
 }
@@ -63,27 +69,15 @@ interface ColourInputProps {
   onChoose(value: string): void
 }
 
-// A colour of the browser. React's onChange comes with each move in the picker,
-// the change event of the browser only when the colour is chosen. So the input
-// is not controlled.
+// A colour of the browser.
 function ColourInput({ code, value, onChoose }: ColourInputProps) {
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    ref.current!.value = value
-  }, [value])
-  useEffect(() => {
-    const input = ref.current!
-    const choose = () => onChoose(input.value)
-    input.addEventListener('change', choose)
-    return () => input.removeEventListener('change', choose)
-  })
   return (
     <label className="flex min-h-8 items-center gap-2 tabular-nums pointer-coarse:min-h-11">
       <input
-        ref={ref}
         type="color"
         className="h-7 w-10 flex-none cursor-pointer rounded border border-line bg-raised"
-        defaultValue={value}
+        value={value}
+        onChange={(event) => onChoose(event.target.value)}
       />
       <span>
         <span className="sr-only">Code </span>
@@ -93,103 +87,84 @@ function ColourInput({ code, value, onChoose }: ColourInputProps) {
   )
 }
 
-interface SliderProps {
-  label: string
-  value: number
-  max: number // from 0, in steps of 1
-  onChoose(value: number): void
+// The number of a typed text, or null when it is none.
+const numberOf = (text: string | undefined) =>
+  text?.trim() && Number.isFinite(Number(text)) ? Number(text) : null
+
+// Only a fixed range stays when what it was calculated from changes.
+const keptRanges = (draft: Draft) =>
+  draft.range === 'fixed' ? draft.ranges : draft.ranges.map(() => null)
+
+function withColours(draft: Draft, part: Partial<Colours>): Draft {
+  const colours = draft.colours ?? firstColours
+  const next = { ...colours, ...part }
+  // A diverging ramp has its own range around the middle value.
+  const moved =
+    isDiverging(next.ramp) !== isDiverging(colours.ramp) || next.middle !== colours.middle
+  return { ...draft, colours: next, ranges: moved ? keptRanges(draft) : draft.ranges }
 }
 
-// A slider with its number. As for ColourInput, only the change event of the
-// browser says that it was released, or moved with a key.
-function Slider({ label, value, max, onChoose }: SliderProps) {
-  const ref = useRef<HTMLInputElement>(null)
-  // The number under the pointer, until it is released.
-  const [moved, setMoved] = useState<number | null>(null)
-  // A new value also ends a move that was not released.
-  const [last, setLast] = useState(value)
-  if (value !== last) {
-    setLast(value)
-    setMoved(null)
-  }
-  useEffect(() => {
-    ref.current!.value = String(value)
-  }, [value])
-  useEffect(() => {
-    const input = ref.current!
-    const move = () => setMoved(Number(input.value))
-    const release = () => {
-      setMoved(null)
-      onChoose(Number(input.value))
-    }
-    input.addEventListener('input', move)
-    input.addEventListener('change', release)
-    return () => {
-      input.removeEventListener('input', move)
-      input.removeEventListener('change', release)
-    }
-  })
-  return (
-    <label className="flex flex-col">
-      <span className="flex justify-between gap-2">
-        <span className="text-muted">{label}</span>
-        <span className="tabular-nums" data-testid={`${label} value`}>
-          {moved ?? value}
-        </span>
-      </span>
-      <input
-        ref={ref}
-        type="range"
-        className="min-h-8 w-full cursor-pointer accent-accent pointer-coarse:min-h-11"
-        aria-label={label}
-        min={0}
-        max={max}
-        step={1}
-        defaultValue={value}
-      />
-    </label>
-  )
+// What the typed texts of one setting give: a new draft, or else why they give
+// none and which of them go.
+interface Reading {
+  draft?: Draft
+  wrong?: string
+  gone?: string[]
 }
 
-// The settings of the display of one layer, in place of the list of layers.
-export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClose }: Props) {
+// The settings of the display of one layer, in place of the list of layers. The
+// map changes only with "Apply" and "Reset".
+export default function DisplayPanel({
+  layer,
+  hidden,
+  onApply,
+  onReset,
+  onNumbers,
+  onClose,
+}: Props) {
   const { original_name: name, band_count, band_names } = layer.image
-  // The last settings with a typed number. After a failure, its field keeps it.
-  const [kept, setKept] = useState<Draft | null>(null)
-  // The texts of the fields that were typed in, but are not applied.
+  // The choices since the last "Apply".
+  const [choices, setChoices] = useState<Change | null>(null)
+  // The last change that was loading. After a failure, the controls keep it.
+  const [sent, setSent] = useState(layer.pending)
+  if (layer.pending && layer.pending !== sent) setSent(layer.pending)
+  // The texts of the fields that were typed in, but are not taken yet.
   const [typed, setTyped] = useState<Record<string, string>>({})
-  // Why a typed number is not sent.
+  // Why a typed number is not taken.
   const [wrong, setWrong] = useState<string | null>(null)
+  const [question, setQuestion] = useState<'reset' | 'discard' | null>(null)
+  // A hidden window that is still modal would block the page.
+  if (hidden && question) setQuestion(null)
   const first = useRef<HTMLSelectElement>(null)
+  const heading = useId()
 
   useEffect(() => first.current!.focus(), [])
 
-  // After another failed change, the controls show the display of the map, so
-  // that the same choice can be made again.
-  const failed = layer.failure !== null ? kept : null
-  const mapped = draftOf(layer.settings)
-  // Of the light, only the typed number stays: a slider can have moved while the
-  // map still had the old light.
-  const shown =
-    failed?.light && mapped.light
-      ? { ...failed, light: { ...mapped.light, z: failed.light.z } }
-      : failed
-  const draft = layer.pending ?? shown ?? mapped
+  const mapped: Change = {
+    draft: draftOf(layer.settings),
+    codeColours: layer.codeColours,
+    light: layer.light,
+  }
+  const shown = choices ?? layer.pending ?? (layer.failure !== null ? sent : null) ?? mapped
+  const { draft } = shown
 
   // Codes and hillshade show one band. Coming from Automatic or Colour, it is
   // the first: an alpha band is not the first in a normal file.
   const single = draft.type !== 'automatic' && draft.type !== 'rgb'
   const oneBand = single ? draft.bands[0] : 1
   const codes = layer.numbers[oneBand]?.codes
-  // Asked for when the panel opens and for another band, to know whether "Codes"
-  // can be chosen.
+  // Asked for when the panel opens and for another band: to know whether "Codes"
+  // can be chosen, and for the numbers in the fields.
+  const wanted = [...new Set(draft.type === 'rgb' ? [oneBand, ...draft.bands] : [oneBand])].join()
   const askNumbers = useRef(onNumbers)
   useEffect(() => {
     askNumbers.current = onNumbers
   })
-  useEffect(() => askNumbers.current(oneBand), [oneBand])
+  useEffect(() => {
+    for (const band of wanted.split(',')) askNumbers.current(Number(band))
+  }, [wanted])
 
-  const chosenFor = (band: number) => layer.codeColours?.[band] ?? {}
+  const chosenFor = (band: number) => shown.codeColours?.[band] ?? {}
   const codesDraft = (band: number): Draft => ({
     type: 'codes',
     bands: [band],
@@ -202,121 +177,175 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
     bands: [band],
     range: 'percent',
     ranges: [],
-    light: layer.light ?? firstLight,
+    light: shown.light ?? firstLight,
   })
 
-  function apply(next: Draft, fromNumber = false) {
-    setKept(fromNumber ? next : null)
+  const changeOf = (next: Draft): Change => ({
+    draft: next,
+    codeColours:
+      next.type === 'codes'
+        ? { ...shown.codeColours, [next.bands[0]]: next.changed ?? {} }
+        : shown.codeColours,
+    light: next.light ?? shown.light,
+  })
+
+  function choose(next: Draft) {
+    setChoices(changeOf(next))
     setTyped({})
     setWrong(null)
-    onChange(next)
   }
-
-  // The number of a typed text, or null when it is none.
-  const numberOf = (text: string | undefined) =>
-    text?.trim() && Number.isFinite(Number(text)) ? Number(text) : null
 
   const colours = draft.colours ?? firstColours
   const light = draft.light ?? firstLight
 
-  // Only a fixed range stays when what it was calculated from changes.
-  const keptRanges = () => (draft.range === 'fixed' ? draft.ranges : draft.ranges.map(() => null))
+  // The numbers in the fields of one band, or null when they are not known.
+  function shownRange(of: Draft, channel: number): [number, number] | null {
+    const numbers = layer.numbers[of.bands[channel]]
+    return numbers ? rangeFor(of, channel, numbers) : (of.ranges[channel] ?? null)
+  }
+
+  function readRange(of: Draft, channel: number): Reading | null {
+    const keys = [`${channel}-0`, `${channel}-1`]
+    const range = shownRange(of, channel)
+    if (!range || keys.every((key) => typed[key] === undefined)) return null
+    const pair = range.map((old, end) => numberOf(typed[keys[end]]) ?? old) as [number, number]
+    if (pair[0] === range[0] && pair[1] === range[1]) return { gone: keys }
+    if (pair[0] < pair[1]) {
+      // The other colours keep the numbers that are shown.
+      const ranges = of.bands.map((_, i) => (i === channel ? pair : shownRange(of, i)))
+      return { draft: { ...of, range: 'fixed', ranges } }
+    }
+    // An empty or wrong text goes back to the last good number. Two numbers in
+    // the wrong order stay, so that the other one can be changed too.
+    const gone = keys.filter((key) => typed[key] !== undefined && numberOf(typed[key]) === null)
+    return { wrong: WRONG_ORDER, gone }
+  }
+
+  function readMiddle(of: Draft): Reading | null {
+    if (typed.middle === undefined) return null
+    const old = (of.colours ?? firstColours).middle
+    const middle = numberOf(typed.middle) ?? old
+    return middle === old ? { gone: ['middle'] } : { draft: withColours(of, { middle }) }
+  }
+
+  function readExaggeration(of: Draft): Reading | null {
+    if (typed.z === undefined) return null
+    const old = of.light ?? firstLight
+    const z = numberOf(typed.z) ?? old.z
+    if (z === old.z) return { gone: ['z'] }
+    // A number out of range stays in its field, to be corrected.
+    return z >= 0.1 && z <= 100 ? { draft: { ...of, light: { ...old, z } } } : { wrong: WRONG_EXAGGERATION }
+  }
+
+  // A field was left, or got Enter.
+  function take(reading: Reading | null) {
+    // The window of a question takes the focus. The texts must stay for "Cancel".
+    if (question || !reading) return
+    if (reading.draft) return choose(reading.draft)
+    const gone = reading.gone ?? []
+    setTyped((old) => Object.fromEntries(Object.entries(old).filter(([k]) => !gone.includes(k))))
+    setWrong(reading.wrong ?? null)
+  }
+
+  // The draft with the typed numbers, which "Apply" sends. So one click is
+  // enough for a number that is still being typed.
+  let complete = draft
+  let complaint = false
+  for (const read of [
+    readMiddle,
+    ...draft.bands.map((_, channel) => (of: Draft) => readRange(of, channel)),
+    readExaggeration,
+  ]) {
+    const reading = read(complete)
+    if (reading?.draft) complete = reading.draft
+    if (reading?.wrong) complaint = true
+  }
+  // What "Apply" changes.
+  const applied = layer.pending?.draft ?? mapped.draft
+  const usable = !complaint && !sameDraft(complete, applied)
+
+  // Is a typed text another one than the number of its field?
+  const edited = Object.entries(typed).some(([key, text]) => {
+    const [channel, end] = key.split('-').map(Number)
+    const old =
+      key === 'z' ? light.z : key === 'middle' ? colours.middle : shownRange(draft, channel)?.[end]
+    return numberOf(text) !== old
+  })
+
+  function forget() {
+    setChoices(null)
+    setTyped({})
+    setWrong(null)
+  }
+
+  function apply() {
+    if (!usable) return
+    const change = changeOf(complete)
+    forget()
+    // Kept here too: a failure can come before the panel sees the change load.
+    setSent(change)
+    onApply(change)
+  }
+
+  function reset() {
+    forget()
+    setSent(null)
+    onReset()
+  }
+
+  function askReset() {
+    if (layer.settings.type !== 'automatic' || layer.pending) setQuestion('reset')
+    else reset()
+  }
+
+  function goBack() {
+    if (edited || !sameDraft(draft, applied)) setQuestion('discard')
+    else onClose()
+  }
 
   function chooseType(type: Draft['type']) {
-    if (type === 'automatic') return apply(automatic)
-    if (type === 'codes') return apply(codesDraft(oneBand))
-    if (type === 'hillshade') return apply(hillshadeDraft(oneBand))
+    if (type === 'automatic') return choose(automatic)
+    if (type === 'codes') return choose(codesDraft(oneBand))
+    if (type === 'hillshade') return choose(hillshadeDraft(oneBand))
     const next = type === 'ramp' ? firstColours : undefined
     // Grey and a colour ramp show one band, which stays with its range. Codes
     // and hillshade have a band and no range.
     if (type !== 'rgb' && single) {
-      const ranges = draft.ranges.length ? keptRanges() : [null]
-      return apply({ type, bands: draft.bands, range: draft.range, ranges, colours: next })
+      const ranges = draft.ranges.length ? keptRanges(draft) : [null]
+      return choose({ type, bands: draft.bands, range: draft.range, ranges, colours: next })
     }
     const start = startBands(layer.image)
     const bands = type === 'rgb' ? start : [start[0]]
-    apply({ type, bands, range: 'percent', ranges: bands.map(() => null), colours: next })
+    choose({ type, bands, range: 'percent', ranges: bands.map(() => null), colours: next })
   }
 
-  function chooseColours(part: Partial<Colours>) {
-    const next = { ...colours, ...part }
-    // A diverging ramp has its own range around the middle value.
-    const moved =
-      isDiverging(next.ramp) !== isDiverging(colours.ramp) || next.middle !== colours.middle
-    apply(
-      { ...draft, colours: next, ranges: moved ? keptRanges() : draft.ranges },
-      part.middle !== undefined,
-    )
-  }
+  const chooseColours = (part: Partial<Colours>) => choose(withColours(draft, part))
 
-  // The field of the middle value was left, or got Enter or Escape.
-  function commitMiddle(enter = false) {
-    // Enter also sends the same number again after a failure.
-    const again = enter && layer.failure !== null
-    if (typed.middle === undefined && !again) return
-    const middle = numberOf(typed.middle) ?? colours.middle
-    if (middle !== colours.middle || again) return chooseColours({ middle })
-    setTyped((old) => Object.fromEntries(Object.entries(old).filter(([k]) => k !== 'middle')))
-  }
-
-  function chooseLight(part: Partial<Light>, fromNumber = false) {
-    apply({ ...draft, light: { ...light, ...part } }, fromNumber)
-  }
-
-  // The field of the exaggeration was left, or got Enter or Escape.
-  function commitExaggeration(enter = false) {
-    // Enter also sends the same number again after a failure.
-    const again = enter && layer.failure !== null
-    if (typed.z === undefined && !again) return
-    const z = numberOf(typed.z) ?? light.z
-    if (z !== light.z || again) {
-      // A number out of range stays in its field, to be corrected.
-      if (z >= 0.1 && z <= 100) chooseLight({ z }, true)
-      else setWrong(WRONG_EXAGGERATION)
-      return
-    }
-    setTyped((old) => Object.fromEntries(Object.entries(old).filter(([k]) => k !== 'z')))
-    setWrong(null)
-  }
+  const chooseLight = (part: Partial<Light>) => choose({ ...draft, light: { ...light, ...part } })
 
   function chooseRange(range: RangeMode) {
     // Fixed keeps the numbers that are shown.
-    const ranges = range === 'fixed' ? draft.ranges : draft.ranges.map(() => null)
-    apply({ ...draft, range, ranges })
+    const ranges =
+      range === 'fixed'
+        ? draft.bands.map((_, channel) => shownRange(draft, channel))
+        : draft.ranges.map(() => null)
+    choose({ ...draft, range, ranges })
   }
 
   function chooseBand(channel: number, band: number) {
-    if (draft.type === 'codes') return apply(codesDraft(band))
-    apply({
+    if (draft.type === 'codes') return choose(codesDraft(band))
+    choose({
       ...draft,
       bands: draft.bands.map((old, i) => (i === channel ? band : old)),
       ranges: draft.ranges.map((old, i) => (i === channel && draft.range !== 'fixed' ? null : old)),
     })
   }
 
-  // A field was left, or got Enter or Escape.
-  function commit(channel: number, end: number, enter = false) {
-    const range = draft.ranges[channel]
-    const key = `${channel}-${end}`
-    // Enter also sends the same numbers again after a failure.
-    const again = enter && layer.failure !== null
-    if (!range || (typed[key] === undefined && !again)) return
-    const pair = range.map((old, i) => numberOf(typed[`${channel}-${i}`]) ?? old) as [
-      number,
-      number,
-    ]
-    const same = pair[0] === range[0] && pair[1] === range[1]
-    if (!same && pair[0] < pair[1]) {
-      const ranges = draft.ranges.map((old, i) => (i === channel ? pair : old))
-      apply({ ...draft, range: 'fixed', ranges }, true)
-      return
-    }
-    if (same && again) return apply(draft, true)
-    // An empty or wrong text goes back to the last good number. Two numbers in
-    // the wrong order stay, so that the other one can be changed too.
-    const gone = same ? [`${channel}-0`, `${channel}-1`] : numberOf(typed[key]) === null ? [key] : []
-    setTyped((old) => Object.fromEntries(Object.entries(old).filter(([k]) => !gone.includes(k))))
-    setWrong(same ? null : WRONG_ORDER)
+  function chooseColour(code: number, index: number, colour: string) {
+    const changed = { ...draft.changed, [code]: colour }
+    // The start colour is no change.
+    if (colour === startColour(index)) delete changed[code]
+    choose({ ...draft, changed })
   }
 
   const bandSelect = (channel: number, text: string) => (
@@ -341,7 +370,7 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
     <div className="flex gap-2">
       {ENDS.map(([short, long], end) => {
         const key = `${channel}-${end}`
-        const range = draft.ranges[channel]
+        const range = shownRange(draft, channel)
         return (
           <label key={short} className={`${row} min-w-0 flex-1`}>
             <span className={end === 0 ? caption : 'flex-none text-muted'}>{short}</span>
@@ -352,11 +381,9 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
               value={typed[key] ?? (range ? String(range[end]) : '')}
               readOnly={!range}
               onChange={(event) => setTyped((old) => ({ ...old, [key]: event.target.value }))}
-              onBlur={() => commit(channel, end)}
+              onBlur={() => take(readRange(draft, channel))}
               onKeyDown={(event) => {
-                // Escape also goes back. Like a click on "←", it applies first.
-                if (event.key === 'Enter') commit(channel, end, true)
-                if (event.key === 'Escape') commit(channel, end)
+                if (event.key === 'Enter') take(readRange(draft, channel))
               }}
             />
           </label>
@@ -372,9 +399,7 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
           <ColourInput
             code={code}
             value={draft.changed?.[code] ?? startColour(i)}
-            onChoose={(colour) =>
-              apply({ ...draft, changed: { ...draft.changed, [code]: colour } })
-            }
+            onChoose={(colour) => chooseColour(code, i, colour)}
           />
         </li>
       ))}
@@ -391,6 +416,7 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
   )
 
   const strip = RAMPS[colours.ramp].split(' ')
+  const fixedRange = draft.range === 'fixed' ? shownRange(draft, 0) : null
   const rampControls = (
     <>
       <Choice
@@ -449,17 +475,16 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
             aria-label="Middle value"
             // A fixed range has the middle that its numbers give.
             value={
-              draft.range === 'fixed' && draft.ranges[0]
-                ? String(clean(draft.ranges[0][0] / 2 + draft.ranges[0][1] / 2))
+              fixedRange
+                ? String(clean(fixedRange[0] / 2 + fixedRange[1] / 2))
                 : (typed.middle ?? String(colours.middle))
             }
             // The numbers of a fixed range are used as they are.
             disabled={draft.range === 'fixed'}
             onChange={(event) => setTyped((old) => ({ ...old, middle: event.target.value }))}
-            onBlur={() => commitMiddle()}
+            onBlur={() => take(readMiddle(draft))}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') commitMiddle(true)
-              if (event.key === 'Escape') commitMiddle()
+              if (event.key === 'Enter') take(readMiddle(draft))
             }}
           />
         </label>
@@ -472,14 +497,18 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
       <Slider
         label="Direction"
         value={light.azimuth}
+        min={0}
         max={360}
-        onChoose={(azimuth) => chooseLight({ azimuth })}
+        step={1}
+        onValue={(azimuth) => chooseLight({ azimuth })}
       />
       <Slider
         label="Height"
         value={light.altitude}
+        min={0}
         max={90}
-        onChoose={(altitude) => chooseLight({ altitude })}
+        step={1}
+        onValue={(altitude) => chooseLight({ altitude })}
       />
       <label className={row}>
         <span className="flex-none text-muted">Exaggeration</span>
@@ -488,10 +517,9 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
           className={`${control} tabular-nums`}
           value={typed.z ?? String(light.z)}
           onChange={(event) => setTyped((old) => ({ ...old, z: event.target.value }))}
-          onBlur={() => commitExaggeration()}
+          onBlur={() => take(readExaggeration(draft))}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') commitExaggeration(true)
-            if (event.key === 'Escape') commitExaggeration()
+            if (event.key === 'Enter') take(readExaggeration(draft))
           }}
         />
       </label>
@@ -505,33 +533,44 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
   const message = wrong ?? layer.failure
 
   // Escape goes back, also when the focus is on the map. An open select of the
-  // browser keeps the key for itself.
+  // browser keeps the key for itself, and so does the window of a question.
   useEffect(() => {
-    if (hidden) return
+    if (hidden || question) return
     const back = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       // The viewer stays open.
       event.preventDefault()
-      onClose()
+      goBack()
     }
     document.addEventListener('keydown', back)
     return () => document.removeEventListener('keydown', back)
-  }, [hidden, onClose])
+  })
 
   return (
-    <div role="group" aria-label={`Display of ${name}`} className="px-3 py-2 text-[0.875rem]">
+    // It fills the sidebar, so that the buttons are always at its bottom and do
+    // not move when a message appears as a field is left.
+    <div
+      role="group"
+      aria-label={`Display of ${name}`}
+      className="flex grow flex-col px-3 pt-2 text-[0.875rem]"
+    >
       <div className="flex items-center gap-2">
         <IconButton
           className="min-w-8 border-transparent bg-transparent text-muted pointer-coarse:min-w-11"
           aria-label="Back to the layers"
           tooltip="Back"
-          onClick={onClose}
+          onClick={goBack}
         >
           <ArrowLeft size={16} />
         </IconButton>
         <span className="min-w-0 wrap-anywhere">{name}</span>
       </div>
-      <div className="mt-2 flex flex-col gap-2">
+      {/* The margin keeps a focused control above the buttons when the browser
+          scrolls to it. */}
+      <section aria-labelledby={heading} className="mt-2 mb-2 flex flex-col gap-2 **:scroll-mb-32">
+        <h2 id={heading} className="m-0 text-[0.875rem] font-semibold">
+          Band rendering
+        </h2>
         <Choice
           ref={first}
           label="Type"
@@ -583,20 +622,57 @@ export default function DisplayPanel({ layer, hidden, onChange, onNumbers, onClo
             ))}
           </>
         )}
-        <button type="button" onClick={() => apply({ ...automatic, reset: true })}>
+      </section>
+      <div className="sticky bottom-0 -mx-3 mt-auto flex flex-col border-t border-t-line bg-surface px-3 py-2">
+        {/* Above the buttons, which do not move then. The status stays in the
+            page, so that screen readers read a new text. */}
+        <p className="m-0" role="status">
+          {layer.pending && <span className="mb-2 block text-muted">Loading…</span>}
+          {oneValue && (
+            <span className="mb-2 block text-warning">This band has only one value.</span>
+          )}
+        </p>
+        {message && (
+          <p className="message m-0 mb-2" role="alert">
+            {message}
+          </p>
+        )}
+        {/* Not `disabled`: it keeps the focus, and takes the click that follows
+            the typing of a number. */}
+        <button
+          type="button"
+          className={
+            usable
+              ? 'border-transparent bg-accent font-semibold text-on-accent hover:bg-accent-hover'
+              : 'cursor-default border-line text-disabled'
+          }
+          aria-disabled={!usable}
+          onClick={apply}
+        >
+          Apply
+        </button>
+        <button type="button" className="mt-2" onClick={askReset}>
           Reset
         </button>
       </div>
-      {/* Below the controls, so that no control moves under the pointer. The
-          status stays in the page, so that screen readers read a new text. */}
-      <p className="mb-0 empty:m-0" role="status">
-        {layer.pending && <span className="block text-muted">Loading…</span>}
-        {oneValue && <span className="block text-warning">This band has only one value.</span>}
-      </p>
-      {message && (
-        <p className="message mb-0" role="alert">
-          {message}
-        </p>
+      {question === 'reset' && (
+        <ConfirmDialog
+          question="Reset the display of this layer?"
+          action="Reset"
+          onConfirm={() => {
+            setQuestion(null)
+            reset()
+          }}
+          onCancel={() => setQuestion(null)}
+        />
+      )}
+      {question === 'discard' && (
+        <ConfirmDialog
+          question="Discard the changes that are not applied?"
+          action="Discard"
+          onConfirm={onClose}
+          onCancel={() => setQuestion(null)}
+        />
       )}
     </div>
   )

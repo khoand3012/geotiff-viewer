@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { BandNumbers, ImageRecord } from '../../shared/api.ts'
 import {
   aroundMiddle,
+  automatic,
   firstColours,
+  firstLight,
   queryOf,
   rangeOf,
   roundedLimit,
+  sameDraft,
   startBands,
   startColour,
+  type Draft,
 } from './display.ts'
 
 const numbers: BandNumbers = {
@@ -192,5 +196,55 @@ describe('queryOf with codes', () => {
     })
 
     expect(query).toBe('type=codes&band=2&color=-1%3A1b9e77&color=7%3Ad95f02')
+  })
+})
+
+describe('sameDraft', () => {
+  const grey: Draft = { type: 'grey', bands: [1], range: 'percent', ranges: [null] }
+  const fixed: Draft = { ...grey, range: 'fixed', ranges: [[2, 40]] }
+  const colour: Draft = { ...grey, type: 'ramp', colours: firstColours }
+  const codes: Draft = { type: 'codes', bands: [1], range: 'percent', ranges: [] }
+  const hill: Draft = { type: 'hillshade', bands: [1], range: 'percent', ranges: [], light: firstLight }
+  const ramp = (part: Partial<typeof firstColours>, more: Partial<Draft> = {}): Draft => ({
+    ...colour,
+    colours: { ...firstColours, ...part },
+    ...more,
+  })
+
+  it.each<[string, Draft, Draft]>([
+    ['automatic twice', automatic, { ...automatic }],
+    ['2–98% with and without known numbers', grey, { ...grey, ranges: [[2, 500]] }],
+    ['the same fixed numbers', fixed, { ...fixed, ranges: [[2, 40]] }],
+    ['no changed colour, as none or as empty', codes, { ...codes, changed: {} }],
+    [
+      'the same colours in another order',
+      { ...codes, changed: { [-2]: '#000000', [-1]: '#111111' } },
+      { ...codes, changed: { [-1]: '#111111', [-2]: '#000000' } },
+    ],
+    // What the map does not use does not count.
+    ['another method without classes', colour, ramp({ mode: 'quantile' })],
+    ['another middle of a sequential ramp', colour, ramp({ middle: 5 })],
+  ])('takes %s as the same display', (_, a, b) => {
+    expect(sameDraft(a, b)).toBe(true)
+    expect(sameDraft(b, a)).toBe(true)
+  })
+
+  it.each<[string, Draft, Draft]>([
+    ['type', grey, automatic],
+    ['band', grey, { ...grey, bands: [2] }],
+    ['way to calculate the range', grey, { ...grey, range: 'minmax' }],
+    ['number of a fixed range', fixed, { ...fixed, ranges: [[2, 41]] }],
+    ['number of a fixed range that is not known', fixed, { ...fixed, ranges: [null] }],
+    ['ramp', colour, ramp({ ramp: 'magma' })],
+    ['direction of the ramp', colour, ramp({ reverse: true })],
+    ['class count', colour, ramp({ classes: 5 })],
+    ['method of the classes', ramp({ classes: 5 }), ramp({ classes: 5, mode: 'quantile' })],
+    ['middle of a diverging ramp', ramp({ ramp: 'RdBu' }), ramp({ ramp: 'RdBu', middle: 5 })],
+    ['code colour', codes, { ...codes, changed: { 5: '#123456' } }],
+    ['light', hill, { ...hill, light: { ...firstLight, azimuth: 90 } }],
+    ['exaggeration', hill, { ...hill, light: { ...firstLight, z: 2 } }],
+  ])('sees another %s', (_, a, b) => {
+    expect(sameDraft(a, b)).toBe(false)
+    expect(sameDraft(b, a)).toBe(false)
   })
 })

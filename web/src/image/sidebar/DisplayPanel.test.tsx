@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect, useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -79,15 +79,25 @@ afterEach(() => {
 })
 
 const onChange = vi.fn()
+const onApply = vi.fn()
 const onClose = vi.fn()
 beforeEach(() => {
   onChange.mockReset()
+  onApply.mockReset()
   onClose.mockReset()
+  // jsdom's dialog cannot open or close.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new Event('close'))
+  }
 })
 
 // The panel with the real layers, which outlive it. onChange gets what the map
 // gets.
-function Panel({ record }: { record: ImageRecord }) {
+function Panel({ record, hidden }: { record: ImageRecord; hidden?: boolean }) {
   const layers = useLayers(record)
   const [open, setOpen] = useState(true)
   const layer = layers.layers[0]
@@ -103,8 +113,12 @@ function Panel({ record }: { record: ImageRecord }) {
   return (
     <DisplayPanel
       layer={layer}
-      hidden={false}
-      onChange={(draft) => layers.requestDisplay(record.id, draft)}
+      hidden={hidden ?? false}
+      onApply={(change) => {
+        onApply(change)
+        layers.applyDisplay(record.id, change)
+      }}
+      onReset={() => layers.resetDisplay(record.id)}
       onNumbers={(band) => layers.requestNumbers(record.id, band)}
       onClose={() => {
         onClose()
@@ -117,7 +131,8 @@ function Panel({ record }: { record: ImageRecord }) {
 function show(record: Partial<ImageRecord> = {}) {
   const user = userEvent.setup()
   const view = render(<Panel record={{ ...image, ...record }} />)
-  return { user, view }
+  const hide = () => view.rerender(<Panel record={{ ...image, ...record }} hidden />)
+  return { user, view, hide }
 }
 
 const back = () => fireEvent.click(screen.getByRole('button', { name: 'Back to the layers' }))
@@ -131,6 +146,15 @@ const type = (name: string, text: string) =>
   fireEvent.change(field(name), { target: { value: text } })
 const leave = (name: string) => fireEvent.blur(field(name))
 const enter = (name: string) => fireEvent.keyDown(field(name), { key: 'Enter' })
+
+const button = (name: string) => screen.getByRole('button', { name })
+const press = (name: string) => fireEvent.click(button(name))
+const apply = () => press('Apply')
+const usable = () => button('Apply').getAttribute('aria-disabled') !== 'true'
+const question = () => screen.queryByRole('dialog')
+// The button of the question window.
+const answerWith = (name: string) =>
+  fireEvent.click(within(question()!).getByRole('button', { name }))
 
 // The address of /display, as far as it differs.
 const displayed = () =>
@@ -155,11 +179,13 @@ async function grey() {
   const shown = show()
   choose('Type', 'grey')
   choose('Band', '1')
+  apply()
   await giveNumbers()
   await last().answer(answer)
   requests = []
   answered = 0
   onChange.mockClear()
+  onApply.mockClear()
   return shown
 }
 
@@ -186,7 +212,7 @@ describe('the panel', () => {
     expect(screen.getByRole('option', { name: 'Grey' })).toBeEnabled()
   })
 
-  it('shows the numbers of the band, and then the display on the map', async () => {
+  it('shows the numbers of the band, and the display on the map after Apply', async () => {
     show()
 
     choose('Type', 'grey')
@@ -194,7 +220,6 @@ describe('the panel', () => {
     // The first of the automatic bands: red is band 3.
     expect(select('Band')).toHaveValue('3')
     expect(select('Range')).toHaveValue('percent')
-    expect(screen.getByRole('status')).toHaveTextContent('Loading…')
     // Band 1 was asked for when the panel opened.
     expect(requests.map((r) => r.url)).toEqual([
       '/api/images/abc/bands/1',
@@ -205,6 +230,12 @@ describe('the panel', () => {
 
     expect(field('Min')).toHaveValue('6')
     expect(field('Max')).toHaveValue('1500')
+    expect(displayed()).toEqual([])
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+
+    apply()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…')
+    await act(async () => {})
     expect(displayed()).toEqual(['type=grey&band=3&min=6&max=1500'])
     expect(onChange).not.toHaveBeenCalled()
 
@@ -229,62 +260,76 @@ describe('the panel', () => {
     expect(field('Red minimum')).toHaveValue('6')
     expect(field('Green maximum')).toHaveValue('1000')
     expect(field('Blue minimum')).toHaveValue('2')
+    apply()
+    await act(async () => {})
     expect(displayed()).toEqual([
       'type=rgb&band=3&band=2&band=1&min=6&max=1500&min=4&max=1000&min=2&max=500',
     ])
   })
 
-  it('applies a new band and a new range at once', async () => {
+  it('shows the numbers of a new band and range, and applies them', async () => {
     await grey()
 
     choose('Range', 'minmax')
-    await giveNumbers()
     expect(field('Min')).toHaveValue('1')
-    expect(displayed()).toEqual(['type=grey&band=1&min=1&max=1000'])
-
     choose('Band', '2')
+    expect(requests.map((r) => r.url)).toEqual(['/api/images/abc/bands/2'])
+    expect(field('Max')).toHaveValue('')
     await giveNumbers()
     expect(field('Max')).toHaveValue('2000')
-    expect(displayed().at(-1)).toBe('type=grey&band=2&min=2&max=2000')
-
     choose('Range', 'stddev')
-    await giveNumbers()
-    expect(displayed().at(-1)).toBe('type=grey&band=2&min=160&max=240')
+    expect([field('Min'), field('Max')].map((f) => (f as HTMLInputElement).value)).toEqual([
+      '160',
+      '240',
+    ])
+    expect(displayed()).toEqual([])
+
+    apply()
+    await act(async () => {})
+    expect(displayed()).toEqual(['type=grey&band=2&min=160&max=240'])
   })
 
   it.each([
     ['is left', leave],
     ['gets Enter', enter],
-  ])('sends a number when the field %s, and not while it is typed', async (_, apply) => {
+  ])('takes a number when the field %s, and sends it with Apply', async (_, take) => {
     await grey()
 
     type('Max', '4')
     type('Max', '40')
 
-    expect(requests).toEqual([])
     expect(select('Range')).toHaveValue('percent')
 
-    apply('Max')
+    take('Max')
 
     expect(select('Range')).toHaveValue('fixed')
-    await giveNumbers()
+    expect(field('Max')).toHaveValue('40')
+    expect(requests).toEqual([])
+    apply()
+    await act(async () => {})
     expect(displayed()).toEqual(['type=grey&band=1&min=2&max=40'])
   })
 
-  it('sends a number only once, and only when it changed', async () => {
+  it('can use Apply only for a number that changed', async () => {
     await grey()
 
     enter('Max')
     leave('Max')
     type('Max', '500.0')
+    expect(usable()).toBe(false)
     leave('Max')
-    expect(requests).toEqual([])
+    expect(usable()).toBe(false)
+    expect(select('Range')).toHaveValue('percent')
 
     type('Max', '40')
+    expect(usable()).toBe(true)
     enter('Max')
     leave('Max')
-    await giveNumbers()
+    apply()
+    apply()
+    await act(async () => {})
     expect(displayed()).toHaveLength(1)
+    expect(onApply).toHaveBeenCalledOnce()
   })
 
   it.each(['', '  ', 'ten', 'Infinity'])(
@@ -298,6 +343,7 @@ describe('the panel', () => {
       expect(field('Min')).toHaveValue('2')
       expect(requests).toEqual([])
       expect(select('Range')).toHaveValue('percent')
+      expect(usable()).toBe(false)
     },
   )
 
@@ -313,13 +359,15 @@ describe('the panel', () => {
     }
     expect(requests).toEqual([])
     expect(field('Min')).toHaveValue('900')
+    expect(usable()).toBe(false)
 
     // The other number makes the pair good.
     type('Max', '1000')
     enter('Max')
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     expect(displayed()).toEqual(['type=grey&band=1&min=900&max=1000'])
   })
 
@@ -330,7 +378,8 @@ describe('the panel', () => {
 
     type('Green maximum', '50')
     leave('Green maximum')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
 
     expect(select('Range')).toHaveValue('fixed')
     expect(displayed().at(-1)).toBe(
@@ -339,6 +388,10 @@ describe('the panel', () => {
     // The range that was fixed stays for a new band.
     choose('Red band', '4')
     await giveNumbers()
+    // The fields keep their numbers.
+    expect(field('Red minimum')).toHaveValue('6')
+    apply()
+    await act(async () => {})
     expect(displayed().at(-1)).toBe(
       'type=rgb&band=4&band=2&band=1&min=6&max=1500&min=4&max=50&min=2&max=500',
     )
@@ -351,6 +404,8 @@ describe('the panel', () => {
     await giveNumbers({ min: 7, max: 7, low: 7, high: 7 })
 
     expect(screen.getByText('This band has only one value.')).toBeInTheDocument()
+    apply()
+    await act(async () => {})
     expect(displayed()).toEqual(['type=grey&band=3&min=7&max=7'])
   })
 
@@ -365,6 +420,7 @@ describe('the panel', () => {
   ])('keeps the display after %s', async (_, respond, text) => {
     show()
     choose('Type', 'grey')
+    apply()
 
     await respond(last())
 
@@ -374,10 +430,11 @@ describe('the panel', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('keeps the display after a failure of the display, until the next change', async () => {
+  it('keeps the display after a failure of the display, until the next Apply', async () => {
     await grey()
     choose('Range', 'minmax')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
 
     await last().answer({ error: 'These display settings are not valid.' }, 400)
 
@@ -385,6 +442,7 @@ describe('the panel', () => {
     expect(onChange).not.toHaveBeenCalled()
 
     choose('Range', 'stddev')
+    apply()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -392,10 +450,12 @@ describe('the panel', () => {
     abortFails = false
     await grey()
     choose('Range', 'minmax')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     const first = last()
     choose('Range', 'stddev')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     const second = last()
     expect(first.signal.aborted).toBe(true)
 
@@ -411,15 +471,16 @@ describe('the panel', () => {
   })
 
   it.each([
-    ['Reset', () => fireEvent.click(screen.getByRole('button', { name: 'Reset' }))],
-    ['the type Automatic', () => choose('Type', 'automatic')],
-  ])('gives the automatic display at once with %s, and cancels the request', async (_, act) => {
+    ['Reset', () => (press('Reset'), answerWith('Reset'))],
+    ['the type Automatic and Apply', () => (choose('Type', 'automatic'), apply())],
+  ])('gives the automatic display with %s, and cancels the request', async (_, give) => {
     await grey()
     choose('Range', 'minmax')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     const running = last()
 
-    act()
+    give()
 
     expect(running.signal.aborted).toBe(true)
     expect(onChange).toHaveBeenCalledExactlyOnceWith({ type: 'automatic' }, null)
@@ -433,7 +494,8 @@ describe('the panel', () => {
     abortFails = false
     const { view } = await grey()
     choose('Range', 'minmax')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     const running = last()
 
     view.unmount()
@@ -443,53 +505,41 @@ describe('the panel', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('applies a typed number with Escape, as with the button back', async () => {
+  it('keeps a typed number after a failure, and Apply sends it again', async () => {
     await grey()
     type('Max', '40')
-
-    fireEvent.keyDown(field('Max'), { key: 'Escape' })
-
-    expect(onClose).toHaveBeenCalledOnce()
-    await giveNumbers()
-    expect(displayed()).toEqual(['type=grey&band=1&min=2&max=40'])
-  })
-
-  it('sends a number again with Enter after a failure, and not when the field is left', async () => {
-    await grey()
-    type('Max', '40')
-    enter('Max')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     await last().answer({ error: 'Internal.' }, 500)
     requests = []
-    answered = 0
 
     expect(field('Max')).toHaveValue('40')
     leave('Max')
+    enter('Max')
     expect(requests).toEqual([])
 
-    enter('Max')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     expect(displayed()).toEqual(['type=grey&band=1&min=2&max=40'])
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it.each([
-    ['Type', 'rgb', 'grey'],
-    ['Band', '2', '1'],
-    ['Range', 'minmax', 'percent'],
-  ])('shows the display of the map again after a failed change of %s', async (name, next, old) => {
+    ['Type', 'rgb'],
+    ['Band', '2'],
+    ['Range', 'minmax'],
+  ])('keeps the choice of %s after a failed change', async (name, next) => {
     await grey()
     choose(name, next)
     await giveNumbers()
+    apply()
+    await act(async () => {})
 
     await last().answer({ error: 'Internal.' }, 500)
 
-    expect(select(name)).toHaveValue(old)
-    expect(field('Max')).toHaveValue('500')
-    expect(screen.getByRole('alert')).toBeInTheDocument()
-    // So the same choice can be made again.
-    choose(name, next)
     expect(select(name)).toHaveValue(next)
+    expect(screen.getByRole('alert')).toHaveTextContent(failure)
+    expect(usable()).toBe(true)
   })
 
   it('has one status element that stays, for both texts', async () => {
@@ -498,6 +548,7 @@ describe('the panel', () => {
     expect(status).toBeEmptyDOMElement()
 
     choose('Type', 'grey')
+    apply()
     expect(status).toHaveTextContent('Loading…')
     await giveNumbers({ min: 7, max: 7, low: 7, high: 7 })
     await last().answer(answer)
@@ -511,6 +562,7 @@ describe('the panel', () => {
     show()
     choose('Type', 'grey')
     choose('Band', '4')
+    apply()
     await giveNumbers({ min: 7, max: 7, low: 7, high: 7 })
     await last().answer(answer)
     requests = []
@@ -525,30 +577,12 @@ describe('the panel', () => {
     expect(requests).toEqual([])
   })
 
-  it.each([
-    ['the button back', () => (leave('Max'), back())],
-    ['Escape', () => fireEvent.keyDown(field('Max'), { key: 'Escape' })],
-  ])('puts a typed number on the map after %s', async (_, goBack) => {
-    await grey()
-    type('Max', '40')
-
-    goBack()
-    expect(screen.queryByRole('group')).not.toBeInTheDocument()
-    await giveNumbers()
-    expect(last().signal.aborted).toBe(false)
-    await last().answer(answer)
-
-    expect(onChange).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ range: 'fixed', ranges: [[2, 40]] }),
-      answer,
-    )
-  })
-
-  it.each(['1', 'ten'])('drops "%s" when it goes back and cannot apply it', async (text) => {
+  it.each(['1', 'ten'])('drops "%s" when it goes back with "Discard"', async (text) => {
     await grey()
     type('Max', text)
 
     fireEvent.keyDown(field('Max'), { key: 'Escape' })
+    answerWith('Discard')
     openAgain()
 
     expect(field('Max')).toHaveValue('500')
@@ -560,10 +594,12 @@ describe('the panel', () => {
     abortFails = false
     await grey()
     choose('Range', 'minmax')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     const older = last()
 
     back()
+    expect(question()).not.toBeInTheDocument()
     openAgain()
 
     expect(select('Range')).toHaveValue('minmax')
@@ -571,7 +607,8 @@ describe('the panel', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Loading…')
 
     choose('Range', 'stddev')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     await last().answer({ ...answer, tiles: '/newer' })
     await older.answer({ ...answer, tiles: '/older' })
 
@@ -584,8 +621,8 @@ describe('the panel', () => {
   it('keeps the message of a failure while it was closed', async () => {
     await grey()
     type('Max', '40')
-    enter('Max')
-    await giveNumbers()
+    apply()
+    await act(async () => {})
     back()
 
     await last().answer({ error: 'Internal.' }, 500)
@@ -596,7 +633,8 @@ describe('the panel', () => {
     expect(field('Max')).toHaveValue('500')
     expect(screen.getByRole('alert')).toHaveTextContent(failure)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    press('Reset')
+    answerWith('Reset')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -605,8 +643,10 @@ describe('the panel', () => {
     abortFails = false
     show()
     choose('Type', 'grey')
+    apply()
     const old = last()
     choose('Band', '2')
+    apply()
     await last().answer(numbers(2))
     await last().answer(answer)
     requests = []
@@ -637,6 +677,7 @@ async function ramp(more: Partial<BandNumbers> = {}) {
   const shown = show()
   choose('Type', 'ramp')
   choose('Band', '1')
+  apply()
   await giveNumbers(more)
   await last().answer(answer)
   requests = []
@@ -645,7 +686,9 @@ async function ramp(more: Partial<BandNumbers> = {}) {
   return shown
 }
 
+// Applies the choices, and gives the address of the request.
 const lastDisplay = async () => {
+  apply()
   await giveNumbers()
   return displayed().at(-1)
 }
@@ -655,6 +698,7 @@ describe('the panel with a colour ramp', () => {
     show()
 
     choose('Type', 'ramp')
+    apply()
     await giveNumbers()
 
     expect(select('Ramp')).toHaveValue('viridis')
@@ -761,7 +805,7 @@ describe('the panel with a colour ramp', () => {
     await grey()
     type('Max', '40')
     enter('Max')
-    await giveNumbers()
+    expect(await lastDisplay()).toBe('type=grey&band=1&min=2&max=40')
 
     choose('Type', 'ramp')
 
@@ -780,7 +824,7 @@ describe('the panel with a colour ramp', () => {
     await ramp()
     choose('Ramp', 'magma')
     choose('Steps', '3')
-    await giveNumbers()
+    await lastDisplay()
 
     choose('Band', '2')
 
@@ -807,7 +851,7 @@ describe('the panel with a colour ramp', () => {
     leave('Min')
 
     expect(field('Middle value')).toHaveValue('35')
-    await giveNumbers()
+    await lastDisplay()
     await last().answer(answer)
     expect(field('Middle value')).toHaveValue('35')
   })
@@ -822,6 +866,7 @@ const pick = (code: number, value: string) =>
   fireEvent.change(colour(code), { target: { value } })
 // The colours of the last request for a display.
 async function sent() {
+  apply()
   await act(async () => {})
   return new URLSearchParams(displayed().at(-1)).getAll('color')
 }
@@ -837,10 +882,12 @@ async function codes() {
   const shown = show()
   await giveNumbers({ codes: [1, 5] })
   choose('Type', 'codes')
+  apply()
   await draw()
   requests = []
   answered = 0
   onChange.mockClear()
+  onApply.mockClear()
   return shown
 }
 
@@ -882,6 +929,7 @@ describe('the panel with codes', () => {
   it('does not ask again for numbers that it has, when it opens again', async () => {
     await grey()
     choose('Band', '2')
+    apply()
     await giveNumbers()
     await draw()
     back()
@@ -899,6 +947,7 @@ describe('the panel with codes', () => {
 
     choose('Type', 'grey')
     choose('Band', '1')
+    apply()
 
     expect(requests.filter((r) => r.url.endsWith('/bands/1'))).toEqual([background])
     expect(background.signal.aborted).toBe(false)
@@ -912,6 +961,7 @@ describe('the panel with codes', () => {
     show()
 
     choose('Type', 'grey')
+    apply()
     await giveNumbers()
     await draw()
 
@@ -936,34 +986,35 @@ describe('the panel with codes', () => {
     ])
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Range' })).not.toBeInTheDocument()
+    apply()
     await giveNumbers()
     expect(displayed()).toEqual([
       'type=codes&band=1&color=-2%3A1b9e77&color=1%3Ad95f02&color=5%3A7570b3',
     ])
   })
 
-  it('sends a colour when it is chosen, not while the picker moves', async () => {
+  it('takes each colour of the picker, and sends the last one with Apply', async () => {
     await codes()
 
     move(5, '#000001')
     move(5, '#000002')
-
-    expect(requests).toEqual([])
-
     pick(5, '#123456')
 
     expect(colour(5).value).toBe('#123456')
-    await giveNumbers()
+    await act(async () => {})
+    expect(requests).toEqual([])
     expect(await sent()).toEqual(['1:1b9e77', '5:123456'])
   })
 
   it('keeps the chosen colours of a band until Reset', async () => {
     await codes()
     pick(5, '#123456')
+    apply()
     await draw()
 
     // Another type and back, also when the panel was closed.
     choose('Type', 'grey')
+    apply()
     await draw()
     expect(screen.queryByLabelText('Code 5')).not.toBeInTheDocument()
     expect(field('Min')).toHaveValue('2')
@@ -976,10 +1027,12 @@ describe('the panel with codes', () => {
     await draw()
 
     choose('Type', 'automatic')
+    apply()
     choose('Type', 'codes')
     expect(colour(5).value).toBe('#123456')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    // Automatic is on the map, so there is no question.
+    press('Reset')
     choose('Type', 'codes')
     expect(colour(5).value).toBe('#d95f02')
   })
@@ -989,6 +1042,7 @@ describe('the panel with codes', () => {
     pick(5, '#123456')
 
     choose('Type', 'grey')
+    apply()
     await draw()
     choose('Type', 'codes')
 
@@ -998,6 +1052,7 @@ describe('the panel with codes', () => {
   it('has its own colours for each band', async () => {
     await codes()
     pick(5, '#123456')
+    apply()
     await draw()
 
     choose('Band', '2')
@@ -1013,28 +1068,29 @@ describe('the panel with codes', () => {
 
     choose('Band', '2')
     await giveNumbers({ codes: null })
+    apply()
+    await act(async () => {})
 
     expect(screen.getByRole('alert')).toHaveTextContent('More than 256 different values')
     expect(select('Type')).toHaveValue('codes')
-    expect(select('Band')).toHaveValue('1')
-    expect(colour(5).value).toBe('#d95f02')
+    expect(select('Band')).toHaveValue('2')
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
     expect(displayed()).toEqual([])
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('shows the colour of the map again after a failure', async () => {
+  it('keeps the chosen colour after a failure, and Apply sends it again', async () => {
     await codes()
     pick(5, '#123456')
+    apply()
     await act(async () => {})
 
     await last().answer({ error: 'Internal.' }, 500)
 
     expect(screen.getByRole('alert')).toHaveTextContent(failure)
-    expect(colour(5).value).toBe('#d95f02')
-    // So the same colour can be chosen again.
-    pick(5, '#123456')
+    expect(colour(5).value).toBe('#123456')
     expect(await sent()).toEqual(['1:1b9e77', '5:123456'])
+    expect(displayed()).toHaveLength(2)
   })
 
   it('has a list of 256 codes that scrolls', async () => {
@@ -1051,12 +1107,9 @@ describe('the panel with codes', () => {
 })
 
 const slider = (name: string) => screen.getByRole<HTMLInputElement>('slider', { name })
-// As the slider of the browser: "input" for each step, then "change" when it is
-// released, and for each key.
+// As the slider of the browser: "input" for each step and each key.
 const slide = (name: string, value: string) =>
   fireEvent.input(slider(name), { target: { value } })
-const release = (name: string, value: string) =>
-  fireEvent.change(slider(name), { target: { value } })
 const hill = (azimuth: number, altitude: number, z: number, band = 1) =>
   `type=hillshade&band=${band}&azimuth=${azimuth}&altitude=${altitude}&z=${z}`
 
@@ -1064,6 +1117,7 @@ const hill = (azimuth: number, altitude: number, z: number, band = 1) =>
 async function hillshade() {
   const shown = show()
   choose('Type', 'hillshade')
+  apply()
   await draw()
   requests = []
   answered = 0
@@ -1092,6 +1146,7 @@ describe('the panel with a hillshade', () => {
     expect(screen.getByTestId('Height value')).toHaveTextContent('45')
     expect(field('Exaggeration')).toHaveValue('1')
     expect(screen.queryByRole('combobox', { name: 'Range' })).not.toBeInTheDocument()
+    apply()
     await act(async () => {})
     expect(displayed()).toEqual([hill(315, 45, 1)])
     // Only the one of the background, for the choice "Codes".
@@ -1108,16 +1163,18 @@ describe('the panel with a hillshade', () => {
   it.each([
     ['Direction', '90', hill(90, 45, 1)],
     ['Height', '30', hill(315, 30, 1)],
-  ])('shows %s while it moves, and sends it when it is released', async (name, value, query) => {
+  ])('shows %s while it moves, and sends it with Apply', async (name, value, query) => {
     await hillshade()
 
     slide(name, '12')
     expect(screen.getByTestId(`${name} value`)).toHaveTextContent('12')
     slide(name, value)
     expect(screen.getByTestId(`${name} value`)).toHaveTextContent(value)
+    expect(slider(name)).toHaveValue(value)
+    await act(async () => {})
     expect(requests).toEqual([])
 
-    release(name, value)
+    apply()
 
     await act(async () => {})
     expect(displayed()).toEqual([query])
@@ -1125,31 +1182,30 @@ describe('the panel with a hillshade', () => {
     expect(screen.getByTestId(`${name} value`)).toHaveTextContent(value)
   })
 
-  // The keys of the keyboard give "input" and "change" for each step.
+  // Each key of the keyboard moves it by one step.
   it('keeps the focus on a slider, so that the next key moves it again', async () => {
     await hillshade()
     slider('Direction').focus()
 
     slide('Direction', '316')
-    release('Direction', '316')
-    await draw()
     expect(slider('Direction')).toHaveFocus()
     slide('Direction', '317')
-    release('Direction', '317')
 
-    await act(async () => {})
-    expect(displayed()).toEqual([hill(316, 45, 1), hill(317, 45, 1)])
+    expect(slider('Direction')).toHaveFocus()
+    expect(slider('Direction')).toHaveValue('317')
   })
 
   it.each([
     ['is left', leave],
     ['gets Enter', enter],
-  ])('sends the exaggeration when the field %s', async (_, apply) => {
+  ])('takes the exaggeration when the field %s', async (_, take) => {
     await hillshade()
 
     type('Exaggeration', '2.5')
+    take('Exaggeration')
+    await act(async () => {})
     expect(requests).toEqual([])
-    apply('Exaggeration')
+    apply()
 
     await act(async () => {})
     expect(displayed()).toEqual([hill(315, 45, 2.5)])
@@ -1160,6 +1216,7 @@ describe('the panel with a hillshade', () => {
 
     type('Exaggeration', text)
     enter('Exaggeration')
+    apply()
 
     await act(async () => {})
     expect(displayed()).toEqual([hill(315, 45, Number(text))])
@@ -1179,9 +1236,12 @@ describe('the panel with a hillshade', () => {
       await act(async () => {})
       expect(requests).toEqual([])
 
+      expect(usable()).toBe(false)
+
       type('Exaggeration', '3')
       enter('Exaggeration')
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      apply()
       await act(async () => {})
       expect(displayed()).toEqual([hill(315, 45, 3)])
     },
@@ -1198,71 +1258,33 @@ describe('the panel with a hillshade', () => {
     expect(requests).toEqual([])
   })
 
-  it('shows the light of the map after a failure, and can send it again', async () => {
+  it('keeps the whole light after a failure, and Apply sends it again', async () => {
     await hillshade()
-    release('Direction', '90')
+    slide('Direction', '90')
+    slide('Height', '30')
+    type('Exaggeration', '4')
+    apply()
     await act(async () => {})
 
     await last().answer({ error: 'Internal.' }, 500)
 
     expect(screen.getByRole('alert')).toHaveTextContent(failure)
-    expect(slider('Direction')).toHaveValue('315')
-    expect(screen.getByTestId('Direction value')).toHaveTextContent('315')
-    release('Direction', '90')
-    await act(async () => {})
-    expect(displayed()).toEqual([hill(90, 45, 1), hill(90, 45, 1)])
-  })
-
-  it('sends the exaggeration again with Enter after a failure', async () => {
-    await hillshade()
-    type('Exaggeration', '4')
-    enter('Exaggeration')
-    await act(async () => {})
-    await last().answer({ error: 'Internal.' }, 500)
-
+    expect(slider('Direction')).toHaveValue('90')
+    expect(screen.getByTestId('Direction value')).toHaveTextContent('90')
+    expect(slider('Height')).toHaveValue('30')
     expect(field('Exaggeration')).toHaveValue('4')
-    enter('Exaggeration')
-
+    apply()
     await act(async () => {})
-    expect(displayed()).toEqual([hill(315, 45, 4), hill(315, 45, 4)])
-  })
-
-  it('keeps only the typed exaggeration over the light of the map after a failure', async () => {
-    await hillshade()
-    // Not on the map yet when the exaggeration is sent.
-    release('Direction', '90')
-    release('Height', '30')
-    type('Exaggeration', '4')
-    enter('Exaggeration')
-    await act(async () => {})
-    await last().answer({ error: 'Internal.' }, 500)
-
-    expect(slider('Direction')).toHaveValue('315')
-    expect(slider('Height')).toHaveValue('45')
-    expect(field('Exaggeration')).toHaveValue('4')
-    enter('Exaggeration')
-    await act(async () => {})
-    expect(displayed().at(-1)).toBe(hill(315, 45, 4))
-  })
-
-  it('shows the new value of a slider that moved and was not released', async () => {
-    await hillshade()
-    release('Direction', '90')
-    await act(async () => {})
-    slide('Direction', '12')
-
-    await last().answer({ error: 'Internal.' }, 500)
-
-    expect(slider('Direction')).toHaveValue('315')
-    expect(screen.getByTestId('Direction value')).toHaveTextContent('315')
+    expect(displayed()).toEqual([hill(90, 30, 4), hill(90, 30, 4)])
   })
 
   it('keeps the light for another type, until Reset', async () => {
     await hillshade()
-    release('Direction', '90')
+    slide('Direction', '90')
+    apply()
     await draw()
     type('Exaggeration', '2')
-    enter('Exaggeration')
+    apply()
     await draw()
 
     for (const other of ['grey', 'automatic']) {
@@ -1271,11 +1293,13 @@ describe('the panel with a hillshade', () => {
       choose('Type', 'hillshade')
       expect(slider('Direction')).toHaveValue('90')
       expect(field('Exaggeration')).toHaveValue('2')
+      apply()
       await act(async () => {})
       expect(displayed().at(-1)).toBe(hill(90, 45, 2))
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    press('Reset')
+    answerWith('Reset')
     choose('Type', 'hillshade')
     expect(slider('Direction')).toHaveValue('315')
     expect(field('Exaggeration')).toHaveValue('1')
@@ -1284,6 +1308,7 @@ describe('the panel with a hillshade', () => {
   it('keeps the band between hillshade and the other types with one band', async () => {
     await hillshade()
     choose('Band', '2')
+    apply()
     await act(async () => {})
     expect(displayed().at(-1)).toBe(hill(315, 45, 1, 2))
 
@@ -1293,7 +1318,400 @@ describe('the panel with a hillshade', () => {
 
     choose('Type', 'hillshade')
     expect(select('Band')).toHaveValue('2')
+    apply()
     await act(async () => {})
     expect(displayed().at(-1)).toBe(hill(315, 45, 1, 2))
+  })
+})
+
+const discard = 'Discard the changes that are not applied?'
+const resetQuestion = 'Reset the display of this layer?'
+
+describe('the panel and Apply', () => {
+  it('has the settings in "Band rendering", and Apply above Reset', () => {
+    show()
+
+    const section = screen.getByRole('region', { name: 'Band rendering' })
+    expect(section).toContainElement(select('Type'))
+    expect(section).not.toContainElement(button('Apply'))
+    expect(button('Apply').compareDocumentPosition(button('Reset'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(button('Apply').parentElement).toHaveClass('sticky', 'bottom-0', 'bg-surface')
+  })
+
+  it('sends all changes as one request, and nothing before', async () => {
+    await grey()
+
+    choose('Type', 'ramp')
+    choose('Range', 'minmax')
+    choose('Band', '2')
+    await giveNumbers()
+    type('Max', '40')
+    leave('Max')
+    await act(async () => {})
+
+    expect(displayed()).toEqual([])
+    expect(onApply).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+
+    apply()
+    await act(async () => {})
+
+    expect(onApply).toHaveBeenCalledOnce()
+    expect(displayed()).toEqual(['type=ramp&band=2&min=2&max=40&ramp=viridis'])
+  })
+
+  it('sends a number that was just typed, with one click', async () => {
+    const { user } = await grey()
+    await user.clear(field('Max'))
+    await user.type(field('Max'), '40')
+
+    await user.click(button('Apply'))
+    await act(async () => {})
+
+    expect(onApply).toHaveBeenCalledOnce()
+    expect(displayed()).toEqual(['type=grey&band=1&min=2&max=40'])
+    expect(field('Max')).toHaveValue('40')
+  })
+
+  it('keeps the focus on an Apply that cannot be used', async () => {
+    const { user } = await grey()
+    expect(usable()).toBe(false)
+    await user.click(button('Apply'))
+    expect(onApply).not.toHaveBeenCalled()
+
+    choose('Range', 'minmax')
+    expect(usable()).toBe(true)
+    await user.click(button('Apply'))
+
+    expect(usable()).toBe(false)
+    expect(button('Apply')).not.toBeDisabled()
+    expect(button('Apply')).toHaveFocus()
+    await user.click(button('Apply'))
+    expect(onApply).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['a minimum that is not lower than the maximum', 'Min', '900', 'grey'],
+    ['an exaggeration of 0.09', 'Exaggeration', '0.09', 'hillshade'],
+  ])('cannot use Apply with %s', async (_, name, text, kind) => {
+    await grey()
+    choose('Type', kind)
+    expect(usable()).toBe(kind !== 'grey')
+
+    // Before the field is left.
+    type(name, text)
+    expect(usable()).toBe(false)
+    apply()
+    expect(onApply).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['Range', 'minmax', 'percent'],
+    ['Band', '2', '1'],
+    ['Type', 'automatic', 'grey'],
+  ])('cannot use Apply when %s is set back to the value of the map', async (name, next, old) => {
+    await grey()
+    if (name === 'Type') {
+      // Automatic is on the map.
+      press('Reset')
+      answerWith('Reset')
+      choose('Type', 'grey')
+      expect(usable()).toBe(true)
+      choose('Type', 'automatic')
+    } else {
+      choose(name, next)
+      expect(usable()).toBe(true)
+      choose(name, old)
+    }
+
+    expect(usable()).toBe(false)
+  })
+
+  it('cannot use Apply when a code colour is set back to its start', async () => {
+    await codes()
+
+    pick(5, '#123456')
+    expect(usable()).toBe(true)
+    pick(5, '#d95f02')
+
+    expect(usable()).toBe(false)
+  })
+
+  it('waits with Apply for the numbers of a band', async () => {
+    await grey()
+    choose('Band', '2')
+
+    apply()
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…')
+    expect(displayed()).toEqual([])
+    await giveNumbers()
+    expect(displayed()).toEqual(['type=grey&band=2&min=4&max=1000'])
+  })
+
+  it('has empty fields without numbers, and Apply then says that it failed', async () => {
+    await grey()
+    choose('Band', '2')
+
+    await last().answer({ error: 'Internal.' }, 500)
+
+    expect(field('Min')).toHaveValue('')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    apply()
+    await last().answer({ error: 'Internal.' }, 500)
+    expect(screen.getByRole('alert')).toHaveTextContent(failure)
+  })
+
+  it('takes a number with Enter, and sends nothing', async () => {
+    const { user } = await grey()
+    await user.clear(field('Max'))
+    await user.type(field('Max'), '40{Enter}')
+
+    expect(select('Range')).toHaveValue('fixed')
+    expect(onApply).not.toHaveBeenCalled()
+    expect(requests).toEqual([])
+  })
+
+  it('keeps a number of one colour that was typed before the others are there', async () => {
+    show()
+    choose('Type', 'rgb')
+    await last().answer(numbers(2))
+    await act(async () => {})
+    // Only the numbers of band 1 and of the last one, band 2, are there.
+    await requests[0].answer(numbers(1))
+
+    type('Green maximum', '50')
+    leave('Green maximum')
+    apply()
+    await giveNumbers()
+
+    expect(displayed()).toEqual([
+      'type=rgb&band=3&band=2&band=1&min=6&max=1500&min=4&max=50&min=2&max=500',
+    ])
+  })
+
+  it('keeps a code colour and a slider of the light for another type', async () => {
+    await codes()
+    pick(5, '#123456')
+    choose('Type', 'hillshade')
+    slide('Direction', '90')
+    choose('Type', 'grey')
+
+    choose('Type', 'codes')
+    expect(colour(5).value).toBe('#123456')
+    choose('Type', 'hillshade')
+    expect(slider('Direction')).toHaveValue('90')
+    await act(async () => {})
+    expect(onApply).not.toHaveBeenCalled()
+    expect(displayed()).toEqual([])
+  })
+})
+
+describe('the panel while a change is loading', () => {
+  async function loading() {
+    await grey()
+    choose('Range', 'minmax')
+    apply()
+    await act(async () => {})
+    return last()
+  }
+
+  it.each([
+    ['arrives', (r: Request) => r.answer(answer)],
+    ['fails', (r: Request) => r.answer({ error: 'Internal.' }, 500)],
+  ])('keeps a control that was changed when the change %s', async (_, end) => {
+    const running = await loading()
+    expect(usable()).toBe(false)
+    choose('Range', 'stddev')
+    expect(usable()).toBe(true)
+
+    await end(running)
+
+    expect(select('Range')).toHaveValue('stddev')
+    expect(usable()).toBe(true)
+  })
+
+  it('shows the message of a failure, and can apply the same again', async () => {
+    const running = await loading()
+
+    await running.answer({ error: 'Internal.' }, 500)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(failure)
+    expect(select('Range')).toHaveValue('minmax')
+    expect(field('Max')).toHaveValue('1000')
+    apply()
+    await act(async () => {})
+    expect(displayed()).toEqual([
+      'type=grey&band=1&min=1&max=1000',
+      'type=grey&band=1&min=1&max=1000',
+    ])
+  })
+})
+
+describe('the question of Reset', () => {
+  it('does not come for a layer at the start values', () => {
+    show()
+
+    press('Reset')
+
+    expect(question()).not.toBeInTheDocument()
+  })
+
+  it('does not come for choices that were never applied, which go back', async () => {
+    show()
+    await giveNumbers()
+    choose('Type', 'grey')
+    await giveNumbers()
+    type('Max', '40')
+
+    press('Reset')
+
+    expect(question()).not.toBeInTheDocument()
+    expect(select('Type')).toHaveValue('automatic')
+    expect(usable()).toBe(false)
+    choose('Type', 'grey')
+    expect(field('Max')).toHaveValue('1500')
+  })
+
+  it.each(['with a display on the map', 'while a change is loading'])(
+    'comes %s, and "Cancel" changes nothing',
+    async (when) => {
+      if (when === 'with a display on the map') await grey()
+      else {
+        show()
+        choose('Type', 'grey')
+        apply()
+      }
+      choose('Range', 'stddev')
+
+      press('Reset')
+
+      expect(screen.getByRole('dialog', { name: resetQuestion })).toBeInTheDocument()
+      expect(within(question()!).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+      answerWith('Cancel')
+      expect(question()).not.toBeInTheDocument()
+      expect(select('Range')).toHaveValue('stddev')
+      expect(onChange).not.toHaveBeenCalled()
+    },
+  )
+
+  it('gives Automatic with "Reset", without a click on Apply', async () => {
+    await grey()
+
+    press('Reset')
+    answerWith('Reset')
+
+    expect(question()).not.toBeInTheDocument()
+    expect(select('Type')).toHaveValue('automatic')
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ type: 'automatic' }, null)
+    expect(onApply).not.toHaveBeenCalled()
+  })
+
+  it('comes with a number that was just typed, which "Reset" drops', async () => {
+    const { user } = await grey()
+    await user.clear(field('Max'))
+    await user.type(field('Max'), '40')
+
+    await user.click(button('Reset'))
+    await user.click(within(question()!).getByRole('button', { name: 'Reset' }))
+
+    expect(select('Type')).toHaveValue('automatic')
+    expect(onApply).not.toHaveBeenCalled()
+  })
+})
+
+describe('the question of going back', () => {
+  const escape = (target: Element) => {
+    const event = createEvent.keyDown(target, { key: 'Escape' })
+    fireEvent(target, event)
+    return event
+  }
+  const ways: [string, () => void][] = [
+    ['"←"', back],
+    ['Escape', () => void escape(document.body)],
+  ]
+
+  it.each(ways)('does not come for %s without a change', async (_, goBack) => {
+    await grey()
+
+    goBack()
+
+    expect(question()).not.toBeInTheDocument()
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it.each(ways)('comes for %s with a change, and "Cancel" keeps it', async (_, goBack) => {
+    await grey()
+    choose('Range', 'minmax')
+
+    goBack()
+
+    expect(screen.getByRole('dialog', { name: discard })).toBeInTheDocument()
+    answerWith('Cancel')
+    expect(question()).not.toBeInTheDocument()
+    expect(select('Range')).toHaveValue('minmax')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it.each(['40', '1', 'ten'])('comes for Escape in a field with "%s", which stays', async (text) => {
+    await grey()
+    field('Max').focus()
+    type('Max', text)
+
+    const event = escape(field('Max'))
+
+    // So that the viewer stays open.
+    expect(event.defaultPrevented).toBe(true)
+    expect(screen.getByRole('dialog', { name: discard })).toBeInTheDocument()
+    answerWith('Cancel')
+    expect(field('Max')).toHaveValue(text)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('closes with "Discard", and sends nothing', async () => {
+    await grey()
+    choose('Range', 'minmax')
+    back()
+
+    answerWith('Discard')
+
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(onApply).not.toHaveBeenCalled()
+    expect(requests).toEqual([])
+  })
+
+  it('comes for "←" after a number was typed', async () => {
+    const { user } = await grey()
+    await user.clear(field('Max'))
+    await user.type(field('Max'), '40')
+
+    await user.click(button('Back to the layers'))
+
+    expect(screen.getByRole('dialog', { name: discard })).toBeInTheDocument()
+  })
+
+  it('leaves Escape to the window while it is open', async () => {
+    await grey()
+    choose('Range', 'minmax')
+    escape(document.body)
+
+    const second = escape(within(question()!).getByRole('button', { name: 'Cancel' }))
+
+    expect(second.defaultPrevented).toBe(false)
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+
+  it('does not come from a hidden panel, and goes when the panel is hidden', async () => {
+    const { hide } = await grey()
+    choose('Range', 'minmax')
+    escape(document.body)
+
+    hide()
+
+    expect(question()).not.toBeInTheDocument()
+    expect(escape(document.body).defaultPrevented).toBe(false)
+    expect(question()).not.toBeInTheDocument()
   })
 })

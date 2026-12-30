@@ -87,7 +87,14 @@ export interface Draft {
   colours?: Colours // only for ramp
   changed?: CodeColours // only for codes
   light?: Light // only for hillshade
-  reset?: boolean // of automatic: also forget the chosen colours
+}
+
+// What "Apply" sends. The chosen colours and light are kept with the layer, also
+// when its type does not use them.
+export interface Change {
+  draft: Draft
+  codeColours?: Record<number, CodeColours> // chosen colours, for each band
+  light?: Light // chosen light
 }
 
 export const automatic: Draft = { type: 'automatic', bands: [], range: 'percent', ranges: [] }
@@ -105,6 +112,34 @@ export function draftOf(settings: Settings): Draft {
   const bands = settings.type === 'rgb' ? settings.bands : [settings.band]
   const colours = settings.type === 'ramp' ? settings.colours : undefined
   return { type: settings.type, bands, range: settings.range, ranges: settings.ranges, colours }
+}
+
+// The same display? Calculated ranges do not count: only the way they are
+// calculated, and the numbers of a fixed range.
+export function sameDraft(a: Draft, b: Draft): boolean {
+  return JSON.stringify(shownBy(a)) === JSON.stringify(shownBy(b))
+}
+
+// All of a draft that the map shows, always in the same order.
+function shownBy({ type, bands, range, ranges, colours, changed, light }: Draft) {
+  const fixed = range === 'fixed'
+  return [
+    type,
+    bands,
+    range,
+    fixed && ranges,
+    colours && [
+      colours.ramp,
+      colours.reverse,
+      colours.classes,
+      colours.classes > 0 && colours.mode,
+      // The numbers of a fixed range are used as they are.
+      isDiverging(colours.ramp) && !fixed && colours.middle,
+    ],
+    // The codes can be negative, and then their order is that of the choices.
+    Object.entries(changed ?? {}).sort(([a], [b]) => Number(a) - Number(b)),
+    light && [light.azimuth, light.altitude, light.z],
+  ]
 }
 
 // To about a thousandth of the span, but never more than to whole numbers, which

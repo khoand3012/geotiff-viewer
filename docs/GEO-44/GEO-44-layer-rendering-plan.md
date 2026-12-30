@@ -183,11 +183,11 @@ onReset(): void
 
 **What the panel shows,** the first that exists: the choices since the last "Apply"; the change that is loading; after a failure, the change that failed; the display on the map. "Not applied" means: this differs from the change that is loading, or else from the display on the map, or a text is typed that is not the number of its field. After "Apply" and after "Reset", the choices and the typed texts are empty.
 
-- [ ] **Step 1: Failing tests of `sameDraft`:** 2–98% with and without known numbers is the same; a fixed range with another number is not; Automatic is the same as itself; another band, ramp, class count, code colour or light is not; `changed` undefined and `{}` are the same.
-- [ ] **Step 2: Run** `npm test -- display.test`. Expected: FAIL. **Implement, run again:** PASS.
-- [ ] **Step 3: Failing tests of `layers.ts`:** change the present ones to `applyDisplay`. New: `applyDisplay` keeps the code colours and the light of the change, also when its type is grey; `resetDisplay` during a request aborts it, gives Automatic, and forgets both.
-- [ ] **Step 4: Implement, run:** PASS.
-- [ ] **Step 5: Failing tests of the panel, Apply:**
+- [x] **Step 1: Failing tests of `sameDraft`:** 2–98% with and without known numbers is the same; a fixed range with another number is not; Automatic is the same as itself; another band, ramp, class count, code colour or light is not; `changed` undefined and `{}` are the same.
+- [x] **Step 2: Run** `npm test -- display.test`. Expected: FAIL. **Implement, run again:** PASS.
+- [x] **Step 3: Failing tests of `layers.ts`:** change the present ones to `applyDisplay`. New: `applyDisplay` keeps the code colours and the light of the change, also when its type is grey; `resetDisplay` during a request aborts it, gives Automatic, and forgets both.
+- [x] **Step 4: Implement, run:** PASS.
+- [x] **Step 5: Failing tests of the panel, Apply:**
   - Type, range, band and a typed number are changed: no request for `/display`, and `onApply` is not called. One click on `Apply` gives one request with all of them.
   - A number is typed, and `Apply` is clicked with `userEvent` without leaving the field: one request with this number.
   - `Apply` has `aria-disabled="true"` at the start, after "Apply" until the next change, with min ≥ max, and with an exaggeration of 0.09. A click then sends nothing. It is never `disabled`, and it keeps the focus after a click.
@@ -196,18 +196,18 @@ onReset(): void
   - `Apply` before the numbers arrive: `Loading…`, and the request follows after them. If they cannot be loaded, the fields stay empty without a message, and `Apply` then shows the message of a failure.
   - Enter in a number field takes the number and sends nothing.
   - A colour of a code and a slider of the light that change, then type Grey and back: they are still there, and nothing was sent.
-- [ ] **Step 6: Failing tests of the panel, loading and failure:**
+- [x] **Step 6: Failing tests of the panel, loading and failure:**
   - A failure keeps all choices in the controls and shows the message. `Apply` can be used and sends the same again.
   - A control that is changed while a change is loading keeps its value when the change arrives, and when it fails.
   - Closed while loading and opened again: the panel shows the change that is loading, and "←" does not ask.
-- [ ] **Step 7: Failing tests of `ConfirmDialog`:** it is a modal `<dialog>` with the question as its name; the focus is on "Cancel"; each button calls only its own function, once; the `cancel` event of Escape calls `onCancel`, and neither `cancel` nor `close` reaches a parent (as in `PropertiesDialog.tsx`). **Implement** with the classes of `PropertiesDialog.tsx`. After "Cancel", the browser gives the focus back.
-- [ ] **Step 8: Failing tests of the panel, questions:**
+- [x] **Step 7: Failing tests of `ConfirmDialog`:** it is a modal `<dialog>` with the question as its name; the focus is on "Cancel"; each button calls only its own function, once; the `cancel` event of Escape calls `onCancel`, and neither `cancel` nor `close` reaches a parent (as in `PropertiesDialog.tsx`). **Implement** with the classes of `PropertiesDialog.tsx`. After "Cancel", the browser gives the focus back.
+- [x] **Step 8: Failing tests of the panel, questions:**
   - "Reset" on a layer at the start values: no question. With a display on the map, or while loading: the question of the design. "Cancel": nothing changes. "Reset": Automatic, without a click on "Apply".
   - "Reset" after choices that were never applied: no question, and the controls go back.
   - "←" and Escape without a change: no question. With a change, and with only a typed text, also a wrong one: the question. "Cancel": the panel, the choices and the typed text stay. "Discard": `onClose`, and nothing is sent.
   - The `keydown` event of Escape that opens the question has `defaultPrevented`, so that the viewer stays open. While the question is open, the panel does not listen for Escape: the window takes it, and no second question comes. A hidden panel does not ask.
-- [ ] **Step 9: Implement.** Remove the code for the old rule: `kept`, the merge of the light after a failure, "Enter sends again", and the listeners for the `change` event of the browser in `Slider` and `ColourInput`, which become controlled inputs. "Band rendering" is a `section` with a heading. The two buttons are in a block with `sticky bottom-0` and the background of the sidebar. "Apply" has the look of the upload button in `UploadForm.tsx` (`bg-accent`, `text-on-accent`) while it can be used.
-- [ ] **Step 10: Run all web checks. Commit:** `feat: apply the display settings with one button`
+- [x] **Step 9: Implement.** Remove the code for the old rule: `kept`, the merge of the light after a failure, "Enter sends again", and the listeners for the `change` event of the browser in `Slider` and `ColourInput`, which become controlled inputs. "Band rendering" is a `section` with a heading. The two buttons are in a block with `sticky bottom-0` and the background of the sidebar. "Apply" has the look of the upload button in `UploadForm.tsx` (`bg-accent`, `text-on-accent`) while it can be used.
+- [x] **Step 10: Run all web checks. Commit:** `feat: apply the display settings with one button`
 
 ### Task 3 (GEO-47): Adjust the opacity and the colours of a layer
 
