@@ -4,7 +4,7 @@ FROM golang:1.27.5 AS golang
 FROM ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 AS gdal
 
 # The web pages.
-FROM node:26-slim AS web
+FROM node:26.15.1-slim AS web
 WORKDIR /src/web
 # The packages first, so that a change of the source does not load them again.
 COPY web/package.json web/package-lock.json ./
