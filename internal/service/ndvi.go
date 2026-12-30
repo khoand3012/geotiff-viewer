@@ -10,6 +10,10 @@ import (
 
 // NDVIChoice says which bands of an image can give its NDVI.
 func (s *Service) NDVIChoice(ctx context.Context, img domain.Image) (domain.NDVIChoice, error) {
+	if err := take(ctx, s.jobs); err != nil {
+		return domain.NDVIChoice{}, err
+	}
+	defer func() { <-s.jobs }()
 	return s.renderer.NDVIChoice(ctx, filepath.Join(s.imageDir(img.ID), originalFile))
 }
 

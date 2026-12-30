@@ -13,8 +13,8 @@ import (
 )
 
 // NDVIChoice says which bands of the TIFF file at src can give its NDVI. NDVI
-// needs a real position, and no rotation, so that an outline on the map is an
-// area of the pixels.
+// needs a real position that GDAL can convert to the map, and no rotation, so
+// that an outline on the map is an area of the pixels.
 func (r Renderer) NDVIChoice(ctx context.Context, src string) (_ domain.NDVIChoice, err error) {
 	defer func() { err = domainError(err) }()
 	meta, info, err := r.inspect(ctx, src)
@@ -24,9 +24,33 @@ func (r Renderer) NDVIChoice(ctx context.Context, src string) (_ domain.NDVIChoi
 	choice := domain.ChooseNDVIBands(info.Bands)
 	if choice.Reason == "" && (info.Source != domain.SourceGeotransform ||
 		meta.GeoTransform[2] != 0 || meta.GeoTransform[4] != 0) {
-		choice = domain.NDVIChoice{Reason: domain.ReasonNoPosition}
+		return domain.NDVIChoice{Reason: domain.ReasonNoPosition}, nil
+	}
+	if choice.Reason != "" {
+		return choice, nil
+	}
+	if beyondDateLine(meta) {
+		return domain.NDVIChoice{Reason: domain.ReasonNoPosition}, nil
+	}
+	// As for the map: an image of another planet, for example, cannot be converted.
+	_, err = r.gdal().WarpVRT(ctx, upload(src), gdal.WarpOptions{To: gdal.WebMercator})
+	if errors.Is(err, gdal.ErrFailed) {
+		return domain.NDVIChoice{Reason: domain.ReasonNoPosition}, nil
+	}
+	if err != nil {
+		return domain.NDVIChoice{}, err
 	}
 	return choice, nil
+}
+
+// beyondDateLine says that an image in degrees, without rotation, reaches past
+// -180 or 180, as one with longitudes from 0 to 360. A parcel on that part has
+// other numbers than its pixels.
+func beyondDateLine(meta gdal.Info) bool {
+	const limit = 180 + 1e-6 // the edges of a world image can be rounded
+	west := meta.GeoTransform[0]
+	east := west + float64(meta.Size.Width)*meta.GeoTransform[1]
+	return inDegrees(meta.WKT) && (math.Min(west, east) < -limit || math.Max(west, east) > limit)
 }
 
 // NDVI calculates the numbers of the pixels of the TIFF file at src that have
@@ -83,6 +107,10 @@ func (r Renderer) NDVI(ctx context.Context, src string, red, nir int, o domain.O
 		Extent: &[4]float64{math.Min(x0, x1), math.Min(y0, y1), math.Max(x0, x1), math.Max(y0, y1)},
 		Size:   &gdal.Size{Width: window.Width, Height: window.Height},
 	})
+	// Outline.Check accepts a gap of some nanometres, which can close in pixels.
+	if errors.Is(err, gdal.ErrInvalidCutline) {
+		return none, domain.ErrCrosses
+	}
 	if err != nil {
 		return none, err
 	}

@@ -3,6 +3,8 @@ package gdal_test
 import (
 	"bytes"
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -84,4 +86,29 @@ func TestWarpCutlineArgs(t *testing.T) {
 			gdal.WarpOptions{Cutline: "o.geojson", Alpha: true})
 	})
 	checkArgs(t, c, "gdalwarp", "-q -cutline o.geojson -dstalpha a.tif b.tif")
+}
+
+// Only the refusal of the outline itself has an error of its own.
+func TestWarpInvalidCutline(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "placed.tif")
+	gdaltest.Run(t, "gdal_translate", "-q", "-a_srs", "EPSG:3857", "-a_ullr", "0", "100", "100", "0",
+		testdata("scene_a_no_crs.tif"), src)
+	bowTie := filepath.Join(dir, "bowtie.geojson")
+	err := os.WriteFile(bowTie, []byte(`{"type":"Polygon","coordinates":[[[0,0],[90,90],[90,0],[0,90],[0,0]]]}`), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := gdal.Client{Timeout: time.Minute}
+	warp := func(cutline string) error {
+		return client.Warp(context.Background(), gdal.Input{Path: src}, filepath.Join(dir, "out.tif"),
+			gdal.WarpOptions{Format: gdal.GTiff, Cutline: cutline, Alpha: true})
+	}
+	if err := warp(bowTie); !errors.Is(err, gdal.ErrInvalidCutline) || !errors.Is(err, gdal.ErrFailed) {
+		t.Errorf("Warp() with a bow tie: error = %v, want ErrInvalidCutline", err)
+	}
+	err = warp(filepath.Join(dir, "missing.geojson"))
+	if !errors.Is(err, gdal.ErrFailed) || errors.Is(err, gdal.ErrInvalidCutline) {
+		t.Errorf("Warp() without the file: error = %v, want ErrFailed only", err)
+	}
 }

@@ -551,7 +551,7 @@ Any request can also return 500, for a GDAL time limit or an unexpected error. E
 
 **The NDVI addresses** ([full rules](docs/GEO-61/GEO-61-ndvi-parcel-design.md#api)):
 
-- `GET` answers `{"available": true, "reason": null, "bands": [1,2,3,4], "red": 3, "nir": 4, "confirm": false}`. `confirm` is true when the user must check the bands. The reasons are `one_band`, `no_nir` and `no_position` (no real position, control points, or a rotated image).
+- `GET` answers `{"available": true, "reason": null, "bands": [1,2,3,4], "red": 3, "nir": 4, "confirm": false}`. `confirm` is true when the user must check the bands. The reasons are `one_band`, `no_nir` and `no_position` (no real position, control points, a rotated image, an image that GDAL cannot convert to the map, or one in degrees that reaches past -180 or 180).
 - The body of `POST` is `{"red": 3, "nir": 4, "outline": [[x, y], ...]}`, in EPSG:3857 metres. The answer has `mean`, `min`, `max` and `stddev` (null without valid pixels), `pixels`, `valid` and `classes` (4 counts).
 - 400: `This parcel is not valid.`, `The outline crosses itself. Draw it again.`, `This parcel is too large. The limit for this image is about N hectares.`, `This parcel is outside the image.` or `This band cannot be used for NDVI.` 422: `NDVI is not available for this image.`
 

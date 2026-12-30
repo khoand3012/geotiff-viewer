@@ -87,7 +87,7 @@ Alpha bands and bands with a colour table are not in the lists. With a click nee
 
 `{"available": true, "reason": null, "bands": [1,2,3,4], "red": 3, "nir": 4, "confirm": false}`
 
-Reasons: `one_band`, `no_nir`, `no_position` (no real position, control points, or a rotated image).
+Reasons: `one_band`, `no_nir`, `no_position` (no real position, control points, a rotated image, an image that GDAL cannot convert to the map, or one in degrees that reaches past -180 or 180).
 
 **`POST /api/images/{id}/ndvi`** with `{"red":3,"nir":4,"outline":[[x,y],…]}` in EPSG:3857 metres. Saves nothing. Answer: `mean`, `min`, `max`, `stddev` (null without valid pixels), `pixels`, `valid`, `classes` (4 counts).
 

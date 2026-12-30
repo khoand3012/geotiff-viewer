@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"geotiff-viewer/internal/domain"
+	"geotiff-viewer/internal/gdal/gdaltest"
 	"geotiff-viewer/internal/raster"
 	"geotiff-viewer/internal/service"
 	"geotiff-viewer/internal/store"
@@ -150,6 +151,42 @@ func TestNDVIRefused(t *testing.T) {
 	a.delete("/api/images/" + img.ID)
 	checkError(t, a.postNDVI(img.ID, good), 404, "Image not found.")
 	checkError(t, a.get("/api/images/"+img.ID+"/ndvi"), 404, "Image not found.")
+	if logged.Len() != 0 {
+		t.Errorf("log = %q, want nothing", logged)
+	}
+}
+
+// Images and outlines that GDAL cannot work with are no server errors.
+func TestNDVIGDALCannot(t *testing.T) {
+	a := newApp(t, 500_000_000)
+	logged := captureLog(t)
+	located := func(srs, west, north, east, south string) string {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "made.tif")
+		gdaltest.Run(t, "gdal_translate", "-q", "-a_srs", srs, "-a_ullr", west, north, east, south,
+			filepath.Join("..", "..", "testdata", "multispectral_4band.tif"), file)
+		content, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return decode[imageAnswer](t, a.upload(t, "made.tif", content), http.StatusCreated).ID
+	}
+
+	for name, id := range map[string]string{
+		"the Moon": located("IAU_2015:30100", "10", "10", "11", "9"),
+		"0 to 360": located("EPSG:4326", "0", "20", "360", "10"),
+	} {
+		got := decode[map[string]any](t, a.get("/api/images/"+id+"/ndvi"), http.StatusOK)
+		if got["available"] != false || got["reason"] != "no_position" {
+			t.Errorf("%s: %v, want no_position", name, got)
+		}
+		checkError(t, a.postNDVI(id, ndviBody(bands34, parcel)), 422, "NDVI is not available for this image.")
+	}
+
+	gap := `[[13468000,1667000],[13469000,1667000],[13469000,1668000],` +
+		`[13468500,1667000.000000001],[13468000,1668000]]`
+	checkError(t, a.postNDVI(a.uploadImage(t).ID, ndviBody(bands34, gap)), 400,
+		"The outline crosses itself. Draw it again.")
 	if logged.Len() != 0 {
 		t.Errorf("log = %q, want nothing", logged)
 	}

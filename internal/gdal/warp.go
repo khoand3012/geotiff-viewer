@@ -2,7 +2,10 @@ package gdal
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strconv"
+	"strings"
 )
 
 // WarpOptions says how to put an image in another coordinate system.
@@ -27,6 +30,9 @@ type WarpOptions struct {
 	// Cutline is a GeoJSON file: outside its outline, the alpha band is 0.
 	Cutline string
 }
+
+// ErrInvalidCutline: GDAL does not accept the outline of WarpOptions.Cutline.
+var ErrInvalidCutline = errors.New("GDAL does not accept the cutline")
 
 // standardOutput is the name that GDAL gives to its standard output.
 const standardOutput = "/vsistdout/"
@@ -95,5 +101,11 @@ func (c Client) warp(ctx context.Context, in Input, dst string, o WarpOptions) (
 	if o.BestOnly {
 		args = append(args, "-to", "ONLY_BEST=YES", "-to", "ALLOW_BALLPARK=NO")
 	}
-	return c.run(ctx, in, "", "gdalwarp", append(args, in.Path, dst)...)
+	out, err := c.run(ctx, in, "", "gdalwarp", append(args, in.Path, dst)...)
+	// Only the message tells this refusal from other failures.
+	if o.Cutline != "" && errors.Is(err, ErrFailed) &&
+		strings.Contains(err.Error(), "ERROR 1: Cutline polygon is invalid:") {
+		err = fmt.Errorf("%w: %w", ErrInvalidCutline, err)
+	}
+	return out, err
 }

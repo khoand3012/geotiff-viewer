@@ -127,6 +127,44 @@ func TestNDVIOneAtATime(t *testing.T) {
 	}
 }
 
+// The choice of the bands takes a place too, and gives it back.
+func TestNDVIChoiceWaitsForAPlace(t *testing.T) {
+	s := newService(t, &fakeRenderer{})
+	for range cap(s.jobs) {
+		s.jobs <- struct{}{}
+	}
+	waitsUntilCancelled(t, func(ctx context.Context) error {
+		_, err := s.NDVIChoice(ctx, ndviImg)
+		return err
+	})
+}
+
+// With one place only: a calculation never holds it while it asks for a second.
+func TestNDVIWithOnePlace(t *testing.T) {
+	var s *Service
+	var held []int // the places that are taken during each call
+	r := &fakeRenderer{
+		ndviChoice: func(string) (domain.NDVIChoice, error) {
+			held = append(held, len(s.jobs))
+			return domain.NDVIChoice{Bands: []int{1, 2}}, nil
+		},
+		ndvi: func(context.Context, string, int, int, domain.Outline) (domain.NDVIResult, error) {
+			held = append(held, len(s.jobs))
+			return domain.NDVIResult{}, nil
+		},
+	}
+	s = newService(t, r)
+	s.jobs = make(chan struct{}, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := s.NDVI(ctx, ndviImg, 1, 2, triangle); err != nil {
+		t.Fatalf("NDVI() error: %v", err)
+	}
+	if !reflect.DeepEqual(held, []int{1, 1}) || len(s.jobs) != 0 {
+		t.Errorf("places during the calls = %v, after them %d, want [1 1] and 0", held, len(s.jobs))
+	}
+}
+
 // A calculation takes a place of the tile commands, and can be cancelled while
 // it waits for one.
 func TestNDVIWaitsForAPlace(t *testing.T) {

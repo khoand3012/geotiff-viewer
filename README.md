@@ -386,6 +386,6 @@ To close the app to the network again, change the line back to `ADDR=127.0.0.1:8
 - NaN ("not a number") values that the file does not declare as NoData appear black, not transparent.
 - Files with complex numbers are rejected.
 - Upload one file at a time.
-- NDVI: cloud counts as bare soil and lowers the score. Not for images with control points, a rotated image, or an image without a real position. One calculation runs at a time. See [the design](docs/GEO-61/GEO-61-ndvi-parcel-design.md#known-limits).
+- NDVI: cloud counts as bare soil and lowers the score. Not for images with control points, a rotated image, an image without a real position, an image that cannot be put on the map (for example of another planet), or an image in degrees that reaches past -180 or 180 (for example with longitudes from 0 to 360). One calculation runs at a time. See [the design](docs/GEO-61/GEO-61-ndvi-parcel-design.md#known-limits).
 - The app needs Chrome 111, Safari 16.4 or Firefox 128, or later. In an older browser, the layout can be wrong.
 - Not included: login, choosing a CRS, a map of all images at once, renaming, groups, saved projects, several uploads at once, satellite or offline basemaps, editing, analysis other than the NDVI of a parcel, saved parcels, search, and formats other than GeoTIFF and TIFF.

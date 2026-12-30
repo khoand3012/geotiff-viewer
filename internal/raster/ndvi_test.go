@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,6 +199,45 @@ func TestNDVIAlphaBand(t *testing.T) {
 	}
 }
 
+// Masked pixels are inside, and have no data.
+func TestNDVIInternalMask(t *testing.T) {
+	// Band 3 becomes the mask: 0 in the first column.
+	three := small(t, 3, func(band, col, row int) uint16 {
+		switch {
+		case band < 3:
+			return slope(band, col, row)
+		case col == 0:
+			return 0
+		}
+		return 255
+	})
+	src := filepath.Join(t.TempDir(), "masked.tif")
+	gdaltest.Run(t, "gdal_translate", "-q", "--config", "GDAL_TIFF_INTERNAL_MASK", "YES",
+		"-b", "1", "-b", "2", "-mask", "3", three, src)
+	if info := string(gdaltest.Run(t, "gdalinfo", src)); !strings.Contains(info, "PER_DATASET") {
+		t.Fatalf("no mask: %s", info)
+	}
+	if _, err := os.Stat(src + ".msk"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the mask is not inside the file: %v", err)
+	}
+	checkCounts(t, ndviOf(t, src, 1, 2, box(0.25, 0.25, 3.75, 3.75)), 16, 12, meanOfSlope(1, 3, 0, 3))
+}
+
+// Outline.Check accepts a corner that is 1 nanometre from another side. In the
+// pixels of this image, it is on the other side of it.
+var nanometreGap = domain.Outline{{X: 13468000, Y: 1667000}, {X: 13469000, Y: 1667000},
+	{X: 13469000, Y: 1668000}, {X: 13468500, Y: 1667000.000000001}, {X: 13468000, Y: 1668000}}
+
+func TestNDVICutlineRefused(t *testing.T) {
+	if err := nanometreGap.Check(); err != nil {
+		t.Fatalf("Check() = %v", err)
+	}
+	_, err := testRenderer.NDVI(context.Background(), testdata("multispectral_4band.tif"), 3, 4, nanometreGap)
+	if !errors.Is(err, domain.ErrCrosses) {
+		t.Errorf("NDVI() error = %v, want ErrCrosses", err)
+	}
+}
+
 func TestNDVISmallerThanAPixel(t *testing.T) {
 	got := ndviOf(t, small(t, 2, slope), 1, 2, box(1.1, 1.1, 1.3, 1.3))
 	if got != (domain.NDVIResult{}) {
@@ -264,6 +304,12 @@ func TestNDVIChoice(t *testing.T) {
 	points := located4("-a_srs", "EPSG:4326", "-gcp", "0", "0", "121", "15", "-gcp", "480", "0", "121.05", "15",
 		"-gcp", "0", "480", "121", "14.95")
 	rotated := located4("-a_gt", "282610", "10", "1", "1639400", "1", "-10")
+	// Another planet: GDAL cannot convert it to the map.
+	moon := located4("-a_srs", "IAU_2015:30100", "-a_ullr", "10", "10", "11", "9")
+	// Longitudes in degrees, from the west edge to the east edge.
+	degrees := func(west, east string) string {
+		return located4("-a_srs", "EPSG:4326", "-a_ullr", west, "20", east, "10")
+	}
 	available := domain.NDVIChoice{Bands: []int{1, 2, 3, 4}, Red: 3, NIR: 4}
 	noPosition := domain.NDVIChoice{Reason: domain.ReasonNoPosition}
 	for name, tt := range map[string]struct {
@@ -275,9 +321,16 @@ func TestNDVIChoice(t *testing.T) {
 		"no CRS":          {noCRS, noPosition},
 		"control points":  {points, noPosition},
 		"rotated":         {rotated, noPosition},
-		"RGB":             {testdata("scene_c_utm.tif"), domain.NDVIChoice{Reason: domain.ReasonNoNIR}},
-		"one band":        {located4("-b", "1"), domain.NDVIChoice{Reason: domain.ReasonOneBand}},
-		"RGB without CRS": {testdata("scene_a_no_crs.tif"), domain.NDVIChoice{Reason: domain.ReasonNoNIR}},
+		"the Moon":        {moon, noPosition},
+		"0 to 360":        {degrees("0", "360"), noPosition},
+		"past 180 east":   {degrees("170", "190"), noPosition},
+		"past 180 west":   {degrees("-190", "-170"), noPosition},
+		"the whole world": {degrees("-180", "180"), available},
+		// As rounding can leave it.
+		"the world, rounded": {degrees("-180.0000001", "180.0000001"), available},
+		"RGB":                {testdata("scene_c_utm.tif"), domain.NDVIChoice{Reason: domain.ReasonNoNIR}},
+		"one band":           {located4("-b", "1"), domain.NDVIChoice{Reason: domain.ReasonOneBand}},
+		"RGB without CRS":    {testdata("scene_a_no_crs.tif"), domain.NDVIChoice{Reason: domain.ReasonNoNIR}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := testRenderer.NDVIChoice(context.Background(), tt.src)
