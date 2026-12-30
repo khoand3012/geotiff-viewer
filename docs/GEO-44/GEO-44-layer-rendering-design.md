@@ -147,6 +147,8 @@ Opacity is `setOpacity` of the OpenLayers layer. The other four are one SVG filt
 
 **Tested** on 30 December 2026 on a small page in Microsoft Edge, with contrast 20, brightness 10, gamma 1.5 and saturation 50: three colours, also at half opacity, were at most 2 of 255 away from the calculation. The transparent parts stayed transparent.
 
+**Tested in the built app** on the same day, in Edge, with six colours of a colour image and of a colour ramp with 5 classes: at most 1 of 255 away for each slider alone, and at most 2.5 for all five together. With the start values again, the pixels were the same as before. The NoData hole of an elevation file and the basemap did not change.
+
 **Speed**, measured on 30 December 2026 with three layers over the vector basemap, 1600 × 1015 pixels: a median of 16.7 ms between two frames, with and without filters.
 
 **Browsers:** the filter was tested in Chromium only (Edge and the browser pane). Firefox and Safari were not tested.
@@ -191,7 +193,7 @@ OpenLayers draws neighbouring layers with the same class name into one canvas. A
 - [x] A change of only "Layer rendering" sends no request and loads no tile.
 - [x] Each slider changes only its own layer, with every type.
 - [x] With the start values, a layer has the same pixels as before.
-- [ ] Transparent parts stay transparent.
+- [x] Transparent parts stay transparent.
 - [x] The colours of the legend agree with the map, apart from the opacity.
 - [x] "Reset" works at once. It asks first if the image is changed.
 - [x] "←" and Escape ask first if there is a change that is not applied.
