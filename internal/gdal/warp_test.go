@@ -77,3 +77,11 @@ func TestWarp(t *testing.T) {
 		t.Errorf("size %v, %d bands", got.Size, len(got.Bands))
 	}
 }
+
+func TestWarpCutlineArgs(t *testing.T) {
+	c := record(t, func(ctx context.Context, client gdal.Client) error {
+		return client.Warp(ctx, gdal.Input{Path: "a.tif"}, "b.tif",
+			gdal.WarpOptions{Cutline: "o.geojson", Alpha: true})
+	})
+	checkArgs(t, c, "gdalwarp", "-q -cutline o.geojson -dstalpha a.tif b.tif")
+}

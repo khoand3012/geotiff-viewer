@@ -42,6 +42,8 @@ type Renderer interface {
 	// when the folder is there.
 	PrepareDisplay(ctx context.Context, src, dir string, d domain.Display) error
 	DisplayTile(ctx context.Context, dir string, p domain.Placement, d domain.Display, z, x, y int, dst string) error
+	NDVIChoice(ctx context.Context, src string) (domain.NDVIChoice, error)
+	NDVI(ctx context.Context, src string, red, nir int, o domain.Outline) (domain.NDVIResult, error)
 }
 
 // Config holds the settings of the service.

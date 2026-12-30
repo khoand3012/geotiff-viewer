@@ -73,6 +73,10 @@ type fakeRenderer struct {
 	prepareDisplay func(ctx context.Context, src, dir string, d domain.Display) error
 	displayTile    func(ctx context.Context, dir string, d domain.Display, dst string) error
 
+	// ndviChoice answers NDVIChoice. Without it, bands 1 to 3 can be used.
+	ndviChoice func(src string) (domain.NDVIChoice, error)
+	ndvi       func(ctx context.Context, src string, red, nir int, o domain.Outline) (domain.NDVIResult, error)
+
 	mu       sync.Mutex
 	calls    int // of Region, Tile and DisplayTile
 	prepared int // calls of PrepareDisplay
@@ -140,6 +144,17 @@ func (f *fakeRenderer) DisplayTile(ctx context.Context, dir string, _ domain.Pla
 	_, _, _ int, dst string) error {
 	f.count()
 	return f.displayTile(ctx, dir, d, dst)
+}
+
+func (f *fakeRenderer) NDVIChoice(_ context.Context, src string) (domain.NDVIChoice, error) {
+	if f.ndviChoice == nil {
+		return domain.NDVIChoice{Bands: []int{1, 2, 3}}, nil
+	}
+	return f.ndviChoice(src)
+}
+
+func (f *fakeRenderer) NDVI(ctx context.Context, src string, red, nir int, o domain.Outline) (domain.NDVIResult, error) {
+	return f.ndvi(ctx, src, red, nir, o)
 }
 
 func text(s string) *string { return &s }

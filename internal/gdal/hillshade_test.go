@@ -31,3 +31,14 @@ func TestTranslateGrayArgs(t *testing.T) {
 	})
 	checkArgs(t, c, "gdal_translate", "-q -colorinterp gray a.tif b.vrt")
 }
+
+func TestTranslateGrayBandsArgs(t *testing.T) {
+	c := record(t, func(ctx context.Context, client gdal.Client) error {
+		return client.Translate(ctx, gdal.Input{Path: "a.tif"}, "b.tif", gdal.TranslateOptions{
+			Bands: []gdal.Band{{Number: 3}, {Number: 4}, {Number: 3, Mask: true}, {Number: 4, Mask: true}},
+			Gray:  true,
+		})
+	})
+	checkArgs(t, c, "gdal_translate",
+		"-q -b 3 -b 4 -b mask,3 -b mask,4 -colorinterp gray,gray,gray,gray a.tif b.tif")
+}

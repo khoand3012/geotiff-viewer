@@ -24,6 +24,8 @@ type WarpOptions struct {
 	// Exact converts each position. Else GDAL may miss it by 0.125 pixel to save
 	// time, differently for each extent.
 	Exact bool
+	// Cutline is a GeoJSON file: outside its outline, the alpha band is 0.
+	Cutline string
 }
 
 // standardOutput is the name that GDAL gives to its standard output.
@@ -59,6 +61,9 @@ func (c Client) warp(ctx context.Context, in Input, dst string, o WarpOptions) (
 	}
 	if o.Exact {
 		args = append(args, "-et", "0")
+	}
+	if o.Cutline != "" {
+		args = append(args, "-cutline", o.Cutline)
 	}
 	if o.To != "" {
 		args = append(args, "-t_srs", string(o.To))

@@ -16,14 +16,19 @@ type Point struct{ X, Y float64 }
 type TransformOptions struct {
 	To            CRS
 	ControlPoints bool // as in WarpOptions
+	Inverse       bool // from positions in To to pixels
 }
 
 // ErrNotConverted: GDAL gave no usable result for one of the points.
 var ErrNotConverted = errors.New("GDAL cannot convert these points")
 
-// Transform converts pixel positions of the image to positions in a CRS.
+// Transform converts pixel positions of the image to positions in a CRS, or, with
+// Inverse, the other way.
 func (c Client) Transform(ctx context.Context, in Input, points []Point, o TransformOptions) ([]Point, error) {
 	var args []string
+	if o.Inverse {
+		args = append(args, "-i")
+	}
 	if o.To != "" {
 		args = append(args, "-t_srs", string(o.To))
 	}

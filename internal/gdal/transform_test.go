@@ -84,3 +84,12 @@ func TestParsePoints(t *testing.T) {
 		}
 	}
 }
+
+func TestTransformInverseArgs(t *testing.T) {
+	c := record(t, func(ctx context.Context, client gdal.Client) error {
+		_, err := client.Transform(ctx, gdal.Input{Path: "src"}, nil,
+			gdal.TransformOptions{To: gdal.WebMercator, Inverse: true})
+		return err
+	})
+	checkArgs(t, c, "gdaltransform", "-i -t_srs EPSG:3857 -output_xy src")
+}

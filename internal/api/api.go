@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"maps"
 	"mime"
@@ -25,6 +26,12 @@ const (
 	msgTimeout       = "The image took too long to process."
 	msgNoValues      = "This band has no values."
 	msgDisplay       = "These display settings are not valid."
+	msgParcel        = "This parcel is not valid."
+	msgCrosses       = "The outline crosses itself. Draw it again."
+	msgTooLarge      = "This parcel is too large. The limit for this image is about %d hectares."
+	msgOutsideParcel = "This parcel is outside the image."
+	msgNDVIBand      = "This band cannot be used for NDVI."
+	msgNoNDVI        = "NDVI is not available for this image."
 )
 
 // Config holds the settings of the API.
@@ -58,6 +65,8 @@ func New(svc *service.Service, cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/images/{id}/bands/{band}", h.band)
 	mux.HandleFunc("GET /api/images/{id}/display", h.display)
 	mux.HandleFunc("GET /api/images/{id}/tiles/{z}/{x}/{y}", h.tile)
+	mux.HandleFunc("GET /api/images/{id}/ndvi", h.ndviChoice)
+	mux.HandleFunc("POST /api/images/{id}/ndvi", h.ndvi)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, msgNotFound)
 	})
@@ -207,6 +216,7 @@ func internalError(w http.ResponseWriter, err error) {
 
 // failure writes the response for an error of the service about one image.
 func failure(w http.ResponseWriter, err error) {
+	var tooLarge domain.TooLargeError
 	switch {
 	case errors.Is(err, context.Canceled):
 		// The browser cancelled the request, so nobody waits for an answer.
@@ -222,6 +232,18 @@ func failure(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, msgNoValues)
 	case errors.Is(err, service.ErrNoTile):
 		writeError(w, http.StatusNotFound, msgNoTile)
+	case errors.Is(err, domain.ErrOutline):
+		writeError(w, http.StatusBadRequest, msgParcel)
+	case errors.Is(err, domain.ErrCrosses):
+		writeError(w, http.StatusBadRequest, msgCrosses)
+	case errors.As(err, &tooLarge):
+		writeError(w, http.StatusBadRequest, fmt.Sprintf(msgTooLarge, tooLarge.Hectares))
+	case errors.Is(err, domain.ErrOutsideParcel):
+		writeError(w, http.StatusBadRequest, msgOutsideParcel)
+	case errors.Is(err, domain.ErrNDVIBand):
+		writeError(w, http.StatusBadRequest, msgNDVIBand)
+	case errors.Is(err, domain.ErrNoNDVI):
+		writeError(w, http.StatusUnprocessableEntity, msgNoNDVI)
 	case errors.Is(err, domain.ErrTimeout):
 		log.Printf("api: %v", err)
 		writeError(w, http.StatusInternalServerError, msgTimeout)

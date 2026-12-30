@@ -158,14 +158,14 @@ The limit in hectares is `MostNDVIPixels` × the ground area of one pixel. Its s
 
 The first one also has: standard deviation 0.6148239386, min −0.994012, max 0.972077, classes 4668, 44, 4, 12995. The corners here are rounded to a millimetre. If a count differs because of that, stop and report it: do not change the expected number.
 
-- [ ] **Step 1: Failing tests of `domain`:** `Check` for 2 and 1,001 corners, NaN, a point outside the world, a line without an area, a bow tie, a shape that touches itself, a concave shape (good), and both directions (good). `ChooseNDVIBands` for every row of the design's band table, and for alpha, colour table, `NIR` as a colour tag, names such as `B04`, and grey plus alpha. `NDVI` for masks, NaN, infinite, negative, 0 + 0, each class limit exactly, none valid and none inside.
-- [ ] **Step 2: Implement, run:** `docker compose -f compose.test.yaml run --rm --build go go test -count=1 ./internal/domain`. PASS.
-- [ ] **Step 3: Failing tests of `gdal`:** the arguments of the three options, and that `Gray` with one band is unchanged. Implement, run: PASS.
-- [ ] **Step 4: Failing tests of `raster`:** the three known results; NoData in only one band; an alpha band; a window past each of the four edges; too large; outside; another continent; one smaller than a pixel (`Pixels` is 0); control points, no CRS and rotation give `no_position`; no file is left in the temporary folder.
-- [ ] **Step 5: Implement, run:** PASS. `commands.golden` has no change.
-- [ ] **Step 6: Failing tests of `service`:** a band that is not there is `ErrNoBand`; the same band twice or a band that is not usable is `ErrNDVIBand`; an image without NDVI is `ErrNoNDVI`; one calculation at a time, a second one waits and can be cancelled; places are given back after a failure. Add both methods to `Renderer` and to `fakeRenderer`. Implement, run: PASS.
-- [ ] **Step 7: Failing tests of `api`:** both answers; every status and message of the design; a body that is not JSON, too long (over 100 KB) or has text after the JSON is 400 `This parcel is not valid.`; a hidden image is 404; over a real HTTP connection, a client that goes away cancels the context of the calculation. The body is read to its end before the calculation, because Go notices a closed connection only then.
-- [ ] **Step 8: Implement. Run all Go checks. Commit:** `feat: the NDVI of an outline`
+- [x] **Step 1: Failing tests of `domain`:** `Check` for 2 and 1,001 corners, NaN, a point outside the world, a line without an area, a bow tie, a shape that touches itself, a concave shape (good), and both directions (good). `ChooseNDVIBands` for every row of the design's band table, and for alpha, colour table, `NIR` as a colour tag, names such as `B04`, and grey plus alpha. `NDVI` for masks, NaN, infinite, negative, 0 + 0, each class limit exactly, none valid and none inside.
+- [x] **Step 2: Implement, run:** `docker compose -f compose.test.yaml run --rm --build go go test -count=1 ./internal/domain`. PASS.
+- [x] **Step 3: Failing tests of `gdal`:** the arguments of the three options, and that `Gray` with one band is unchanged. Implement, run: PASS.
+- [x] **Step 4: Failing tests of `raster`:** the three known results; NoData in only one band; an alpha band; a window past each of the four edges; too large; outside; another continent; one smaller than a pixel (`Pixels` is 0); control points, no CRS and rotation give `no_position`; no file is left in the temporary folder.
+- [x] **Step 5: Implement, run:** PASS. `commands.golden` has no change.
+- [x] **Step 6: Failing tests of `service`:** a band that is not there is `ErrNoBand`; the same band twice or a band that is not usable is `ErrNDVIBand`; an image without NDVI is `ErrNoNDVI`; one calculation at a time, a second one waits and can be cancelled; places are given back after a failure. Add both methods to `Renderer` and to `fakeRenderer`. Implement, run: PASS.
+- [x] **Step 7: Failing tests of `api`:** both answers; every status and message of the design; a body that is not JSON, too long (over 100 KB) or has text after the JSON is 400 `This parcel is not valid.`; a hidden image is 404; over a real HTTP connection, a client that goes away cancels the context of the calculation. The body is read to its end before the calculation, because Go notices a closed connection only then.
+- [x] **Step 8: Implement. Run all Go checks. Commit:** `feat: the NDVI of an outline`
 
 ### Task 3 (GEO-64): Draw outlines on the map
 
