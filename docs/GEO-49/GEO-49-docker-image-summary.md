@@ -58,4 +58,3 @@ The reviews found two important faults, which are fixed: an `ADDR` without an ad
 - Proposed ticket: `make backup` and `make restore`, or a script. The commands in the README are long.
 - `CLAUDE.md` still names the plan of GEO-1 for the build and test commands. The owner decides about the change.
 - The licence of Docker Desktop has conditions for companies. The owner checks them.
-- After the merge: close GEO-40 and GEO-43 as obsolete.

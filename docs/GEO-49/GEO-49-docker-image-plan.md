@@ -141,4 +141,4 @@ volumes: { data: { name: "${DATA_VOLUME:-geotiff-viewer-data}" } }
 - [x] **Step 2: Commit:** `docs: describe the app in Docker`
 - [x] **Step 3: Browser check and times,** by the session that leads the work.
 - [x] **Step 4: Last review, fixes and summary,** as in the skill, part 4.
-- [ ] **Step 5: After the merge,** close GEO-40 and GEO-43 as obsolete, with a comment that names GEO-49.
+- [x] **Step 5: After the merge,** close GEO-40 and GEO-43 as obsolete, with a comment that names GEO-49.
