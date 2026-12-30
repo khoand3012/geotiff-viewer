@@ -1,3 +1,14 @@
-# Send nothing of the project to Docker: no stage copies from it. data/ is large
-# and .env is private.
+# Send Docker only what the stages copy. data/ is large and .env is private.
 *
+!cmd
+!internal
+!go.mod
+!go.sum
+!web/index.html
+!web/package.json
+!web/package-lock.json
+!web/src
+!web/tsconfig.json
+!web/tsconfig.app.json
+!web/tsconfig.node.json
+!web/vite.config.ts

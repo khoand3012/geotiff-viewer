@@ -287,7 +287,11 @@ func TestExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := slices.Sorted(maps.Keys(values)), slices.Sorted(slices.Values(names)); !slices.Equal(got, want) {
+	// The Dockerfile sets DATA_DIR and WEB_DIR, so the example does not have them.
+	want := slices.DeleteFunc(slices.Sorted(slices.Values(names)), func(name string) bool {
+		return name == "DATA_DIR" || name == "WEB_DIR"
+	})
+	if got := slices.Sorted(maps.Keys(values)); !slices.Equal(got, want) {
 		t.Errorf("names = %v, want %v", got, want)
 	}
 	if got := load(t, example); got != defaults {

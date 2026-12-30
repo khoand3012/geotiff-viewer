@@ -90,9 +90,9 @@ All are under the epic GEO-49.
 
 **Interfaces:** environment of the stage `app`: `ADDR=0.0.0.0:8080`, `DATA_DIR=/data`, `WEB_DIR=/app/web`. Working folder `/app`. The server reads `/app/.env`, and the environment wins over it.
 
-- [ ] **Step 1:** `.dockerignore`: ignore everything (`*`), then allow only what the stages copy. Check with a file `data/x` and a `.env` in the temporary copy that they are not in the build.
-- [ ] **Step 2:** Stage `web`: `npm ci` from the two package files first, then the source and `npm run build`. Stage `build`: `go mod download` first, then `go build -trimpath ./cmd/server`. Stage `app`: the server, `/app/web`, and `/data` that belongs to the user 10001. `USER 10001:10001`.
-- [ ] **Step 3:** `compose.yaml` (`name: geotiff-viewer`, service `viewer`):
+- [x] **Step 1:** `.dockerignore`: ignore everything (`*`), then allow only what the stages copy. Check with a file `data/x` and a `.env` in the temporary copy that they are not in the build.
+- [x] **Step 2:** Stage `web`: `npm ci` from the two package files first, then the source and `npm run build`. Stage `build`: `go mod download` first, then `go build -trimpath ./cmd/server`. Stage `app`: the server, `/app/web`, and `/data` that belongs to the user 10001. `USER 10001:10001`.
+- [x] **Step 3:** `compose.yaml` (`name: geotiff-viewer`, service `viewer`):
 
 ```yaml
 ports: ["${ADDR:?Copy .env.example to .env first}:8080"]
@@ -106,10 +106,10 @@ volumes: { data: { name: "${DATA_VOLUME:-geotiff-viewer-data}" } }
 ```
 
   `DATA_VOLUME` is only for tests and is not described in `.env.example`: the server would refuse it there. No `restart`.
-- [ ] **Step 4:** `.env.example`: remove `DATA_DIR` and `WEB_DIR`. Say that the file is needed, and that `ADDR` is the address on this computer. `Makefile`: `start` is `docker compose up --build`. `client` stays.
-- [ ] **Step 5:** Check in the temporary copy, and put the output in the report: each criterion of the ticket; `docker port` shows `127.0.0.1`; `id` in the container; upload, `/map`, one tile, `/display`, and a download with the same checksum; `docker compose down`, then `up`, and the image is there; an `.env` with `DATA_DIR=data`.
-- [ ] **Step 6:** Check that the large image fits: Docker's own limits for an upload of 334 MB and the temporary folder. The session that leads the work runs the test with the real file.
-- [ ] **Step 7:** Run the Go checks. **Commit:** `feat: run the app in Docker`
+- [x] **Step 4:** `.env.example`: remove `DATA_DIR` and `WEB_DIR`. Say that the file is needed, and that `ADDR` is the address on this computer. `Makefile`: `start` is `docker compose up --build`. `client` stays.
+- [x] **Step 5:** Check in the temporary copy, and put the output in the report: each criterion of the ticket; `docker port` shows `127.0.0.1`; `id` in the container; upload, `/map`, one tile, `/display`, and a download with the same checksum; `docker compose down`, then `up`, and the image is there; an `.env` with `DATA_DIR=data`.
+- [x] **Step 6:** Check that the large image fits: Docker's own limits for an upload of 334 MB and the temporary folder. The session that leads the work runs the test with the real file.
+- [x] **Step 7:** Run the Go checks. **Commit:** `feat: run the app in Docker`
 
 ### Task 3 (GEO-52): Copy the existing images into the Docker volume
 
