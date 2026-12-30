@@ -77,6 +77,8 @@ Each has a form without Make in the README, for example `docker compose up --bui
 3. We compare the number and the size of the files, and open some images.
 4. `data/` stays as it is. The owner deletes it later, or not.
 
+The copy is done **one time only**, by hand. The app never looks for `data/` when it starts (decided by the owner on 30 December 2026).
+
 This needs a separate yes from the owner when the image is ready. Until then, all tests use a volume of their own with synthetic images.
 
 ## Changes in the code

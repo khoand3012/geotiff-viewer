@@ -115,13 +115,14 @@ volumes: { data: { name: "${DATA_VOLUME:-geotiff-viewer-data}" } }
 
 > **Ticket (Task).** The images of today are in the Windows folder `data/` (5.6 GB). They must be in the volume.
 > **Acceptance criteria**
-> - One documented command copies a data folder into the volume. It only reads the folder.
+> - The copy is done one time only, with a separate command that is run by hand. It only reads the folder.
+> - The start of the app never looks for `data/`. The Dockerfile, `compose.yaml`, the Makefile and the server have no code for the copy.
 > - It stops with a message if the volume already has a database. It changes nothing then.
 > - After the copy, the files have the same number and the same sizes, and belong to the user of the server.
 > - A second documented command makes a backup of the volume into a folder of the computer.
 > - It was tried with synthetic images first. **The copy of the real `data/` is done only after the owner said yes and stopped the server.**
 
-- [ ] **Step 1:** Write both commands for the README. They use the GDAL image, which is on the computer already. The data folder is read-only. The copy goes to a temporary name in the volume first, so that a copy that stopped halfway is not taken for a finished one.
+- [ ] **Step 1:** Write the backup command for the README, and the one-time copy command for `docs/GEO-49/GEO-52/GEO-52-docker-image-copy-data.md`, not for the README. They use the GDAL image, which is on the computer already. The data folder is read-only. The copy goes to a temporary name in the volume first, so that a copy that stopped halfway is not taken for a finished one.
 - [ ] **Step 2:** Try it with a data folder that the Windows server of `main` made from the files in `testdata`: list, map, display, tiles and download give the same answers from both. Try a volume with data, and a copy that is stopped halfway.
 - [ ] **Step 3:** **Commit:** `docs: how to copy and back up the images`
 - [ ] **Step 4:** By the session that leads the work, after the owner's yes: copy, compare the number and the sizes of the files, and open some images.
