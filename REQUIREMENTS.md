@@ -82,7 +82,7 @@ If sources disagree, the code wins, then this document, then the research report
 
 | Topic | Decision | Reason |
 | --- | --- | --- |
-| Method | The server makes the tiles with GDAL. The settings are in the tile address. A change shows after the control is released. No WebGL | Chosen by the project owner |
+| Method | The server makes the tiles with GDAL. The settings are in the tile address. A change shows after "Apply", see 30 December below. No WebGL | Chosen by the project owner |
 | Saving | Only for the open layer. Lost when the viewer closes. The thumbnail, the plain picture and other users see no change | Chosen by the project owner |
 | Scope | Bands and range, colour ramp and classes, colours for codes, hillshade | Chosen by the project owner |
 | Colours for one band | A lookup table in the VRT, not `gdaldem color-relief` | `color-relief` loses masks that are not NoData. The lookup table keeps the mask |
@@ -104,6 +104,23 @@ Known limits of the display settings (more in [the design](docs/GEO-32/GEO-32-di
 - "Colour" takes the mask of its first band only.
 - A band with more than 98% of one value has one flat colour with 2–98%, in Grey and in a colour ramp. Min–max shows its other values.
 
+**Decided on 30 December 2026** ("Apply" and the layer rendering). The full rules are in [the layer rendering design](docs/GEO-44/GEO-44-layer-rendering-design.md). It is built.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Apply | The display panel changes the map only with "Apply" and "Reset". This replaces "after the control is released" of 29 December | A user who changes several settings waits once, and sees no picture in between |
+| Layer rendering | Each layer has sliders for opacity, brightness, contrast, gamma and saturation | The user adjusts how a finished layer looks |
+| Method of the sliders | A filter of the browser for each layer, and the opacity of OpenLayers. No WebGL, no new tiles | Chosen by the project owner |
+| Reset and going back | "Reset" asks first if the image is changed. "←" and Escape ask first if there is a change that is not applied | Chosen by the project owner |
+| The questions | A question window of our own, not the window of the browser | Chosen by the project owner |
+
+Known limits of the layer rendering (more in [the design](docs/GEO-44/GEO-44-layer-rendering-design.md#known-limits)):
+
+- The sliders work on the finished 8-bit colours. They cannot bring back detail that the range cut off.
+- The sliders are not live while they move.
+- After "Apply" of both sections, the new filter and opacity can show for a moment on the old tiles, until the new ones are here.
+- Tested in Chromium only, not in Firefox or Safari.
+
 **Assumptions, used unless the project owner changes them:**
 
 | Question | Assumption |
@@ -124,9 +141,10 @@ Known limits of the display settings (more in [the design](docs/GEO-32/GEO-32-di
 | Delete button that hides an image | | |
 | Zoom and pan to full detail | | |
 | An image with a position on a world map | | A map of all images at once, choosing a CRS, satellite or offline basemaps |
-| Several images as layers on one map | | Opacity, renaming, groups, saved projects |
+| Several images as layers on one map | | Renaming, groups, saved projects |
 | Upload, download and delete in the viewer | | |
-| The user chooses how the values of a layer become colours: bands, range, ramp, classes, codes, hillshade | | Saved or shared display settings, own colour ramps, gamma, calculations between bands |
+| The user chooses how the values of a layer become colours: bands, range, ramp, classes, codes, hillshade | | Saved or shared display settings, own colour ramps, calculations between bands |
+| Each layer has its own opacity, brightness, contrast, gamma and saturation | | A live preview of the sliders, blend modes |
 
 ## 4. User stories
 
@@ -251,7 +269,7 @@ A failed upload, download or delete shows a toast at the bottom right of the scr
 As a user, I want to choose how the values of an image become colours, so that I can see what is in the data.
 
 - [x] A layer starts with "Automatic" and looks as before.
-- [x] I can choose the type, bands and range of a layer, and the map shows them after I release the control.
+- [x] I can choose the type, bands and range of a layer, and the map shows them after I click "Apply".
 - [x] I can show one band with a colour ramp, smooth or in classes, and the legend agrees with the map.
 - [x] I can give each code its own colour, and no other colours appear on the map.
 - [x] I can show elevation as hillshade, with no visible tile borders.
@@ -259,14 +277,18 @@ As a user, I want to choose how the values of an image become colours, so that I
 - [x] One setting has the same colours in all tiles and at all zooms. (Zoomed-out tiles of a smooth ramp mix colours.)
 - [x] The thumbnail, other users and the plain picture do not change.
 - [x] A wrong setting or a failure gives one clear message, and the map keeps the old display.
+- [x] I can adjust the opacity, brightness, contrast, gamma and saturation of a layer, with every type. The legend has the same colour changes, without the opacity.
+- [x] The map changes only when I click "Apply" or "Reset".
+- [x] The page asks before it drops something: "Reset" on a changed image, and "←" or Escape with a change that is not applied.
 
 In the tab Layers:
 
-- Each row has the button "Display", and its menu has the entry "Display". Both are disabled for a layer that is not on the map. They open a panel in place of the list. "←" and Escape go back, and the viewer stays open.
-- The types are "Automatic", "Colour" (for 2 bands or more), "Grey", "Colour ramp", "Codes" and "Hillshade". "Reset" goes back to "Automatic".
+- Each row has the button "Display", and its menu has the entry "Display". Both are disabled for a layer that is not on the map. They open a panel in place of the list. "←" and Escape go back, and the viewer stays open. With a change that is not applied, they first ask `Discard the changes that are not applied?`
+- The panel has the sections "Band rendering", with the type and its settings, and "Layer rendering", with the five sliders. "Apply" and "Reset" stay at its bottom.
+- The types are "Automatic", "Colour" (for 2 bands or more), "Grey", "Colour ramp", "Codes" and "Hillshade". "Reset" goes back to "Automatic" and to the start values of the sliders, without "Apply". If the image is changed, or a change is loading, it first asks `Reset the display of this layer?`
 - Grey, colour ramp and codes have a legend below the row.
-- A change goes on the map even when the panel is closed. A failure is then shown in the row of the layer.
-- The messages are those of [the design](docs/GEO-32/GEO-32-display-settings-design.md).
+- An applied change goes on the map even when the panel is closed. A failure is then shown in the row of the layer.
+- The messages are those of [the design](docs/GEO-32/GEO-32-display-settings-design.md) and the two questions above.
 
 ## 5. How to display the image
 
@@ -308,6 +330,18 @@ The rules above are the type "Automatic". The user can choose another type for a
 - **Numbers of a band:** NoData, masked pixels, NaN and infinite values are left out. Min, max, mean and SD are from all pixels. 2–98%, quantiles and the list of codes are from the small version, at most 2048 pixels, so they are estimates for large images.
 - **Transparency:** as in rule 3, in every type.
 
+**Layer rendering** changes the finished colours of a layer in the browser, with every type:
+
+| Slider | From, to | Start | Effect |
+| --- | --- | --- | --- |
+| Opacity | 0% to 100% | 100% | Lower layers and the basemap show through |
+| Brightness | −100 to 100 | 0 | Adds the same amount to all colours |
+| Contrast | −100 to 100 | 0 | Moves the colours away from middle grey, or to it |
+| Gamma | 0.1 to 3.0 | 1.0 | Above 1, the dark parts become lighter |
+| Saturation | −100 to 100 | 0 | −100 has no colour, 100 has double |
+
+With the start values, a layer has no filter and opacity 1. The formulas are in [the design](docs/GEO-44/GEO-44-layer-rendering-design.md#the-filter).
+
 ## 6. Proposed design
 
 | Part | Choice | Why |
@@ -326,6 +360,7 @@ The rules above are the type "Automatic". The user can choose another type for a
 | Map tiles | `gdalwarp`, and `gdaltransform` to check the position | Reprojects to Web Mercator |
 | Colours of a display | A lookup table in a VRT | Keeps the mask of the file |
 | Hillshade | `gdaldem hillshade` | GDAL's own method |
+| Layer rendering | An SVG filter of the browser, and the opacity of OpenLayers | No WebGL and no new tiles |
 | Image details | SQLite, with the `modernc.org/sqlite` driver | No server to set up, and no C compiler needed. Can move to PostgreSQL later |
 | Files | A local `data/` folder, not in Git | Simple. Can move to object storage later |
 

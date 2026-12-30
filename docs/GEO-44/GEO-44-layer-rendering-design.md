@@ -1,6 +1,6 @@
 # Apply button and layer rendering: design
 
-Status: **Approved** by the owner, 30 December 2026, with changes to "Reset" and to going back. Epic: GEO-44. It changes [the display settings of GEO-32](../GEO-32/GEO-32-display-settings-design.md).
+Status: **Built**, 30 December 2026. Approved by the owner on the same day, with changes to "Reset" and to going back. Epic: GEO-44. It changes [the display settings of GEO-32](../GEO-32/GEO-32-display-settings-design.md).
 
 ## Intent
 
@@ -81,9 +81,10 @@ Both sections are always open and have a heading. "Layer rendering" works with e
 - The controls change only the panel. "Apply" sends both sections together.
 - "Apply" can be used when the panel differs from the map, or from the change that is loading, and no number is wrong. A number that is still being typed counts: one click on "Apply" is enough.
 - When it cannot be used, it keeps the keyboard focus (`aria-disabled`, not `disabled`).
-- **Only "Layer rendering" changed:** the map changes at once. No request is sent.
+- **Only "Layer rendering" changed:** the map changes at once. No request is sent. The same holds when only hidden code colours or a hidden light changed. Both hold only while nothing is loading.
+- **Chosen code colours and light that the shown type hides** count as not applied.
 - **"Band rendering" changed:** the panel shows `Loading…`, and the map keeps the whole old display until the answer. Then both sections change.
-- A new "Apply" replaces the change that is loading.
+- A new "Apply" replaces the change that is loading. It sends the full change and its request, also when only "Layer rendering" is another one.
 - **After a failure**, the controls keep the choices, and "Apply" tries again.
 
 ### Reset
@@ -97,6 +98,7 @@ Both sections are always open and have a heading. "Layer rendering" works with e
 - "←" and Escape close the panel at once when the panel has no change that is not applied. A change that is loading is applied already.
 - Else they ask first: `Discard the changes that are not applied?` "Discard" closes the panel and drops them. "Cancel" keeps the panel and all choices.
 - A number that is still being typed counts as a change, also a wrong one.
+- A text that is no number goes back when its field is left, as in GEO-32. A click on "←" leaves the field first, so it may then not ask.
 - The question is only for "←" and Escape. Closing the viewer or removing the layer drops everything without a question, as now.
 
 ### The question window
@@ -109,12 +111,13 @@ Both sections are always open and have a heading. "Layer rendering" works with e
 └──────────────────────────────┘
 ```
 
-It is a `<dialog>` of the page, as the window "Properties": the same background, border, round corners and dark area behind it. The focus starts on "Cancel", so that Enter drops nothing by mistake. Escape is the same as "Cancel", and closes only this window. After "Cancel", the focus goes back to where it was. "Delete" keeps the question of the browser: it is not part of this work.
+It is a `<dialog>` of the page, as the window "Properties": the same background, border, round corners and dark area behind it. The focus starts on "Cancel", so that Enter drops nothing by mistake. Escape is the same as "Cancel", and closes only this window. The window takes the key itself, because Chromium closes a group of windows with one Escape. After "Cancel", the focus goes back to where it was. "Delete" keeps the question of the browser: it is not part of this work.
 
 ### Before Apply
 
 - After a change of the band or the range, the Min and Max fields show the new numbers, as now. The panel asks the server for the numbers of the band. This does not change the image. Until they arrive, the fields are empty. "Apply" can already be used: it waits for them.
 - Another type keeps the changed code colours and the light while the panel is open. "Apply" saves them with the layer. "Reset" forgets them.
+- Choosing the type of the map again, or of the change that is loading, gives its band and range again. Except between Grey and Colour ramp, when the user just chose another band or range there: that choice stays.
 - A closed panel does not stop a change that is loading. Opened again, it shows the change that is loading, else what is on the map.
 - The tab "Images" hides the panel and drops nothing.
 
@@ -144,7 +147,9 @@ Opacity is `setOpacity` of the OpenLayers layer. The other four are one SVG filt
 
 **Tested** on 30 December 2026 on a small page in Microsoft Edge, with contrast 20, brightness 10, gamma 1.5 and saturation 50: three colours, also at half opacity, were at most 2 of 255 away from the calculation. The transparent parts stayed transparent.
 
-**Not tested yet:** Firefox and Safari, and the speed while the map moves with several layers. The first task of the plan measures the speed. If the map is clearly slower, the work stops and the owner decides.
+**Speed**, measured on 30 December 2026 with three layers over the vector basemap, 1600 × 1015 pixels: a median of 16.7 ms between two frames, with and without filters.
+
+**Browsers:** the filter was tested in Chromium only (Edge and the browser pane). Firefox and Safari were not tested.
 
 ### The map
 
@@ -159,7 +164,7 @@ OpenLayers draws neighbouring layers with the same class name into one canvas. A
 | `web/src/shared/ConfirmDialog.tsx` | New: the question window |
 | `web/src/image/sidebar/layers.ts` | Each layer has its rendering. A change has both sections and is put on the map as one |
 | `web/src/image/map/mapSetup.ts` | A class name for each layer, opacity and filter |
-| `web/src/image/sidebar/Legend.tsx` | The filter on the colours, not on the text |
+| `web/src/image/sidebar/Legend.tsx` | The filter on the colours, not on the text or the border of a swatch |
 | `web/src/image/ImageView.tsx` | Gives the rendering to the map, and holds the SVG filters for map and legend |
 
 ## Order of the work
@@ -180,17 +185,17 @@ OpenLayers draws neighbouring layers with the same class name into one canvas. A
 
 ## Acceptance criteria of the epic
 
-- [ ] The panel has the sections "Band rendering", with the existing settings, and "Layer rendering", with sliders for opacity, brightness, contrast, gamma and saturation.
-- [ ] "Apply" is above "Reset". Except "Reset", no control changes the map before "Apply" is clicked.
-- [ ] One click on "Apply" puts all changes of both sections on the map together.
-- [ ] A change of only "Layer rendering" sends no request and loads no tile.
-- [ ] Each slider changes only its own layer, with every type.
-- [ ] With the start values, a layer has the same pixels as before.
+- [x] The panel has the sections "Band rendering", with the existing settings, and "Layer rendering", with sliders for opacity, brightness, contrast, gamma and saturation.
+- [x] "Apply" is above "Reset". Except "Reset", no control changes the map before "Apply" is clicked.
+- [x] One click on "Apply" puts all changes of both sections on the map together.
+- [x] A change of only "Layer rendering" sends no request and loads no tile.
+- [x] Each slider changes only its own layer, with every type.
+- [x] With the start values, a layer has the same pixels as before.
 - [ ] Transparent parts stay transparent.
-- [ ] The colours of the legend agree with the map, apart from the opacity.
-- [ ] "Reset" works at once. It asks first if the image is changed.
-- [ ] "←" and Escape ask first if there is a change that is not applied.
-- [ ] After a failure, the map keeps the whole old display, the controls keep the choices, and "Apply" tries again.
+- [x] The colours of the legend agree with the map, apart from the opacity.
+- [x] "Reset" works at once. It asks first if the image is changed.
+- [x] "←" and Escape ask first if there is a change that is not applied.
+- [x] After a failure, the map keeps the whole old display, the controls keep the choices, and "Apply" tries again.
 
 ## Known limits
 
@@ -198,7 +203,8 @@ OpenLayers draws neighbouring layers with the same class name into one canvas. A
 - With strong contrast or gamma, steps between colours can become visible.
 - Strong values can make two colours of classes or codes look the same.
 - Saturation changes nothing in a grey picture.
-- When both sections change, the old tiles can have the new filter for a moment, until the new tiles arrive.
+- After "Apply" of both sections, the new filter and opacity can show for a moment on the old tiles, until the new ones are here.
+- Tested in Chromium only.
 - The ramp and the code colours in the panel are shown without the filter.
 - The sliders are not live while they move.
 

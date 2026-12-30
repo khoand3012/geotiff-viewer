@@ -8,6 +8,7 @@ A local web app for GeoTIFF images. You can:
 - see where that image is, on a world map,
 - zoom in and move around that image, down to single pixels of the original file,
 - choose how the values of an image on the map become colours,
+- adjust the opacity, brightness, contrast, gamma and saturation of a layer,
 - put several images on top of each other as layers, hide them and change their order,
 - download the original file,
 - remove an image from the list.
@@ -113,6 +114,8 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 - A right-click on a row, the menu key or Shift+F10 opens "Zoom to layer", "Display" and "Properties". A double-click on a row also zooms to its layer.
 - "Fit" shows the whole top layer that is switched on.
 - The palette button of a row, "Display", chooses how a layer looks: colour of 3 bands, grey, a colour ramp or classes, a colour for each code, or hillshade. "Automatic" is how it looks at first. The settings are lost when the viewer closes. See [Story 9](REQUIREMENTS.md#story-9-choose-how-a-layer-looks).
+- The same panel has sliders for the opacity, brightness, contrast, gamma and saturation of the layer.
+- The map changes only when you click "Apply". "Reset" gives the start values at once. The page asks before "Reset" changes the image, and before "←" or Escape drop a change that is not applied.
 
 **Images** lists your uploaded images.
 
@@ -245,9 +248,10 @@ ADDR=0.0.0.0:8080
 - At first, 8-bit values are shown as they are. A low-contrast image stays low-contrast until you choose a range in "Display".
 - If the file does not say which bands are red, green and blue, the app uses the first three. You can choose others in "Display".
 - The display settings have limits of their own, see [the design](docs/GEO-32/GEO-32-display-settings-design.md#known-limits).
+- The sliders change the finished colours, so they cannot bring back detail that the range cut off. They were tested in Chromium only, not in Firefox or Safari. See [the design](docs/GEO-44/GEO-44-layer-rendering-design.md#known-limits).
 - An image with a colour table that was uploaded before colour tables were supported stays grey. Upload the file again to see its colours.
 - NaN ("not a number") values that the file does not declare as NoData appear black, not transparent.
 - Files with complex numbers are rejected.
 - Upload one file at a time.
 - The app needs Chrome 111, Safari 16.4 or Firefox 128, or later. In an older browser, the layout can be wrong.
-- Not included: login, choosing a CRS, a map of all images at once, opacity, renaming, groups, saved projects, several uploads at once, satellite or offline basemaps, editing or analysis, search, and formats other than GeoTIFF and TIFF.
+- Not included: login, choosing a CRS, a map of all images at once, renaming, groups, saved projects, several uploads at once, satellite or offline basemaps, editing or analysis, search, and formats other than GeoTIFF and TIFF.

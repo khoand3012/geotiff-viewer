@@ -18,6 +18,8 @@ Decided by the owner on 29 December 2026:
 | Saving | Only for the open layer. Lost when the viewer closes. The thumbnail and other users see no change |
 | Scope | Bands and range, colour ramp and classes, colours for codes, hillshade |
 
+Changed on 30 December 2026 by [GEO-44](../GEO-44/GEO-44-layer-rendering-design.md): of "Method", a change now shows after "Apply", not after the control is released. The server and the tiles are as before.
+
 Proposed in this design, and approved with it:
 
 | Topic | Proposal | Reason | Cost if wrong |
@@ -72,8 +74,8 @@ A layer row gets an icon button with a palette (`Palette` of `lucide-react`) and
 - **Rounding:** automatic ranges are rounded in the page (`rangeOf`), to a step of 10^(floor(log10(span)) − 3) and never more coarsely than whole numbers. So the field, the address and the legend have the same number. The legend rounds class limits **down**, with the same step: the value above a label must be in the next class. Typed numbers are not rounded.
 - **Ramps:** grey, viridis, magma and cividis (sequential), RdBu and BrBG (diverging). No rainbow ramp, because it shows borders that are not in the data.
 - **Legend:** below the row in the list, for grey, ramp, classes and codes. The legend of a ramp has its lowest and highest value, and classes have their limits. If the name of the band is known, it is shown. The app does not know the unit, so it shows none.
-- **When it is applied:** when a list changes, a slider is released, or a field is left or Enter is pressed. Not while the slider moves.
-- **Reset** goes back to Automatic.
+- **When it is applied:** when a list changes, a slider is released, or a field is left or Enter is pressed. Not while the slider moves. **Replaced** by [GEO-44](../GEO-44/GEO-44-layer-rendering-design.md): only "Apply" puts a change on the map.
+- **Reset** goes back to Automatic. **Replaced** by [GEO-44](../GEO-44/GEO-44-layer-rendering-design.md): it also gives the sliders their start values, and asks first if the image is changed.
 - **Changed code colours and the light** stay with the layer until "Reset", also after another type, "Automatic" included.
 - **Start colours of codes:** the 8 colours of ColorBrewer "Dark2", then lighter steps of them. 256 codes have 256 different colours.
 - **The request belongs to the layer**, not to the panel. Closing the panel does not end it. It ends for a newer change, "Reset", the removal of the layer or the closing of the viewer.
@@ -290,3 +292,5 @@ Each step can be used alone. The plan makes tickets from them.
 ## Not included
 
 Settings for images that are not on the map, live changes, saved or shared settings, own ramps, gamma, opacity, hillshade below colours, slope or other analysis, and calculations between bands such as NDVI.
+
+Since 30 December 2026, gamma and opacity are included, see [GEO-44](../GEO-44/GEO-44-layer-rendering-design.md).

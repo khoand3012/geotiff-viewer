@@ -260,11 +260,11 @@ interface Props { rendering: Rendering; onRendering(rendering: Rendering): void 
 > - `REQUIREMENTS.md`, `README.md` and the design of GEO-32 agree with the new behaviour.
 > - The last review has no open Critical or Important finding, or the owner accepted it.
 
-- [ ] **Step 1: Documents.**
+- [x] **Step 1: Documents.**
   - `REQUIREMENTS.md`: the new decisions with the date; "Method" of 29 December points to them; opacity and gamma move from "Not included" to the built part; story 9 has "Apply", "Reset", the questions and the sliders; the known limits of the design.
   - `README.md`: the text about "Display".
   - The design of GEO-32: a note at the decisions "Method" and "Not included", and at "When it is applied" and "Reset", that GEO-44 replaces them.
   - The design of GEO-44: status "Built", and the ticked criteria.
-- [ ] **Step 2: Commit:** `docs: describe the layer rendering`
+- [x] **Step 2: Commit:** `docs: describe the layer rendering`
 - [ ] **Step 3: Browser check,** by the session that leads the work: port 8099, a temporary `DATA_DIR`, open or synthetic data. Also: known pixels of the map against the formula, both questions with both buttons, Escape with the question, and the legend next to the map.
 - [ ] **Step 4: Last review, fixes and summary,** as in the skill, part 4.
