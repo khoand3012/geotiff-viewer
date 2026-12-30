@@ -67,6 +67,8 @@ A synthetic GeoTIFF of 10980 x 10980 x 3 (361,747,452 bytes): upload 201 in 1.8 
 - **Message without `ADDR`:** `Copy .env.example to .env first, and set ADDR in it`. This replaces the text in point 4 and in the table above. `"${ADDR:-}"` in `environment` keeps a warning of Compose out of the output.
 - `.env.example`: only this file sets the settings, except `ADDR`. `.dockerignore`: one comment line.
 - The `.env` folder of point 1 goes into the README (task 4). Nothing built for it.
+- **Second review:** `ADDR=[]:8098` passed the check, and Docker publishes it on all addresses. `compose.yaml` now refuses a text that starts with `[]`.
+- Checked with `docker compose run --rm`, no ports: before the fix `[]:8099` and `[]:8000-8099` started the server; now they, `8099` and `:8099` end with the message and exit 1; `[::1]:8099` and `127.0.0.1:8099` start. A normal `up` on `127.0.0.1:8099` answered 200. `make test` not run: no Go file changed.
 
 Checked in a new copy:
 
