@@ -116,7 +116,7 @@ Tried during the build, on the same day: the complete Dockerfile, the copy and t
 ## Acceptance criteria of the epic
 
 - [x] On a computer with only Docker, Git and a copy of `.env.example`, one command builds and starts the app.
-- [ ] Upload, map, display settings and download work in the browser as before.
+- [x] Upload, map, display settings and download work in the browser as before.
 - [x] The images are still there after the container is removed and made again.
 - [x] With the `.env.example` of the project, only this computer can open the app.
 - [x] An empty `BASEMAP_URL` turns the basemap off. An unknown setting stops the start with a clear message.
