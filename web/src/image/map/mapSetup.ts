@@ -1,13 +1,24 @@
-// The OpenLayers map: the image layers and their tile grids. No React.
+// The OpenLayers map: the image layers, their tile grids and the outlines of
+// parcels. No React.
 import type { Coordinate } from 'ol/coordinate.js'
 import Attribution from 'ol/control/Attribution.js'
+import Feature from 'ol/Feature.js'
+import Polygon from 'ol/geom/Polygon.js'
 import { defaults } from 'ol/interaction/defaults.js'
+import Draw from 'ol/interaction/Draw.js'
 import LayerGroup from 'ol/layer/Group.js'
 import TileLayer from 'ol/layer/Tile.js'
+import VectorLayer from 'ol/layer/Vector.js'
 import Map from 'ol/Map.js'
 import ImageTileSource from 'ol/source/ImageTile.js'
 import UrlTile from 'ol/source/UrlTile.js'
+import VectorSource from 'ol/source/Vector.js'
 import XYZ from 'ol/source/XYZ.js'
+import { getArea } from 'ol/sphere.js'
+import Fill from 'ol/style/Fill.js'
+import Stroke from 'ol/style/Stroke.js'
+import Style from 'ol/style/Style.js'
+import Text from 'ol/style/Text.js'
 import TileGrid from 'ol/tilegrid/TileGrid.js'
 import { expandUrl, pickUrl, renderXYZTemplate } from 'ol/uri.js'
 import View from 'ol/View.js'
@@ -82,6 +93,41 @@ export interface MapLayer {
   filter?: string // the CSS value
 }
 
+export type Outline = [number, number][] // EPSG:3857, open
+
+export interface Parcel {
+  id: number // the number on the map
+  outline: Outline
+}
+
+export interface Drawn {
+  outline: Outline
+  area: number // square metres on the ground
+}
+
+// A dark edge below a light line, so that it is seen on every image.
+const EDGE = new Style({ stroke: new Stroke({ color: '#000', width: 4 }) })
+const LINE = new Stroke({ color: '#fff', width: 2 })
+
+function outlineStyle(number: string): Style[] {
+  const text = new Text({
+    text: number,
+    font: 'bold 14px sans-serif',
+    fill: new Fill({ color: '#fff' }),
+    stroke: new Stroke({ color: '#000', width: 4 }),
+    overflow: true, // also on a parcel that is smaller than its number
+  })
+  return [EDGE, new Style({ stroke: LINE, text })]
+}
+
+// The ring of the polygon without its last corner, which is the first one again,
+// and without a corner that comes twice in a row: the server refuses that.
+function openOutline(polygon: Polygon): Outline {
+  const ring = polygon.getCoordinates()[0] as Outline
+  const same = (a: number[], b: number[]) => a[0] === b[0] && a[1] === b[1]
+  return ring.filter((corner, i) => i + 1 < ring.length && !same(corner, ring[i + 1]))
+}
+
 export interface LayerMap {
   map: Map
   setLayers(layers: MapLayer[]): void // the first one is on top
@@ -94,6 +140,10 @@ export interface LayerMap {
   fitLayer(id: string): void // also a hidden layer; 40 pixels around it
   fitTop(): void // the first visible layer; none: does nothing
   zoomBy(steps: number): void
+  setParcels(parcels: Parcel[]): void // their outlines, above all layers
+  fitParcel(id: number): void // as fitLayer; an unknown id does nothing
+  // One new outline, with the mouse or a finger. Returns how to end it early.
+  startDrawing(onDrawn: (drawn: Drawn) => void): () => void
 }
 
 // The view of a map whose closest zoom is maxZoom. Its limits are fixed, so
@@ -134,6 +184,19 @@ export function createLayerMap(target: HTMLElement): LayerMap {
   let layersMade = 0 // for a class name of its own for each
   const basemaps: Partial<Record<Basemap, TileLayer<ImageTileSource> | LayerGroup>> = {}
 
+  const outlines = new VectorSource<Feature<Polygon>>()
+  const outlineLayer = new VectorLayer({
+    source: outlines,
+    // A name of its own, else the filter of an image layer can change the lines.
+    className: 'ol-layer outline-layer',
+    // Above all image layers and basemaps, and below the sketch of a drawing.
+    zIndex: Number.MAX_SAFE_INTEGER,
+    style: (feature) => outlineStyle(String(feature.getId())),
+  })
+  // Not in map.getLayers(): these are the image layers and the basemaps.
+  outlineLayer.setMap(map)
+  let drawing: Draw | undefined
+
   function addImageLayer(id: string, source: XYZ) {
     // OpenLayers draws neighbours with the same class name into one element, and
     // a filter would then change all of them.
@@ -152,11 +215,14 @@ export function createLayerMap(target: HTMLElement): LayerMap {
     return tileLayer
   }
 
+  function fit(extent: number[]) {
+    const padding = [FIT_PADDING, FIT_PADDING, FIT_PADDING, FIT_PADDING]
+    map.getView().fit(extent, { padding })
+  }
+
   function fitLayer(id: string) {
     const layer = current.find((layer) => layer.id === id)
-    if (!layer) return
-    const padding = [FIT_PADDING, FIT_PADDING, FIT_PADDING, FIT_PADDING]
-    map.getView().fit(layer.placement.extent, { padding })
+    if (layer) fit(layer.placement.extent)
   }
 
   return {
@@ -251,6 +317,40 @@ export function createLayerMap(target: HTMLElement): LayerMap {
       const view = map.getView()
       const zoom = view.getZoom()
       if (zoom !== undefined) view.setZoom(zoom + steps)
+    },
+    setParcels(parcels) {
+      outlines.clear()
+      outlines.addFeatures(
+        parcels.map(({ id, outline }) => {
+          const feature = new Feature(new Polygon([[...outline, outline[0]]]))
+          feature.setId(id)
+          return feature
+        }),
+      )
+    },
+    fitParcel(id) {
+      const extent = outlines.getFeatureById(id)?.getGeometry()?.getExtent()
+      if (extent) fit(extent)
+    },
+    startDrawing(onDrawn) {
+      if (drawing) map.removeInteraction(drawing)
+      // stopClick: no click comes from the clicks of a drawing. So the
+      // double-click that finishes it does not zoom, also after it is removed.
+      const draw = new Draw({ type: 'Polygon', stopClick: true })
+      drawing = draw
+      const end = () => {
+        map.removeInteraction(draw)
+      }
+      draw.on('drawend', ({ feature }) => {
+        const polygon = feature.getGeometry() as Polygon
+        const outline = openOutline(polygon)
+        // Not a parcel: the drawing stays on for a new try.
+        if (outline.length < 3) return
+        end()
+        onDrawn({ outline, area: getArea(polygon) })
+      })
+      map.addInteraction(draw)
+      return end
     },
   }
 }

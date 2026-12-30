@@ -198,11 +198,11 @@ parcelZoom?: { id: number } | null // a new object zooms once
 onReady?(ready: boolean): void // true when the map is there, false when it goes
 ```
 
-- [ ] **Step 1: Failing tests of `mapSetup.ts`:** the layer of the outlines has its own class name, which contains `ol-layer` and is not that of an image layer; its z-index is above any number of layers after `setLayers`; `setParcels` replaces features, and each has its number as text; `fitParcel` fits the outline with the padding of a layer; the area of a square of 1,000 m on the ground near Manila is right within 1%, and not that of EPSG:3857.
-- [ ] **Step 2: Failing tests of the drawing,** with events or with the methods of `Draw` (`appendCoordinates`, `finishDrawing`): the result is open, with no corner twice in a row; the interaction is removed after the end and after an early end; an early end does not call `onDrawn` and leaves no sketch; starting twice leaves one interaction; the double-click zoom is off while drawing and on again after the event of the finishing double-click.
-- [ ] **Step 3: Implement.** `Draw` with type `Polygon`, a `VectorSource` and a `VectorLayer`, `getArea` of `ol/sphere.js`. The line has a dark edge below a light line, so that it can be seen on every image. Run: PASS.
-- [ ] **Step 4: Failing tests of `MapView`:** the props reach the map; `drawing` false or unmounting ends a drawing; `onReady(true)` once and `onReady(false)` at the end, also in StrictMode; without the props, everything is as before.
-- [ ] **Step 5: Implement. Run all web checks. Commit:** `feat: draw outlines on the map`
+- [x] **Step 1: Failing tests of `mapSetup.ts`:** the layer of the outlines has its own class name, which contains `ol-layer` and is not that of an image layer; its z-index is above any number of layers after `setLayers`; `setParcels` replaces features, and each has its number as text; `fitParcel` fits the outline with the padding of a layer; the area of a square of 1,000 m on the ground near Manila is right within 1%, and not that of EPSG:3857.
+- [x] **Step 2: Failing tests of the drawing,** with events or with the methods of `Draw` (`appendCoordinates`, `finishDrawing`): the result is open, with no corner twice in a row; the interaction is removed after the end and after an early end; an early end does not call `onDrawn` and leaves no sketch; starting twice leaves one interaction; the double-click zoom is off while drawing and on again after the event of the finishing double-click.
+- [x] **Step 3: Implement.** `Draw` with type `Polygon`, a `VectorSource` and a `VectorLayer`, `getArea` of `ol/sphere.js`. The line has a dark edge below a light line, so that it can be seen on every image. Run: PASS.
+- [x] **Step 4: Failing tests of `MapView`:** the props reach the map; `drawing` false or unmounting ends a drawing; `onReady(true)` once and `onReady(false)` at the end, also in StrictMode; without the props, everything is as before.
+- [x] **Step 5: Implement. Run all web checks. Commit:** `feat: draw outlines on the map`
 
 ### Task 4 (GEO-65): Score the NDVI of a parcel in a new tab
 

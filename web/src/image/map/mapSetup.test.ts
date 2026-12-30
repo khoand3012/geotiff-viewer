@@ -1,18 +1,31 @@
 import Attribution from 'ol/control/Attribution.js'
+import DoubleClickZoom from 'ol/interaction/DoubleClickZoom.js'
 import DragPan from 'ol/interaction/DragPan.js'
+import Draw from 'ol/interaction/Draw.js'
 import DragRotate from 'ol/interaction/DragRotate.js'
 import PinchRotate from 'ol/interaction/PinchRotate.js'
+import type Polygon from 'ol/geom/Polygon.js'
 import LayerGroup from 'ol/layer/Group.js'
+import Layer from 'ol/layer/Layer.js'
 import TileLayer from 'ol/layer/Tile.js'
-import type { Projection } from 'ol/proj.js'
+import type VectorLayer from 'ol/layer/Vector.js'
+import { fromLonLat, type Projection } from 'ol/proj.js'
 import RenderEvent from 'ol/render/Event.js'
 import ImageTileSource from 'ol/source/ImageTile.js'
+import type VectorSource from 'ol/source/Vector.js'
 import XYZ from 'ol/source/XYZ.js'
+import type Style from 'ol/style/Style.js'
 import TileQueue from 'ol/TileQueue.js'
 import TileState from 'ol/TileState.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Placed } from '../../shared/api.ts'
-import { createLayerMap, imageTileGrid, type LayerMap, type MapLayer } from './mapSetup.ts'
+import {
+  createLayerMap,
+  imageTileGrid,
+  type LayerMap,
+  type MapLayer,
+  type Outline,
+} from './mapSetup.ts'
 
 const apply = vi.hoisted(() => vi.fn())
 vi.mock('ol-mapbox-style', () => ({ apply }))
@@ -718,5 +731,311 @@ describe('the rendering of a layer', () => {
     layerMap.setLayers([layer('a'), layer('b')])
     expect(changed).toHaveBeenCalledTimes(2)
     expect(other).not.toHaveBeenCalled()
+  })
+})
+
+// A square of about 100 m, inside the example image.
+const square: Outline = [
+  [13469000, 1666000],
+  [13469100, 1666000],
+  [13469100, 1666100],
+  [13469000, 1666100],
+]
+
+// A map and its layer of the outlines, which is not in map.getLayers().
+function createWithOutlines() {
+  const setMap = vi.spyOn(Layer.prototype, 'setMap')
+  const layerMap = createEmpty()
+  const outlines = setMap.mock.contexts[0] as VectorLayer<VectorSource>
+  setMap.mockRestore()
+  return { layerMap, outlines }
+}
+
+describe('the outlines', () => {
+  const styleOf = (outlines: VectorLayer<VectorSource>, id: number) => {
+    const feature = outlines.getSource()!.getFeatureById(id)!
+    return outlines.getStyleFunction()!(feature, 1) as Style[]
+  }
+
+  it('have a layer with a class name of its own', () => {
+    const { layerMap, outlines } = createWithOutlines()
+    layerMap.setLayers([layer('a'), layer('b')])
+    layerMap.addBasemap(config)
+    const others = (layerMap.map.getLayers().getArray() as TileLayer[]).map((l) => l.getClassName())
+
+    expect(outlines.getClassName().split(' ')).toContain('ol-layer')
+    expect(others).not.toContain(outlines.getClassName())
+  })
+
+  it('are above any number of image layers', () => {
+    const { layerMap, outlines } = createWithOutlines()
+    layerMap.setLayers(Array.from({ length: 200 }, (_, i) => layer(`l${i}`)))
+    for (const other of layerMap.map.getLayers().getArray()) {
+      expect(outlines.getZIndex()).toBeGreaterThan(other.getZIndex() ?? 0)
+    }
+  })
+
+  it('are replaced, and each has its number as text', () => {
+    const { layerMap, outlines } = createWithOutlines()
+    const source = outlines.getSource()!
+    layerMap.setParcels([
+      { id: 1, outline: square },
+      { id: 2, outline: square },
+    ])
+    expect(source.getFeatures()).toHaveLength(2)
+    layerMap.setParcels([{ id: 3, outline: square }])
+
+    expect(source.getFeatures().map((f) => f.getId())).toEqual([3])
+    const ring = (source.getFeatureById(3)!.getGeometry() as Polygon).getCoordinates()
+    expect(ring).toEqual([[...square, square[0]]])
+    const texts = styleOf(outlines, 3).flatMap((style) => style.getText()?.getText() ?? [])
+    expect(texts).toEqual(['3'])
+    // A small parcel shows its number too.
+    expect(styleOf(outlines, 3).some((style) => style.getText()?.getOverflow())).toBe(true)
+  })
+
+  it('have a dark edge below a light line', () => {
+    const { layerMap, outlines } = createWithOutlines()
+    layerMap.setParcels([{ id: 1, outline: square }])
+    const [edge, line] = styleOf(outlines, 1).map((style) => style.getStroke()!)
+    expect(edge.getWidth()!).toBeGreaterThan(line.getWidth()!)
+    expect([edge.getColor(), line.getColor()]).toEqual(['#000', '#fff'])
+  })
+
+  it('can be fitted, with the padding of a layer', () => {
+    const { layerMap } = createWithOutlines()
+    resize(layerMap, 1000, 500)
+    layerMap.setLayers([layer('a', { max_zoom: 22 })])
+    layerMap.setParcels([{ id: 7, outline: square }])
+    layerMap.fitLayer('a')
+    layerMap.fitParcel(7)
+    const view = layerMap.map.getView()
+    const resolution = view.getResolution()!
+    const [, south, , north] = view.calculateExtent()
+    expect(south).toBeCloseTo(1666000 - 40 * resolution, 3)
+    expect(north).toBeCloseTo(1666100 + 40 * resolution, 3)
+
+    layerMap.fitLayer('a')
+    const before = view.getResolution()
+    layerMap.fitParcel(8)
+    expect(view.getResolution()).toBe(before)
+  })
+})
+
+// jsdom cannot draw. OpenLayers needs one drawn frame before it takes events
+// or gives the pixel of a position.
+function drawFrame(layerMap: LayerMap) {
+  vi.stubGlobal('CanvasPattern', class {}) // both for the style of the sketch
+  vi.stubGlobal('CanvasGradient', class {})
+  vi.stubGlobal('createImageBitmap', () => new Promise(() => {}))
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    const fake: ProxyHandler<object> = {
+      get: (_, name) => {
+        if (name === 'canvas') return this
+        return name === 'measureText' ? () => ({ width: 0 }) : () => ({})
+      },
+      set: () => true,
+    }
+    return new Proxy({}, fake)
+  } as unknown as HTMLCanvasElement['getContext'])
+  const { map } = layerMap
+  resize(layerMap, 1000, 500)
+  map.getView().setCenter([13469000, 1666000])
+  map.getView().setResolution(10)
+  map.getViewport()!.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 500)
+  map.renderSync()
+}
+
+const drawsOf = ({ map }: LayerMap) =>
+  map.getInteractions().getArray().filter((i) => i instanceof Draw)
+const drawOf = (layerMap: LayerMap) => drawsOf(layerMap)[0]!
+
+describe('a drawing', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  function create() {
+    const made = createWithOutlines()
+    drawFrame(made.layerMap)
+    return made
+  }
+
+  // Draws a polygon with the methods of Draw.
+  function drawCorners(layerMap: LayerMap, corners: Outline) {
+    const draw = drawOf(layerMap)
+    draw.appendCoordinates(corners)
+    draw.finishDrawing()
+  }
+
+  // A square of 1,000 m on the ground near Manila. At 14.8 degrees north, one
+  // degree is 110,657 m to the north and 107,650 m to the east.
+  const [west, south, east, north] = [121, 14.8, 121 + 1000 / 107650, 14.8 + 1000 / 110657]
+  const ground: Outline = [
+    [west, south],
+    [east, south],
+    [east, north],
+    [west, north],
+  ].map((corner) => fromLonLat(corner) as [number, number])
+
+  it('gives the open outline and its area on the ground', () => {
+    const { layerMap } = create()
+    const onDrawn = vi.fn()
+    layerMap.startDrawing(onDrawn)
+    drawCorners(layerMap, ground)
+
+    expect(onDrawn).toHaveBeenCalledTimes(1)
+    const [{ outline, area }] = onDrawn.mock.lastCall!
+    expect(outline).toEqual(ground)
+    expect(area).toBeGreaterThan(990_000)
+    expect(area).toBeLessThan(1_010_000)
+    expect(drawsOf(layerMap)).toHaveLength(0)
+  })
+
+  it('removes a corner that comes twice in a row', () => {
+    const { layerMap } = create()
+    const onDrawn = vi.fn()
+    layerMap.startDrawing(onDrawn)
+    const [a, b, c, d] = square
+    drawCorners(layerMap, [a, a, b, c, c, d, a])
+
+    expect(onDrawn.mock.lastCall![0].outline).toEqual(square)
+  })
+
+  it('goes on after fewer than 3 different corners', () => {
+    const { layerMap, outlines } = create()
+    const onDrawn = vi.fn()
+    layerMap.startDrawing(onDrawn)
+    const [a, b] = square
+    drawCorners(layerMap, [a, a, b, b])
+
+    expect(onDrawn).not.toHaveBeenCalled()
+    expect(drawsOf(layerMap)).toHaveLength(1)
+    expect(outlines.getSource()!.getFeatures()).toHaveLength(0)
+
+    drawCorners(layerMap, square)
+    expect(onDrawn).toHaveBeenCalledTimes(1)
+  })
+
+  it('can end early, and then leaves nothing', () => {
+    const { layerMap, outlines } = create()
+    const onDrawn = vi.fn()
+    const end = layerMap.startDrawing(onDrawn)
+    const draw = drawOf(layerMap)
+    draw.appendCoordinates(square)
+    const sketch = draw.getOverlay().getSource()!
+    expect(sketch.getFeatures().length).toBeGreaterThan(0)
+
+    end()
+
+    expect(drawsOf(layerMap)).toHaveLength(0)
+    expect(sketch.getFeatures()).toHaveLength(0)
+    expect(outlines.getSource()!.getFeatures()).toHaveLength(0)
+    expect(onDrawn).not.toHaveBeenCalled()
+    end() // Again does no harm.
+  })
+
+  it('has one interaction when it starts twice, and an old end does not end the new one', () => {
+    const { layerMap } = create()
+    const end = layerMap.startDrawing(vi.fn())
+    layerMap.startDrawing(vi.fn())
+    expect(drawsOf(layerMap)).toHaveLength(1)
+    end()
+    expect(drawsOf(layerMap)).toHaveLength(1)
+  })
+})
+
+// The events of the mouse, so that OpenLayers itself makes its clicks and
+// double-clicks from them.
+describe('a drawing with the mouse', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  function createDrawn() {
+    const made = createWithOutlines()
+    drawFrame(made.layerMap)
+    const zoom = vi.spyOn(made.layerMap.map.getView(), 'animate')
+    return { ...made, zoom }
+  }
+
+  function click({ map }: LayerMap, x: number, y: number) {
+    for (const type of ['pointerdown', 'pointerup']) {
+      const init = { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1 }
+      map.getViewport()!.dispatchEvent(new PointerEvent(type, { ...init, pointerType: 'mouse' }))
+    }
+  }
+
+  // Longer than the time of a double-click.
+  const wait = () => vi.advanceTimersByTime(1000)
+
+  function clickCorners(layerMap: LayerMap) {
+    for (const [x, y] of [
+      [100, 100],
+      [200, 100],
+      [200, 200],
+    ]) {
+      click(layerMap, x, y)
+      wait()
+    }
+  }
+
+  it.each([
+    ['a double-click on a new corner', [100, 200], 4],
+    ['a double-click on the first corner', [100, 100], 3],
+  ])('finishes with %s, which does not zoom', (_, [x, y], corners) => {
+    const { layerMap, zoom } = createDrawn()
+    const onDrawn = vi.fn()
+    layerMap.startDrawing(onDrawn)
+    clickCorners(layerMap)
+
+    click(layerMap, x, y)
+    click(layerMap, x, y)
+    wait()
+
+    expect(onDrawn).toHaveBeenCalledTimes(1)
+    expect(onDrawn.mock.lastCall![0].outline).toHaveLength(corners)
+    expect(drawsOf(layerMap)).toHaveLength(0)
+    expect(zoom).not.toHaveBeenCalled()
+
+    // A later double-click zooms as before.
+    expect(
+      layerMap.map.getInteractions().getArray().find((i) => i instanceof DoubleClickZoom),
+    ).toBeDefined()
+    click(layerMap, 300, 300)
+    click(layerMap, 300, 300)
+    expect(zoom).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not zoom for a double-click while it goes on', () => {
+    const { layerMap, zoom } = createDrawn()
+    layerMap.startDrawing(vi.fn())
+    click(layerMap, 100, 100)
+    click(layerMap, 100, 100)
+    wait()
+
+    expect(zoom).not.toHaveBeenCalled()
+    expect(drawsOf(layerMap)).toHaveLength(1)
+  })
+
+  // The filter of an image layer is on its element, so the outlines need another one.
+  it('draws the outlines in an element of their own, above the image and the basemap', () => {
+    const { layerMap } = createDrawn()
+    const { map } = layerMap
+    layerMap.setLayers([{ ...layer('a'), filter: 'grayscale(1)', opacity: 0.5 }])
+    layerMap.addBasemap(config)
+    layerMap.setParcels([{ id: 1, outline: square }])
+    map.renderSync()
+
+    const elements = [...map.getViewport()!.querySelector('.ol-layers')!.children] as HTMLElement[]
+    const top = elements.at(-1)!
+    expect(top.className).toContain('outline-layer')
+    expect(top.style.filter).toBe('')
+    expect(top.style.opacity).toBe('')
   })
 })

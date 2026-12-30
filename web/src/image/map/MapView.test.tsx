@@ -1,13 +1,14 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import Draw from 'ol/interaction/Draw.js'
 import type ImageTileSource from 'ol/source/ImageTile.js'
 import XYZ from 'ol/source/XYZ.js'
-import { StrictMode } from 'react'
+import { Fragment, StrictMode, type ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Placed } from '../../shared/api.ts'
 import MapView, { type ZoomRequest } from './MapView.tsx'
-import type { LayerMap, MapLayer } from './mapSetup.ts'
+import type { Drawn, LayerMap, MapLayer, Parcel } from './mapSetup.ts'
 
 const basemapText = 'The basemap could not be loaded.'
 const imageText = 'Some parts of the image could not be loaded.'
@@ -52,6 +53,9 @@ interface Made {
   fitTop: Mock<LayerMap['fitTop']>
   zoomBy: Mock<LayerMap['zoomBy']>
   dispose: Mock<() => void>
+  setParcels: Mock<LayerMap['setParcels']>
+  fitParcel: Mock<LayerMap['fitParcel']>
+  startDrawing: Mock<LayerMap['startDrawing']>
 }
 const made = vi.hoisted(() => ({
   maps: [] as unknown[],
@@ -77,6 +81,9 @@ vi.mock('./mapSetup.ts', async (importOriginal) => {
         fitTop: vi.spyOn(imageMap, 'fitTop'),
         zoomBy: vi.spyOn(imageMap, 'zoomBy'),
         dispose: vi.spyOn(imageMap.map as unknown as { dispose(): void }, 'dispose'),
+        setParcels: vi.spyOn(imageMap, 'setParcels'),
+        fitParcel: vi.spyOn(imageMap, 'fitParcel'),
+        startDrawing: vi.spyOn(imageMap, 'startDrawing'),
       }
       const add = imageMap.addBasemap
       imageMap.addBasemap = (settings) => (item.basemap = add(settings))
@@ -505,5 +512,122 @@ describe('MapView', () => {
     view.rerender(<MapView layers={one} zoom={toOne} />)
     expect(source()).not.toBe(removed)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('the parcels of the MapView', () => {
+  const parcels: Parcel[] = [
+    {
+      id: 1,
+      outline: [
+        [13469000, 1666000],
+        [13469100, 1666000],
+        [13469100, 1666100],
+      ],
+    },
+  ]
+  const drawn: Drawn = { outline: parcels[0].outline, area: 4700 }
+  const draws = () =>
+    last()
+      .imageMap.map.getInteractions()
+      .getArray()
+      .filter((i) => i instanceof Draw)
+  const view = (more: Partial<ComponentProps<typeof MapView>>) => (
+    <MapView layers={one} zoom={null} {...more} />
+  )
+  async function showWith(more: Partial<ComponentProps<typeof MapView>>) {
+    const result = render(view(more))
+    await act(async () => {})
+    return result
+  }
+
+  it('are given to the map, also when they change', async () => {
+    const result = await showWith({ parcels })
+    expect(last().setParcels).toHaveBeenLastCalledWith(parcels)
+    result.rerender(view({ parcels: [] }))
+    expect(last().setParcels).toHaveBeenLastCalledWith([])
+  })
+
+  it('draws while asked to, and gives the drawing to the latest onDrawn', async () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    const result = await showWith({ onDrawn: first })
+    expect(draws()).toHaveLength(0)
+
+    result.rerender(view({ drawing: true, onDrawn: first }))
+    result.rerender(view({ drawing: true, onDrawn: second }))
+    expect(last().startDrawing).toHaveBeenCalledTimes(1)
+    act(() => last().startDrawing.mock.calls[0][0](drawn))
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledExactlyOnceWith(drawn)
+
+    result.rerender(view({ drawing: false }))
+    expect(draws()).toHaveLength(0)
+  })
+
+  it('ends the drawing early for drawing false, and when it is removed', async () => {
+    const result = await showWith({ drawing: true })
+    expect(draws()).toHaveLength(1)
+    result.rerender(view({ drawing: false }))
+    expect(draws()).toHaveLength(0)
+
+    result.rerender(view({ drawing: true }))
+    const [draw] = draws()
+    const map = last().imageMap.map
+    const removed = vi.spyOn(map, 'removeInteraction')
+    result.unmount()
+    expect(removed).toHaveBeenCalledWith(draw)
+  })
+
+  it('zooms to a parcel once for each request, also to a parcel that is new', async () => {
+    made.size = [1000, 500]
+    const result = await showWith({ parcels: [] })
+    const request = { id: 1 }
+    result.rerender(view({ parcels, parcelZoom: request }))
+    expect(last().fitParcel).toHaveBeenCalledExactlyOnceWith(1)
+    const [x] = last().imageMap.map.getView().getCenter()!
+    expect(x).toBeCloseTo(13469050, 3)
+
+    result.rerender(view({ parcels: [...parcels], parcelZoom: request }))
+    expect(last().fitParcel).toHaveBeenCalledTimes(1)
+    result.rerender(view({ parcels, parcelZoom: { id: 1 } }))
+    expect(last().fitParcel).toHaveBeenCalledTimes(2)
+    result.rerender(view({ parcels, parcelZoom: null }))
+    expect(last().fitParcel).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['', Fragment],
+    [' in StrictMode', StrictMode],
+  ])('says when the map is there, and when it goes%s', async (_, Mode) => {
+    const onReady = vi.fn()
+    // A new function for each render, as a parent can give.
+    const tree = () => (
+      <Mode>
+        <MapView layers={one} zoom={null} onReady={(ready) => onReady(ready)} />
+      </Mode>
+    )
+    const result = render(tree())
+    await act(async () => {})
+    result.rerender(tree())
+    expect(onReady.mock.calls).toEqual([[true]])
+
+    result.unmount()
+    expect(onReady.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('has one drawing in StrictMode, on the map that stays', async () => {
+    render(<StrictMode>{view({ drawing: true, parcels })}</StrictMode>)
+    await act(async () => {})
+    expect(draws()).toHaveLength(1)
+    expect(last().setParcels).toHaveBeenLastCalledWith(parcels)
+  })
+
+  it('has no drawing, outline or zoom without the props', async () => {
+    await show()
+    expect(last().startDrawing).not.toHaveBeenCalled()
+    expect(last().fitParcel).not.toHaveBeenCalled()
+    expect(draws()).toHaveLength(0)
+    for (const [list] of last().setParcels.mock.calls) expect(list).toEqual([])
   })
 })

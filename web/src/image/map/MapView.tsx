@@ -1,14 +1,21 @@
-// The map of the image layers, also without any. This file and its imports are
-// loaded only when a map is shown.
+// The map of the image layers, also without any, and the outlines of parcels.
+// This file and its imports are loaded only when a map is shown.
 import { Grid3x3, Minus, Plus, Spline } from 'lucide-react'
 import 'ol/ol.css'
 import type ImageTileSource from 'ol/source/ImageTile.js'
 import type UrlTile from 'ol/source/UrlTile.js'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { getConfig, type Config } from '../../shared/api.ts'
 import IconButton from '../../shared/IconButton.tsx'
 import { loadBasemapChoice, saveBasemapChoice } from './basemapChoice.ts'
-import { createLayerMap, type Basemap, type LayerMap, type MapLayer } from './mapSetup.ts'
+import {
+  createLayerMap,
+  type Basemap,
+  type Drawn,
+  type LayerMap,
+  type MapLayer,
+  type Parcel,
+} from './mapSetup.ts'
 
 // Tells when a tile of the source fails or loads. Returns how to stop that.
 function watchTiles(source: UrlTile | ImageTileSource, setFailed: (failed: boolean) => void): () => void {
@@ -30,6 +37,11 @@ export interface ZoomRequest {
 interface Props {
   layers: MapLayer[]
   zoom: ZoomRequest | null
+  parcels?: Parcel[]
+  drawing?: boolean
+  onDrawn?(drawn: Drawn): void // the parent then sets drawing to false
+  parcelZoom?: { id: number } | null // a new object zooms once
+  onReady?(ready: boolean): void // true when the map is there, false when it goes
 }
 
 // The requested zoom needs its layer and the size of the frame. Until both are
@@ -42,7 +54,15 @@ function zoomWhenSized(layerMap: LayerMap, waiting: { current: string | null }) 
   waiting.current = null
 }
 
-export default function MapView({ layers, zoom }: Props) {
+export default function MapView({
+  layers,
+  zoom,
+  parcels,
+  drawing,
+  onDrawn,
+  parcelZoom,
+  onReady,
+}: Props) {
   const targetRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LayerMap>(null)
   const waitingRef = useRef<string>(null)
@@ -65,6 +85,8 @@ export default function MapView({ layers, zoom }: Props) {
       return after
     })
   }, [])
+
+  const tellReady = useEffectEvent((ready: boolean) => onReady?.(ready))
 
   // The effects below use this map, so this one must stay the first.
   useEffect(() => {
@@ -92,7 +114,17 @@ export default function MapView({ layers, zoom }: Props) {
         if (!controller.signal.aborted) setFailedBasemaps({ raster: true, vector: true })
       })
 
+    // Told a moment later: StrictMode removes its first map at once, and the
+    // parent should not hear of that one.
+    let told = false
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return
+      told = true
+      tellReady(true)
+    })
+
     return () => {
+      if (told) tellReady(false)
       controller.abort()
       basemaps.clear()
       watched.forEach((stop) => stop())
@@ -170,6 +202,21 @@ export default function MapView({ layers, zoom }: Props) {
     waitingRef.current = zoom.id
     zoomWhenSized(mapRef.current!, waitingRef)
   }, [zoom])
+
+  useEffect(() => {
+    mapRef.current!.setParcels(parcels ?? [])
+  }, [parcels])
+
+  // After the parcels: a request can name one that is new in the same render.
+  useEffect(() => {
+    if (parcelZoom) mapRef.current!.fitParcel(parcelZoom.id)
+  }, [parcelZoom])
+
+  const tellDrawn = useEffectEvent((drawn: Drawn) => onDrawn?.(drawn))
+  useEffect(() => {
+    if (!drawing) return
+    return mapRef.current!.startDrawing((drawn) => tellDrawn(drawn))
+  }, [drawing])
 
   const imageFailed = layers.some((layer) => layer.visible && failed.has(layer.id))
   const nothingToFit = !layers.some((layer) => layer.visible)
