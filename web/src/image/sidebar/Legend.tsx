@@ -5,11 +5,10 @@ import { filterStyle } from './rendering.ts'
 
 function Swatch({ color, filter }: { color: string; filter?: string }) {
   return (
-    <span
-      aria-hidden="true"
-      className="size-3 flex-none rounded-sm border border-line"
-      style={{ backgroundColor: color, filter }}
-    />
+    // The filter is on the inner element: it must not change the border.
+    <span aria-hidden="true" className="size-3 flex-none rounded-sm border border-line">
+      <span className="block size-full rounded-[3px]" style={{ backgroundColor: color, filter }} />
+    </span>
   )
 }
 

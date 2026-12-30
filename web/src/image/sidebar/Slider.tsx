@@ -18,9 +18,10 @@ export default function Slider({ label, value, min, max, step, text, onValue }: 
           {text ?? value}
         </span>
       </span>
+      {/* The focus frame is inside: outside, it would cover the label. */}
       <input
         type="range"
-        className="min-h-8 w-full cursor-pointer accent-accent pointer-coarse:min-h-11"
+        className="min-h-8 w-full cursor-pointer accent-accent -outline-offset-2 pointer-coarse:min-h-11"
         aria-label={label}
         min={min}
         max={max}

@@ -494,11 +494,15 @@ describe('the display of a layer', () => {
 
   it('removes the message of a failure with a change that needs no request', async () => {
     const { result } = showThree()
-    act(() => result.current.applyDisplay('b', grey))
+    await showGrey(result)
+    const other = { ...grey, draft: { ...draft, ranges: [[0, 5] as [number, number]] } }
+    await act(async () => result.current.applyDisplay('b', other))
+    expect(urls().at(-1)).toMatch(/min=0&max=5$/)
     await requests.at(-1)!.fail()
+    expect(layerOf(result, 'b').failure).not.toBeNull()
     const asked = requests.length
 
-    await act(async () => result.current.applyDisplay('b', { draft: none, rendering: faded }))
+    await act(async () => result.current.applyDisplay('b', { draft, rendering: faded }))
 
     expect(layerOf(result, 'b')).toMatchObject({ rendering: faded, failure: null, pending: null })
     expect(requests).toHaveLength(asked)
@@ -533,27 +537,38 @@ describe('the display of a layer', () => {
     expect(layerOf(result, 'b').rendering).toBe(firstRendering)
   })
 
-  // Also with the draft of the map: the loading change must not arrive after it.
-  it.each([
-    ['of the loading change', draft, /min=0&max=10$/],
-    ['of the map', none, null],
-  ])('replaces the loading change with the draft %s', async (_, of, address) => {
+  it('replaces the loading change with the draft of the loading change', async () => {
     const { result } = showThree()
     act(() => result.current.applyDisplay('b', grey))
     await requests.at(-1)!.answer(Response.json(numbers))
     const first = requests.at(-1)!
 
-    act(() => result.current.applyDisplay('b', { draft: of, rendering: faded }))
+    act(() => result.current.applyDisplay('b', { draft, rendering: faded }))
     await act(async () => {})
 
     expect(first.signal.aborted).toBe(true)
-    if (address) {
-      expect(urls().at(-1)).toMatch(address)
-      expect(layerOf(result, 'b').pending).toMatchObject({ draft: of, rendering: faded })
-      expect(layerOf(result, 'b').rendering).toBe(firstRendering)
-    } else {
-      expect(layerOf(result, 'b')).toMatchObject({ ...automatic, rendering: faded })
-    }
+    expect(urls().at(-1)).toMatch(/min=0&max=10$/)
+    expect(layerOf(result, 'b').pending).toMatchObject({ draft, rendering: faded })
+    expect(layerOf(result, 'b').rendering).toBe(firstRendering)
+  })
+
+  // The map is about to show the loading change, so the old draft must be asked for.
+  it('replaces the loading change with the draft of the map, with a request', async () => {
+    const { result } = showThree()
+    await showGrey(result)
+    const other = { ...grey, draft: { ...draft, ranges: [[0, 5] as [number, number]] } }
+    await act(async () => result.current.applyDisplay('b', other))
+    expect(urls().at(-1)).toMatch(/min=0&max=5$/)
+    const first = requests.at(-1)!
+    const asked = requests.length
+
+    await act(async () => result.current.applyDisplay('b', { draft, rendering: faded }))
+
+    expect(first.signal.aborted).toBe(true)
+    expect(requests).toHaveLength(asked + 1)
+    expect(urls().at(-1)).toMatch(/min=0&max=10$/)
+    expect(layerOf(result, 'b').pending).toMatchObject({ draft, rendering: faded })
+    expect(layerOf(result, 'b').rendering).toBe(firstRendering)
   })
 
   it('gives the start values with Reset, and when the layer is added again', async () => {

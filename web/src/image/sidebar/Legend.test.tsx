@@ -164,6 +164,8 @@ describe('Legend with a layer rendering', () => {
     for (const colour of filtered) {
       expect(colour.style.filter).toBe(filterStyle(rendering))
       expect(colour).toBeEmptyDOMElement()
+      // The filter must not change the border of a swatch.
+      expect(colour).not.toHaveClass('border')
     }
   })
 

@@ -1901,6 +1901,8 @@ describe('the section "Layer rendering"', () => {
       expect(slider(name)).toHaveAttribute('step', step)
       expect(slider(name)).toHaveValue(start)
       expect(valueOf(name)).toHaveTextContent(text)
+      // The focus frame must not cover the label above.
+      expect(slider(name)).toHaveClass('-outline-offset-2')
     }
   })
 
