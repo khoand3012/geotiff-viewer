@@ -37,7 +37,7 @@ Parcel 1                12.4 ha
 
 Rules:
 
-- The switch starts **on**, and the opacity at **70%** (0 to 100). Both last until the viewer closes, as the parcels do. With the switch off, the slider is hidden.
+- The switch starts **on**, and the opacity at **70%** (0 to 100). Both last until the viewer closes, as the parcels do. With the switch off, the slider is hidden, and the class list keeps its colour squares.
 - Colours: water `#2563eb`, bare `#d6a15c`, thin `#c7e34b`, dense `#15803d`. They also differ in brightness, to help colour-blind users. The class names stay next to them.
 - Pixels without data stay transparent.
 - The colours are above all image layers and below the outlines and numbers. The brightness, filter and opacity of an image layer do not change them.
@@ -66,16 +66,16 @@ Rules:
 2. Write these bytes as an ENVI file. `gdal_translate` gives it the CRS and corners of the window.
 3. Our own grid. `gdaltransform` converts points along the edges of the window to EPSG:3857, and the pixel beside each point.
    - The extent is the box around these points, cut at the edge of the world.
-   - The side of a picture pixel is the shortest side of an image pixel on the map. So a pixel that is not square there loses nothing. Each side has at least 1 pixel. If the longest side is above 4096, make it smaller with `domain.FitSize`.
+   - The side of a picture pixel is the shortest side of an image pixel on the map. So a pixel that is not square there loses nothing. Each side has at least 1 pixel. A side above 4096 becomes 4096, each side by itself: a large parcel far north keeps its columns.
    - Two neighbouring points that are more than half the world apart mean that the window crosses the 180° line: no picture.
 4. `gdalwarp -r near` writes the bytes in this grid. Never average: a mix of two classes is not a class.
 5. Go's own `image/png` writes a picture with a palette. No new package.
 
 ## Known limits
 
-- The map is EPSG:3857, so pixels of a UTM image are moved to the nearest map pixel. The percentages are exact; a count of the coloured pixels on the screen can differ a little.
+- The map is EPSG:3857, so pixels of a UTM image are moved to the nearest map pixel. The percentages are exact; a count of the coloured pixels on the screen can differ a little. In an image that is strongly turned on the map (near a pole, for example), some pixels are left out and a neighbour's colour is there: 58 of 600 in one test at 45 degrees.
 - Where two parcels overlap, the colours lie on top of each other and look stronger.
-- A very long, thin parcel can lose detail, because of the limit of 4096.
-- Each answer is larger, also with the switch off. The estimate is 1-2 MB for the largest parcel; GEO-70 measures it.
-- A parcel whose window reaches the 180° line in an image that crosses it has no colours.
+- A side of the picture has at most 4096 pixels. A parcel that needs more, such as a very long and thin one, loses detail in that direction.
+- Each answer is larger, also with the switch off. Measured for the largest parcel: 0.4 to 1.5 MB.
+- A parcel whose window reaches the 180° line in an image that crosses it has no colours. The window can reach further than the parcel: it was seen for a parcel of 3 km that ends 30 m before the line.
 - Cloud still has the colour of bare soil.

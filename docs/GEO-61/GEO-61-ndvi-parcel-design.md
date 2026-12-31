@@ -12,7 +12,7 @@ The viewer shows images but measures nothing. The owner wants a new tab where th
 
 | Topic | Decision |
 | --- | --- |
-| Analysis | Numbers and classes. The parcel is not coloured |
+| Analysis | Numbers and classes. The parcel is not coloured (replaced on 31 December 2026: [it is coloured](../GEO-69/GEO-69-parcel-colours-design.md)) |
 | Parcels | Several, kept until the viewer closes. Nothing is saved |
 | Two dates | A parcel keeps one result for each image that was measured |
 | Unmarked bands | 3 and 4 are filled in, and the user confirms before anything is calculated |
@@ -89,7 +89,7 @@ Alpha bands and bands with a colour table are not in the lists. With a click nee
 
 Reasons: `one_band`, `no_nir`, `no_position` (no real position, control points, a rotated image, an image that GDAL cannot convert to the map, or one in degrees that reaches past -180 or 180).
 
-**`POST /api/images/{id}/ndvi`** with `{"red":3,"nir":4,"outline":[[x,y],…]}` in EPSG:3857 metres. Saves nothing. Answer: `mean`, `min`, `max`, `stddev` (null without valid pixels), `pixels`, `valid`, `classes` (4 counts).
+**`POST /api/images/{id}/ndvi`** with `{"red":3,"nir":4,"outline":[[x,y],…]}` in EPSG:3857 metres. Saves nothing. Answer: `mean`, `min`, `max`, `stddev` (null without valid pixels), `pixels`, `valid`, `classes` (4 counts). Since GEO-69 also `picture`, see [its design](../GEO-69/GEO-69-parcel-colours-design.md#api).
 
 | Status | Message |
 | --- | --- |

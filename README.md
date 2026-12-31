@@ -276,9 +276,10 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 1. Choose the image. A layer that cannot be measured is grey, with the reason.
 2. Check the bands. If the file does not name them, click "Use these bands" first. A wrong choice gives a wrong score.
 3. Click "Draw a parcel", then click the corners on the map. Finish with a double-click or a click on the first corner. Escape cancels.
-4. To compare two dates, add the second image as a layer and choose it. The parcel shows both results.
+4. The parcel is coloured by land class: water, bare soil (also buildings and cloud), thin plants, dense plants. The class list of a result shows which colour is which. "Colour the parcels" switches the colours off and on, and "Opacity" lets the image show through.
+5. To compare two dates, add the second image as a layer and choose it. The parcel keeps both results, and the colours change to the chosen image.
 
-The parcels and results are lost when the viewer closes. They are calculated on your server, and are not sent to anyone else. See [the design](docs/GEO-61/GEO-61-ndvi-parcel-design.md).
+The parcels and results are lost when the viewer closes. They are calculated on your server, and are not sent to anyone else. See the designs of [the numbers](docs/GEO-61/GEO-61-ndvi-parcel-design.md) and [the colours](docs/GEO-69/GEO-69-parcel-colours-design.md).
 
 ## Colours
 
@@ -444,5 +445,6 @@ To close the app to the network again, change the line back to `ADDR=127.0.0.1:8
 - Files with complex numbers are rejected.
 - Upload one file at a time.
 - NDVI: cloud counts as bare soil and lowers the score. Not for images with control points, a rotated image, an image without a real position, an image that cannot be put on the map (for example of another planet), or an image in degrees that reaches past -180 or 180 (for example with longitudes from 0 to 360). One calculation runs at a time. See [the design](docs/GEO-61/GEO-61-ndvi-parcel-design.md#known-limits).
+- Colours of a parcel: the percentages are exact, but the colours are moved to the nearest pixel of the map. A parcel at the 180° line can have numbers without colours. See [the design](docs/GEO-69/GEO-69-parcel-colours-design.md#known-limits).
 - The app needs Chrome 111, Safari 16.4 or Firefox 128, or later. In an older browser, the layout can be wrong.
 - Not included: login, choosing a CRS, a map of all images at once, renaming, groups, saved projects, several uploads at once, satellite or offline basemaps, editing, analysis other than the NDVI of a parcel, saved parcels, search, and formats other than GeoTIFF and TIFF.

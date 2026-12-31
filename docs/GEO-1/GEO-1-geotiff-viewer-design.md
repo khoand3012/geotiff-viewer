@@ -13,6 +13,7 @@ Date: 30 December 2026. This document has the rules of the app that no other des
 | Opacity, brightness, contrast, gamma, saturation | [Layer rendering](../GEO-44/GEO-44-layer-rendering-design.md) |
 | Docker, data, settings | [Docker](../GEO-49/GEO-49-docker-image-design.md), and the [README](../../README.md) |
 | NDVI of a parcel | [NDVI](../GEO-61/GEO-61-ndvi-parcel-design.md) |
+| Colours of the land classes in a parcel | [Parcel colours](../GEO-69/GEO-69-parcel-colours-design.md) |
 | Image details: the container `database`, its volume `geotiff-viewer-database`, `POSTGRES_PASSWORD` | [PostgreSQL](../GEO-56/GEO-56-postgresql-design.md) |
 
 ## The task
