@@ -44,3 +44,32 @@ After this, one line of `NdviTab.tsx` was wrapped. The three commands were run a
 
 - Go tests (`make test`): nothing under `internal/` or the format of the API changed.
 - No check in a real browser. jsdom draws nothing: the order, the smoothing and the opacity were checked with the real OpenLayers renderer and a fake canvas. The colours on a real map, against the squares, are for GEO-72.
+
+## Fixes after review
+
+**Bug, found by the browser check:** the opacity slider did not redraw the map. A layer that is added with `setMap` asks for a frame only on `change` (`ol/layer/Layer.js`), and `setOpacity` sends only `change:opacity`. My test of the opacity called `renderSync` itself, so it could not see this.
+
+New test in `mapSetup.test.ts`: it waits for the frame that the map asks for. Before the fix:
+
+```
+× the pictures of the parcels > when drawn > draws a new opacity by itself, and nothing for the same one
+  AssertionError: expected [] to deeply equal [ 0.2, 0.2 ]
+Tests  1 failed | 172 passed (173)    (mapSetup.test.ts and ImageView.test.tsx)
+```
+
+**Fix:** `setPictures` calls `map.render()` once when an opacity changes. No new source and no request.
+
+Two tests that the review missed, in `ImageView.test.tsx`. Both passed at once, so there is no bug there:
+
+- After "Use these bands" with other bands, there are no colours until the new result is there.
+- When the layer of the chosen image is removed, the colours are those of the next image, or none.
+
+Checks in `web/`, run at the same time:
+
+```
+npm test       Test Files 27 passed (27), Tests 857 passed (857)
+npm run lint   exit 0, no findings
+npm run build  exit 0
+```
+
+Not checked: the slider in a real browser after the fix. Go tests: no Go file of mine changed.

@@ -1414,6 +1414,29 @@ describe('the pictures of the parcels', () => {
       expect(pictures()).toEqual([{ address: address('p1'), smooth: false, opacity: 0.2 }])
     })
 
+    // The frame that the map asks for itself. renderSync would hide that it asks
+    // for none.
+    async function nextFrame() {
+      painted = []
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      await new Promise((resolve) => setTimeout(resolve))
+    }
+
+    it('draws a new opacity by itself, and nothing for the same one', async () => {
+      const { layerMap } = createDrawn()
+      layerMap.setPictures([picture(1), picture(2, 'p2', 13469200)], 0.7)
+      await load(layerMap)
+
+      layerMap.setPictures([picture(1), picture(2, 'p2', 13469200)], 0.2)
+      await nextFrame()
+      expect(pictures().map(({ opacity }) => opacity)).toEqual([0.2, 0.2])
+
+      layerMap.setPictures([picture(1), picture(2, 'p2', 13469200)], 0.2)
+      await nextFrame()
+      expect(painted).toEqual([])
+      expect(asked).toEqual([])
+    })
+
     it('is not drawn after it is removed', async () => {
       const { layerMap } = createDrawn()
       layerMap.setPictures([picture(1)], 1)

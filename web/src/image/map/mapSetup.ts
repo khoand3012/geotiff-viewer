@@ -364,6 +364,7 @@ export function createLayerMap(target: HTMLElement): LayerMap {
         pictureLayer.setMap(null)
         pictureLayers.delete(id)
       }
+      let faded = false
       for (const { id, url, extent } of pictures) {
         let pictureLayer = pictureLayers.get(id)
         if (!pictureLayer) {
@@ -377,8 +378,11 @@ export function createLayerMap(target: HTMLElement): LayerMap {
           pictureLayer.setMap(map)
           pictureLayers.set(id, pictureLayer)
         }
+        faded ||= pictureLayer.getOpacity() !== opacity
         pictureLayer.setOpacity(opacity)
       }
+      // A layer that is not in map.getLayers() draws no frame for a new opacity.
+      if (faded) map.render()
     },
     fitParcel(id) {
       const extent = outlines.getFeatureById(id)?.getGeometry()?.getExtent()

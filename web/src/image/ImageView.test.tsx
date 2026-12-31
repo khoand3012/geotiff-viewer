@@ -1092,6 +1092,50 @@ describe('the viewer with layers', () => {
         expect(colored().pictures).toEqual([picture(1, 'abc1')])
       })
 
+      it('has no colours after "Use these bands" until the new result is there', async () => {
+        const { user } = await withParcel(answer('p1'))
+        let arrive!: (response: Response) => void
+        replies.push(new Promise<Response>((r) => (arrive = r)) as unknown as Response)
+
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Red' }), '1')
+        // Not used yet: the result and its colours are still those of the old bands.
+        expect(colored().pictures).toEqual([picture(1, 'p1')])
+        await user.click(button('Use these bands'))
+
+        expect(posts.at(-1)).toMatchObject({ red: 1, nir: 4 })
+        expect(colored().pictures).toEqual([])
+        await act(async () => arrive(answer('new')))
+        expect(colored().pictures).toEqual([picture(1, 'new')])
+      })
+
+      it('has the colours of the next image when the layer of the chosen one is removed', async () => {
+        const { user } = await view()
+        await add(user, 'def')
+        await ready()
+        await user.click(tab('NDVI'))
+        await act(async () => {})
+        const images = screen.getByRole('combobox', { name: 'Image' })
+        await user.selectOptions(images, 'abc')
+        replies.push(answer('abc1'))
+        await user.click(button('Draw a parcel'))
+        await draw()
+        expect(colored().pictures).toEqual([picture(1, 'abc1')])
+        let arrive!: (response: Response) => void
+        replies.push(new Promise<Response>((r) => (arrive = r)) as unknown as Response)
+
+        await remove(user, 'abc')
+        await user.click(tab('NDVI'))
+
+        expect(images).toHaveValue('def')
+        expect(colored().pictures).toEqual([])
+        await act(async () => arrive(answer('def1')))
+        expect(colored().pictures).toEqual([picture(1, 'def1')])
+
+        // Without a layer that can be measured, there are no colours.
+        await remove(user, 'def')
+        expect(colored().pictures).toEqual([])
+      })
+
       it.each([
         ['is loading', () => new Promise<Response>(() => {}) as unknown as Response],
         ['failed', () => Response.json({}, { status: 500 })],
