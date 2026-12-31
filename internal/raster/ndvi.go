@@ -58,7 +58,8 @@ func beyondDateLine(meta gdal.Info) bool {
 	return inDegrees(meta.WKT) && (math.Min(west, east) < -limit || math.Max(west, east) > limit)
 }
 
-// The longest side of a picture of the classes. A browser can show it.
+// The most pixels in each side of a picture of the classes. A browser can show
+// it.
 const mostPictureSide = 4096
 
 // NDVI calculates the numbers of the pixels of the TIFF file at src that have

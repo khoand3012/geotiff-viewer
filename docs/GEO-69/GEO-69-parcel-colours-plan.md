@@ -120,9 +120,9 @@ Depends on tasks 1 and 2.
 
 Acceptance criteria: the documents describe the colours, the check below is done, and no critical or important finding is open.
 
-- [ ] Documents updated and committed
-- [ ] Checked in the browser
-- [ ] Last review, fixes and summary
+- [x] Documents updated and committed
+- [x] Checked in the browser
+- [x] Last review, fixes and summary
 
 Commit: `docs: the colours of the land classes`
 

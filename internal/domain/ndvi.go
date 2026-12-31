@@ -166,8 +166,9 @@ type NDVIResult struct {
 	Pixels, Valid          int     // inside the outline, and those with data
 	// Classes counts the valid pixels below 0, below 0.2, below 0.5 and above.
 	Classes [4]int
-	// Picture shows where each class is. It is nil when Valid is 0. A pointer,
-	// so that results can be compared.
+	// Picture shows where each class is. It is nil when Valid is 0, and when
+	// the window cannot be placed on the map, such as near the 180 degree line.
+	// A pointer, so that results can be compared.
 	Picture *NDVIPicture
 }
 

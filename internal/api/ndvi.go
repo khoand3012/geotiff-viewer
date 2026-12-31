@@ -30,7 +30,8 @@ type ndviAnswer struct {
 	Pixels  int      `json:"pixels"`
 	Valid   int      `json:"valid"`
 	Classes [4]int   `json:"classes"`
-	// Picture is null when no pixel has data.
+	// Picture is null when no pixel has data, or when the parcel cannot be
+	// placed on the map, such as near the 180 degree line.
 	Picture *ndviPicture `json:"picture"`
 }
 

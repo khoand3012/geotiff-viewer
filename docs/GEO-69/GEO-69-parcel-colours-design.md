@@ -38,7 +38,7 @@ Parcel 1                12.4 ha
 Rules:
 
 - The switch starts **on**, and the opacity at **70%** (0 to 100). Both last until the viewer closes, as the parcels do. With the switch off, the slider is hidden, and the class list keeps its colour squares.
-- Colours: water `#2563eb`, bare `#d6a15c`, thin `#c7e34b`, dense `#15803d`. They also differ in brightness, to help colour-blind users. The class names stay next to them.
+- Colours: water `#2563eb`, bare `#d6a15c`, thin `#c7e34b`, dense `#15803d`. Bare, thin and the two dark ones (water, dense) also differ in brightness. Water and dense plants differ only in hue: they look almost the same in a grey print. The class names stay next to the colours.
 - Pixels without data stay transparent.
 - The colours are above all image layers and below the outlines and numbers. The brightness, filter and opacity of an image layer do not change them.
 - Another chosen image changes the colours at once if its result is there. While it loads, or when it is outside, failed or empty, the parcel has only its outline.
@@ -77,5 +77,6 @@ Rules:
 - Where two parcels overlap, the colours lie on top of each other and look stronger.
 - A side of the picture has at most 4096 pixels. A parcel that needs more, such as a very long and thin one, loses detail in that direction.
 - Each answer is larger, also with the switch off. Measured for the largest parcel: 0.4 to 1.5 MB.
+- The browser keeps each picture in memory, 4 bytes for each pixel: about 16 MB for 2000 x 2000 pixels, and 64 MB for the largest picture (4096 x 4096). Many large parcels can make the page slow, mainly on a phone.
 - A parcel whose window reaches the 180° line in an image that crosses it has no colours. The window can reach further than the parcel: it was seen for a parcel of 3 km that ends 30 m before the line.
 - Cloud still has the colour of bare soil.
