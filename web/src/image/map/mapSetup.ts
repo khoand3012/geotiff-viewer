@@ -265,7 +265,8 @@ export function createLayerMap(target: HTMLElement): LayerMap {
       // The parcel can be gone, or have another picture now.
       if (pictureLayers.get(id) !== parcel) return
       parcel.loading = false
-      if (loaded) layer.setSource(next)
+      // Not when the colours of the layer are wanted again.
+      if (loaded && parcel.url !== layer.getSource()!.getUrl()) layer.setSource(next)
       // Not again after a failure: the same one would fail again.
       if (parcel.url !== url) recolourPicture(id, parcel)
     }

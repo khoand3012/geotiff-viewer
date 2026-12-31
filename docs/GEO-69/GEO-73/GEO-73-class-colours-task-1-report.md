@@ -84,3 +84,35 @@ The backend tests were not run: nothing of the server changed.
 - The real server: the PNG of the tests and of the browser page is made with Node's zlib in the layout of Go's, not by Go.
 - Many large parcels during a drag (the delay, and the memory of the browser). Only one picture of 2000 x 2000 pixels was tried.
 - "Reset colours" removes itself when pressed, so the focus goes to the page, as with "Remove parcel".
+
+## Fixes after review
+
+The findings of the review and of the browser check by the coordinator. Where this section differs from the text above, this one is right.
+
+| Finding | Fix |
+| --- | --- |
+| 1, critical: the first change added "Reset colours" above the list. The list moved, the popup was not beside its row, and a scrolled list could close it in a drag | The button is in the row of "Colour the parcels". The row is always as high as a button (`h-10`, `pointer-coarse:h-11`) |
+| 2: after "Reset colours", the focus was lost | It goes to the switch |
+| 3: a colour that was left again while it loaded was shown for a moment | A loaded picture is not put on the map when the colours of the layer are wanted again |
+| 4: the browser storage was written with each move | `useClassColours` stores 300 ms after the last change, and at once on `pagehide` and when the viewer closes |
+| 5: missing tests | Another image keeps the colour; the numbers stay the same |
+| 6: documents | The design and the README |
+
+**The ticket must be corrected.** Its criterion and the approved design said "Reset colours is below the opacity slider". The fix of finding 1, as asked, puts it above the slider, in the row of the switch. I changed the design; the owner should know. In my own test of the last commit, the assertion "after the opacity slider" became "in the row of the switch".
+
+Tests first: the new tests of findings 1 to 4 failed (`6 failed, 256 passed`), then `262 passed`. The two tests of finding 5 describe what already worked, so they passed at once. To see them fail, I broke the code for a moment (`2 failed`) and put it back.
+
+Popup close and storage: the popup has no save of its own. The 300 ms go on after it closes, and `pagehide` and the close of the viewer store at once. A test closes the popup and waits for the value.
+
+Browser, headless Edge. The reviewer's `cdp.mjs`, in a copy with the top of the clicked row added. Three parcels, panel 500 pixels high:
+
+| Scrolled to | Before the fix (row top, popup) | After |
+| --- | --- | --- |
+| 0, 100, 150, 250 | the row moved 48 px down at the first change; the popup stayed where it was | the row did not move |
+| 450 (the end) | `scrollTop` 450 became 498 and the popup closed | `scrollTop` stays 450, the popup stays open |
+
+After the fix, the row and `scrollTop` were also the same after the standard code was typed again.
+
+With the real viewer page: at 1100 and 480 pixels wide, the row is 40 pixels high with and without the button, and 44 with a touch screen (emulated). The button is on the same line, and the list does not move. After "Reset colours" the focus is on the switch. A drag of 40 moves wrote to the storage once. A reload right after a change kept the colour.
+
+Final checks in `web/`: `npm test` `Tests 917 passed (917)`, `npm run lint` no messages, `npm run build` passes (`ImageView` 40.08 kB gzip; before the feature 35.30). Not checked, as before: Firefox, Safari, a real phone, a screen reader, the real server.

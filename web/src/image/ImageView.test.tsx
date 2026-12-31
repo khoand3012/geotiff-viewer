@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode, useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
@@ -1193,8 +1193,12 @@ describe('the viewer with layers', () => {
       })
       afterEach(() => {
         delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover
+        // First: the viewer saves what is not saved yet when it closes.
+        cleanup()
         localStorage.clear()
       })
+      const stored = () => localStorage.getItem('classColours')
+      const RED = '{"0":"#ff0000"}'
 
       async function withParcel() {
         const shown = await startDrawing()
@@ -1241,6 +1245,64 @@ describe('the viewer with layers', () => {
 
         expect(addresses()).toEqual([address(red)])
         expect(button('Reset colours')).toBeInTheDocument()
+      })
+
+      it('stores the colour when the changes stop, not with each one', async () => {
+        const { user } = await withParcel()
+        await user.click(water()[0])
+        const write = vi.spyOn(Storage.prototype, 'setItem')
+
+        for (const value of ['#00ff00', '#0000ff', '#ff0000']) {
+          fireEvent.change(screen.getByRole('textbox', { name: 'Code' }), { target: { value } })
+        }
+        expect(write).not.toHaveBeenCalled()
+        // The popup closes: the last colour is stored all the same.
+        escape()
+
+        await waitFor(() => expect(stored()).toBe(RED))
+        expect(write).toHaveBeenCalledOnce()
+      })
+
+      it('stores the colour at once when the page is left', async () => {
+        const { user } = await withParcel()
+        await makeWaterRed(user)
+        expect(stored()).toBeNull()
+
+        fireEvent(window, new Event('pagehide'))
+
+        expect(stored()).toBe(RED)
+      })
+
+      it('stores the colour at once when the viewer closes', async () => {
+        const { user } = await withParcel()
+        await makeWaterRed(user)
+        expect(stored()).toBeNull()
+
+        cleanup()
+
+        expect(stored()).toBe(RED)
+      })
+
+      it('keeps the colour for another image', async () => {
+        const { user } = await withParcel()
+        await makeWaterRed(user)
+        await user.click(screen.getByRole('tab', { name: 'Images' }))
+        await user.click(screen.getByRole('button', { name: 'Add def.tif to the layers' }))
+        await act(async () => {})
+        await user.click(tab('NDVI'))
+
+        replies.push(reply())
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Image' }), 'def')
+        await act(async () => {})
+
+        expect(posts).toHaveLength(2)
+        expect(addresses()).toEqual([address(red)])
+        const squares = water().map(
+          (button) =>
+            button.closest('li')!.querySelector<HTMLElement>('[aria-hidden] > span')!.style
+              .backgroundColor,
+        )
+        expect(squares).toEqual(['rgb(255, 0, 0)'])
       })
 
       it('ignores stored colours that are not valid', async () => {

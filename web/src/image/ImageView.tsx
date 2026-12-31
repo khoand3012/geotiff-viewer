@@ -6,7 +6,7 @@ import LoadBoundary from '../shared/LoadBoundary.tsx'
 import type { Images } from '../shared/useImages.ts'
 import { recolour } from './map/recolour.ts'
 import PictureViewer from './picture/PictureViewer.tsx'
-import { loadClassColours, saveClassColours, type ClassColours } from './sidebar/classColours.ts'
+import { useClassColours } from './sidebar/classColours.ts'
 import { placedOf, useLayers } from './sidebar/layers.ts'
 import { useParcels } from './sidebar/parcels.ts'
 import { filterStyle } from './sidebar/rendering.ts'
@@ -76,18 +76,13 @@ function OneImage({ image, images, children }: Props) {
   // The colours of the parcels on the map, the opacity in percent.
   const [colours, setColours] = useState({ on: true, opacity: 70 })
   // The colours of the land classes that the user chose.
-  const [classColours, setClassColours] = useState(loadClassColours)
+  const [classColours, changeClassColours] = useClassColours()
   // The image that is drawn on, and if the sidebar was collapsed for it.
   const [drawing, setDrawing] = useState<{ image: string; collapsed: boolean } | null>(null)
 
   function showTab(next: Tab) {
     setTab(next)
     if (next === 'ndvi') parcels.open()
-  }
-
-  function changeClassColours(next: ClassColours) {
-    setClassColours(next)
-    saveClassColours(next)
   }
 
   function draw() {

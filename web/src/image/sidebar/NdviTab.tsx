@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Scan, X } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { Ndvi } from '../../shared/api.ts'
 import IconButton from '../../shared/IconButton.tsx'
 import { withColour, type ClassColours } from './classColours.ts'
@@ -65,6 +65,7 @@ export default function NdviTab({
   const { chosen, bands } = parcels
   const help = useId()
   const popupId = useId()
+  const colourSwitch = useRef<HTMLInputElement>(null)
   // The class whose colour is chosen, and the button that was pressed.
   const [picking, setPicking] = useState<Picking | null>(null)
   if (picking && hidden) setPicking(null)
@@ -188,15 +189,33 @@ export default function NdviTab({
         <p className="m-0 text-muted">Draw a parcel to see its NDVI.</p>
       ) : (
         <>
-          <label className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
-            <input
-              type="checkbox"
-              className="size-4 flex-none accent-accent"
-              checked={colours.on}
-              onChange={(event) => onColours({ ...colours, on: event.target.checked })}
-            />
-            Colour the parcels
-          </label>
+          {/* As high as a button, also without one: a button that comes or goes
+              must not move the list below, or the popup is not beside its row. */}
+          <div className="flex h-10 items-center justify-between gap-2 pointer-coarse:h-11">
+            <label className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
+              <input
+                ref={colourSwitch}
+                type="checkbox"
+                className="size-4 flex-none accent-accent"
+                checked={colours.on}
+                onChange={(event) => onColours({ ...colours, on: event.target.checked })}
+              />
+              Colour the parcels
+            </label>
+            {Object.keys(classColours).length > 0 && (
+              <button
+                type="button"
+                className="flex-none px-2 whitespace-nowrap"
+                onClick={() => {
+                  onClassColours({})
+                  // The button goes away: the focus would be lost with it.
+                  colourSwitch.current!.focus()
+                }}
+              >
+                Reset colours
+              </button>
+            )}
+          </div>
           {colours.on && (
             <Slider
               label="Opacity"
@@ -207,11 +226,6 @@ export default function NdviTab({
               text={`${colours.opacity}%`}
               onValue={(opacity) => onColours({ ...colours, opacity })}
             />
-          )}
-          {Object.keys(classColours).length > 0 && (
-            <button type="button" onClick={() => onClassColours({})}>
-              Reset colours
-            </button>
           )}
           <ul className="-mx-3 m-0 list-none border-t border-t-line p-0">
             {parcels.shapes.map((shape) => (

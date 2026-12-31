@@ -24,9 +24,10 @@ Not in this work: names for sets of colours, colours for each parcel or image, c
 - Each category with a colour square is a button. Its name for a screen reader says what it does, for example "Change the colour of Water".
 - The popup has the wheel (hue and saturation), a slider for the brightness, and a field for the code of the colour. A code that is not complete or not valid changes nothing.
 - A click outside, Escape or a second click on the category closes the popup. Escape closes only the popup, not the viewer. The focus goes back to the category.
+- The popup also closes when Tab leaves it at either end, when the list scrolls, and when the tab or the sidebar is hidden.
 - A colour is for that class in **all** parcels and images.
 - The map changes while the user drags.
-- "Reset colours", below the opacity slider, brings back the four standard colours. It is there only when a colour was changed.
+- "Reset colours", in the row of the switch "Colour the parcels", brings back the four standard colours. It is there only when a colour was changed. The row has room for it at all times: a list that moves would leave the popup beside the wrong row, or close it.
 - The browser remembers the colours for the next visit, as it does for the basemap. If the browser refuses to store them, they last until the viewer closes.
 
 ## The library
@@ -41,7 +42,7 @@ The owner chose a real colour wheel in place of the picker of the browser.
 | Last release | December 2026 | December 2026 | 2022 |
 | Licence | MIT | Apache 2.0 | MPL 2.0 |
 
-**Choice: `@uiw/react-color-wheel`.** It is the wheel that the owner asked for, and it is small. It was tested with React 19.
+**Choice: `@uiw/react-color-wheel`.** It is the wheel that the owner asked for, and it is small. It was tested with React 19. Built, the whole feature adds about 4.6 kB compressed to the page: the wheel is about 3 kB of it.
 
 Its limits, and what we do:
 

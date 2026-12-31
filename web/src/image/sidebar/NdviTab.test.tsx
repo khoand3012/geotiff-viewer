@@ -638,6 +638,9 @@ describe('the colours of the classes', () => {
     delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover
   })
 
+  const colourSwitch = () => screen.getByRole('checkbox', { name: 'Colour the parcels' })
+  const switchRow = () => colourSwitch().closest('label')!.parentElement!
+
   async function open(options: Options = {}) {
     const shown = await show(options)
     await addParcel()
@@ -900,13 +903,13 @@ describe('the colours of the classes', () => {
     rect.mockRestore()
   })
 
-  it('has "Reset colours" below the opacity only when a colour was changed', async () => {
+  it('has "Reset colours" by the switch only when a colour was changed', async () => {
     const { user } = await open()
     expect(reset()).not.toBeInTheDocument()
 
     await type(user, '#ff0000')
-    const opacity = screen.getByRole('slider', { name: 'Opacity' })
-    expect(opacity.compareDocumentPosition(reset()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    // In the row of the switch.
+    expect(reset()!.parentElement).toBe(switchRow())
 
     // The standard colour again is no change.
     await type(user, '#2563eb')
@@ -918,5 +921,39 @@ describe('the colours of the classes', () => {
     await user.click(reset()!)
     expect(square()).toBe('rgb(37, 99, 235)')
     expect(reset()).not.toBeInTheDocument()
+  })
+
+  // jsdom has no layout: the fixed height is what keeps the list in its place.
+  it('has room for "Reset colours" before it is there', async () => {
+    const { user } = await open()
+    const row = switchRow()
+    expect(row).toHaveClass('h-10', 'pointer-coarse:h-11')
+    const list = row.parentElement!.children.length
+
+    await type(user, '#ff0000')
+
+    expect(reset()!.parentElement).toBe(row)
+    expect(row.parentElement!.children).toHaveLength(list)
+  })
+
+  it('gives the focus to the switch after "Reset colours"', async () => {
+    const { user } = await open()
+    await type(user, '#ff0000')
+    closedByBrowser()
+
+    await user.click(reset()!)
+
+    expect(colourSwitch()).toHaveFocus()
+    expect(colourSwitch()).toBeChecked()
+  })
+
+  it('keeps the numbers of all classes for another colour', async () => {
+    const { user } = await open()
+    const before = parcel().textContent
+
+    await type(user, '#ff0000')
+
+    expect(square()).toBe('rgb(255, 0, 0)')
+    expect(parcel().textContent).toBe(before)
   })
 })

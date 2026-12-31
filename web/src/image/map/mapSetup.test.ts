@@ -1499,6 +1499,17 @@ describe('the pictures of the parcels', () => {
       expect(shownNow(layerMap)).toEqual([address('c1')])
     })
 
+    it('shows no colour that was left again while it loaded', async () => {
+      const { layerMap } = await withPicture()
+      layerMap.setPictures([coloured('c1')], 0.7)
+      layerMap.setPictures([picture(1)], 0.7)
+
+      await arrive()
+
+      expect(addresses()).toEqual([])
+      expect(shownNow(layerMap)).toEqual([address('p1')])
+    })
+
     it('does not bring back a parcel that went while its picture loaded', async () => {
       const { layerMap, shown } = await withPicture()
       layerMap.setPictures([coloured('c1')], 0.7)
