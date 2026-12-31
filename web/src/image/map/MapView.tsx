@@ -1,4 +1,5 @@
-// The map of the image layers, also without any, and the outlines of parcels.
+// The map of the image layers, also without any, and the outlines and colours of
+// parcels.
 // This file and its imports are loaded only when a map is shown.
 import { Grid3x3, Minus, Plus, Spline } from 'lucide-react'
 import 'ol/ol.css'
@@ -15,6 +16,7 @@ import {
   type LayerMap,
   type MapLayer,
   type Parcel,
+  type Picture,
 } from './mapSetup.ts'
 
 // Tells when a tile of the source fails or loads. Returns how to stop that.
@@ -38,6 +40,8 @@ interface Props {
   layers: MapLayer[]
   zoom: ZoomRequest | null
   parcels?: Parcel[]
+  pictures?: Picture[] // the colours of the parcels
+  pictureOpacity?: number // 0 to 1
   drawing?: boolean
   onDrawn?(drawn: Drawn): void // the parent then sets drawing to false
   parcelZoom?: { id: number } | null // a new object zooms once
@@ -66,6 +70,8 @@ export default function MapView({
   layers,
   zoom,
   parcels,
+  pictures,
+  pictureOpacity = 1,
   drawing,
   onDrawn,
   parcelZoom,
@@ -215,6 +221,10 @@ export default function MapView({
   useEffect(() => {
     mapRef.current!.setParcels(parcels ?? [])
   }, [parcels])
+
+  useEffect(() => {
+    mapRef.current!.setPictures(pictures ?? [], pictureOpacity)
+  }, [pictures, pictureOpacity])
 
   // After the parcels: a request can name one that is new in the same render.
   useEffect(() => {

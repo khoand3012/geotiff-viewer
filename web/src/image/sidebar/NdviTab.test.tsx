@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ndvi, NdviBands } from '../../shared/api.ts'
 import type { Layer } from './layers.ts'
@@ -76,6 +76,11 @@ const numbers: Ndvi = {
   pixels: 1000,
   valid: 1000,
   classes: [0, 40, 280, 680],
+  picture: {
+    png: 'aGVsbG8=',
+    extent: [1100, 1100, 1200, 1200],
+    colors: ['#2563eb', '#d6a15c', '#c7e34b', '#15803d'],
+  },
 }
 
 const checkNote = 'Check that these are the red and near infrared bands.'
@@ -123,6 +128,7 @@ interface Options {
 
 function Holder({ layers = [layer('a')], mapReady = true, drawing = false }: Options) {
   const held = useParcels(layers)
+  const [colours, setColours] = useState({ on: true, opacity: 70 })
   useEffect(() => held.open(), [held])
   // For the test, which adds parcels as the map does.
   useEffect(() => {
@@ -137,6 +143,8 @@ function Holder({ layers = [layer('a')], mapReady = true, drawing = false }: Opt
       onDraw={onDraw}
       onCancelDrawing={onCancelDrawing}
       onZoomParcel={onZoomParcel}
+      colours={colours}
+      onColours={setColours}
     />
   )
 }
@@ -493,5 +501,104 @@ describe('the list of parcels', () => {
     expect(retry()).not.toBeInTheDocument()
     await user.selectOptions(red(), '3')
     expect(retry()).toBeInTheDocument()
+  })
+})
+
+describe('the colours of the parcels', () => {
+  const colourSwitch = () => screen.queryByRole('checkbox', { name: 'Colour the parcels' })
+  const slider = () => screen.queryByRole('slider', { name: 'Opacity' })
+  const cannot = 'This parcel cannot be coloured.'
+  // The colour of the square before each class, or nothing.
+  const squares = () =>
+    within(parcel())
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector<HTMLElement>('[aria-hidden] > span')?.style.backgroundColor)
+  const colours = [
+    'rgb(37, 99, 235)',
+    'rgb(214, 161, 92)',
+    'rgb(199, 227, 75)',
+    'rgb(21, 128, 61)',
+  ]
+
+  it('has no switch and no slider without a parcel', async () => {
+    const { user } = await show()
+    expect(colourSwitch()).not.toBeInTheDocument()
+    expect(slider()).not.toBeInTheDocument()
+
+    await addParcel()
+    expect(colourSwitch()).toBeChecked()
+    expect(slider()).toHaveValue('70')
+    expect(slider()).toHaveAttribute('min', '0')
+    expect(slider()).toHaveAttribute('max', '100')
+    expect(slider()).toHaveAttribute('step', '1')
+    expect(slider()).toHaveAttribute('aria-valuetext', '70%')
+
+    await user.click(screen.getByRole('button', { name: 'Remove parcel 1' }))
+    expect(colourSwitch()).not.toBeInTheDocument()
+    expect(slider()).not.toBeInTheDocument()
+  })
+
+  it('has a switch for the keyboard that hides the slider, and keeps its value', async () => {
+    const { user } = await show()
+    await addParcel()
+    fireEvent.change(slider()!, { target: { value: '40' } })
+    expect(screen.getByText('40%')).toBeInTheDocument()
+
+    // From the button before it, Tab reaches the switch and then the slider.
+    drawButton().focus()
+    await user.tab()
+    expect(colourSwitch()).toHaveFocus()
+    await user.tab()
+    expect(slider()).toHaveFocus()
+    await user.tab({ shift: true })
+    await user.keyboard(' ')
+    expect(colourSwitch()).not.toBeChecked()
+    expect(slider()).not.toBeInTheDocument()
+
+    await user.keyboard(' ')
+    expect(slider()).toHaveValue('40')
+  })
+
+  it('has a square in the colour of each class, also with the switch off', async () => {
+    const { user } = await show()
+    await addParcel()
+    expect(squares()).toEqual(colours)
+
+    await user.click(colourSwitch()!)
+    expect(squares()).toEqual(colours)
+  })
+
+  it('takes the colours of the squares from the answer', async () => {
+    await show()
+    await addParcel({
+      picture: { ...numbers.picture!, colors: ['#000001', '#000002', '#000003', '#000004'] },
+    })
+    expect(squares()).toEqual([1, 2, 3, 4].map((i) => `rgb(0, 0, ${i})`))
+  })
+
+  it('says when a result has numbers but no picture, while the switch is on', async () => {
+    const { user } = await show()
+    await addParcel({ picture: null })
+
+    expect(parcel()).toHaveTextContent(cannot)
+    expect(squares()).toEqual([undefined, undefined, undefined, undefined])
+    await user.click(colourSwitch()!)
+    expect(parcel()).not.toHaveTextContent(cannot)
+    await user.click(colourSwitch()!)
+    expect(parcel()).toHaveTextContent(cannot)
+    // Also when the result is closed.
+    await user.click(within(parcel()).getByRole('button', { expanded: true }))
+    expect(parcel()).toHaveTextContent(cannot)
+  })
+
+  it.each([
+    ['a result with a picture', {}],
+    ['a result without data', { valid: 0, picture: null }],
+    ['a failure', Response.json({}, { status: 500 })],
+    ['a result that is loading', null],
+  ])('has no such note for %s', async (_, answer) => {
+    await show()
+    await addParcel(answer)
+    expect(parcel()).not.toHaveTextContent(cannot)
   })
 })

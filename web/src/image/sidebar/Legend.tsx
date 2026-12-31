@@ -2,15 +2,7 @@ import { roundedLimit } from './display.ts'
 import type { Layer } from './layers.ts'
 import { gradient } from './ramps.ts'
 import { filterStyle } from './rendering.ts'
-
-function Swatch({ color, filter }: { color: string; filter?: string }) {
-  return (
-    // The filter is on the inner element: it must not change the border.
-    <span aria-hidden="true" className="size-3 flex-none rounded-sm border border-line">
-      <span className="block size-full rounded-[3px]" style={{ backgroundColor: color, filter }} />
-    </span>
-  )
-}
+import Swatch from './Swatch.tsx'
 
 // Which colour a value of a layer has on the map, below its row.
 export default function Legend({ layer }: { layer: Layer }) {

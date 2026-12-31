@@ -103,9 +103,9 @@ Acceptance criteria:
 - The outlines and numbers stay readable above the colours.
 - Web tests, lint and build pass.
 
-- [ ] Tests written and seen to fail
-- [ ] Code written, all tests of the part pass
-- [ ] Checks, report and commit
+- [x] Tests written and seen to fail
+- [x] Code written, all tests of the part pass
+- [x] Checks, report and commit
 
 Commit: `feat: colour the land classes of a parcel`
 

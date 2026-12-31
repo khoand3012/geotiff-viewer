@@ -6,12 +6,14 @@ import DragRotate from 'ol/interaction/DragRotate.js'
 import PinchRotate from 'ol/interaction/PinchRotate.js'
 import type Polygon from 'ol/geom/Polygon.js'
 import LayerGroup from 'ol/layer/Group.js'
+import type ImageLayer from 'ol/layer/Image.js'
 import Layer from 'ol/layer/Layer.js'
 import TileLayer from 'ol/layer/Tile.js'
 import type VectorLayer from 'ol/layer/Vector.js'
 import { fromLonLat, type Projection } from 'ol/proj.js'
 import RenderEvent from 'ol/render/Event.js'
 import ImageTileSource from 'ol/source/ImageTile.js'
+import type ImageStatic from 'ol/source/ImageStatic.js'
 import type VectorSource from 'ol/source/Vector.js'
 import XYZ from 'ol/source/XYZ.js'
 import type Style from 'ol/style/Style.js'
@@ -25,6 +27,7 @@ import {
   type LayerMap,
   type MapLayer,
   type Outline,
+  type Picture,
 } from './mapSetup.ts'
 
 const apply = vi.hoisted(() => vi.fn())
@@ -1203,5 +1206,240 @@ describe('a drawing with the mouse', () => {
     expect(top.style.opacity).toBe('')
     // The filtered image is in an element below.
     expect(elements.slice(0, -1).map((element) => element.style.filter)).toContain('grayscale(1)')
+  })
+})
+
+describe('the pictures of the parcels', () => {
+  const address = (text: string) => `data:image/png;base64,${text}`
+  const picture = (id: number, data = `p${id}`, west = 13469000): Picture => ({
+    id,
+    url: address(data),
+    extent: [west, 1666000, west + 100, 1666100],
+  })
+
+  type Pictures = ImageLayer<ImageStatic>
+
+  // The layers are not in map.getLayers(). So watch which are given a map.
+  function createWithPictures(create = createEmpty) {
+    const setMap = vi.spyOn(Layer.prototype, 'setMap')
+    const layerMap = create()
+    const outlines = setMap.mock.contexts[0] as VectorLayer<VectorSource>
+    // Those that are on the map now, in the order of their arrival.
+    const shown = () => {
+      const on = new Set<Layer>()
+      setMap.mock.calls.forEach(([map], i) => {
+        const layer = setMap.mock.contexts[i] as Layer
+        if (map) on.add(layer)
+        else on.delete(layer)
+      })
+      on.delete(outlines)
+      return [...on] as Pictures[]
+    }
+    return { layerMap, outlines, shown }
+  }
+
+  it('has one picture for each parcel, at its place, without smoothing', () => {
+    const { layerMap, shown } = createWithPictures()
+    layerMap.setPictures([picture(1), picture(2, 'p2', 13470000)], 0.7)
+
+    const sources = shown().map((layer) => layer.getSource()!)
+    expect(sources.map((source) => source.getUrl())).toEqual([address('p1'), address('p2')])
+    expect(sources[1].getImageExtent()).toEqual([13470000, 1666000, 13470100, 1666100])
+    expect(sources.map((source) => source.getInterpolate())).toEqual([false, false])
+    expect(shown().map((layer) => layer.getOpacity())).toEqual([0.7, 0.7])
+    // They are not image layers or basemaps.
+    expect(layerMap.map.getLayers().getLength()).toBe(0)
+  })
+
+  it('are above all image layers and below the outlines, with a class name of their own', () => {
+    const { layerMap, outlines, shown } = createWithPictures()
+    layerMap.setLayers(Array.from({ length: 200 }, (_, i) => layer(`l${i}`)))
+    layerMap.addBasemap(config)
+    layerMap.setPictures([picture(1)], 1)
+
+    const [parcel] = shown()
+    const others = layerMap.map.getLayers().getArray() as TileLayer[]
+    for (const other of others) {
+      expect(parcel.getZIndex()).toBeGreaterThan(other.getZIndex() ?? 0)
+    }
+    expect(parcel.getZIndex()).toBeLessThan(outlines.getZIndex()!)
+    expect(parcel.getClassName().split(' ')).toContain('ol-layer')
+    expect(others.map((l) => l.getClassName())).not.toContain(parcel.getClassName())
+    expect(outlines.getClassName()).not.toBe(parcel.getClassName())
+  })
+
+  it('keeps the pictures for a new opacity and for another parcel', () => {
+    const { layerMap, shown } = createWithPictures()
+    layerMap.setPictures([picture(1)], 0.7)
+    const [first] = shown()
+    const source = first.getSource()
+
+    layerMap.setPictures([picture(1)], 0.2)
+    expect(shown()).toEqual([first])
+    expect(first.getSource()).toBe(source)
+    expect(first.getOpacity()).toBe(0.2)
+
+    layerMap.setPictures([picture(1), picture(2)], 0.2)
+    expect(shown()).toHaveLength(2)
+    expect(shown()[0]).toBe(first)
+    expect(first.getSource()).toBe(source)
+  })
+
+  it.each([
+    ['address', picture(1, 'other')],
+    // The same colours can be at another place, in another image.
+    ['place', picture(1, 'p1', 13470000)],
+  ])('replaces a picture that has another %s', (_, next) => {
+    const { layerMap, shown } = createWithPictures()
+    layerMap.setPictures([picture(1)], 1)
+    const [first] = shown()
+
+    layerMap.setPictures([next], 1)
+
+    expect(shown()).toHaveLength(1)
+    expect(shown()[0]).not.toBe(first)
+    expect(shown()[0].getSource()!.getUrl()).toBe(next.url)
+    expect(shown()[0].getSource()!.getImageExtent()).toEqual(next.extent)
+  })
+
+  it('takes the picture of a removed parcel away', () => {
+    const { layerMap, shown } = createWithPictures()
+    layerMap.setPictures([picture(1), picture(2)], 1)
+
+    layerMap.setPictures([picture(2)], 1)
+    expect(shown().map((l) => l.getSource()!.getUrl())).toEqual([address('p2')])
+    layerMap.setPictures([], 1)
+    expect(shown()).toEqual([])
+  })
+
+  describe('when drawn', () => {
+    interface Painted {
+      address: string
+      smooth: boolean
+      opacity: number
+    }
+    let asked: HTMLImageElement[] // pictures that are not loaded yet
+    let painted: Painted[] // of the last frame
+
+    beforeEach(() => {
+      asked = []
+      painted = []
+      // jsdom loads and draws no pictures.
+      const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!
+      vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (
+        this: HTMLImageElement,
+        address: string,
+      ) {
+        src.set!.call(this, address)
+        asked.push(this)
+      })
+      vi.spyOn(HTMLImageElement.prototype, 'width', 'get').mockReturnValue(10)
+      vi.spyOn(HTMLImageElement.prototype, 'height', 'get').mockReturnValue(10)
+    })
+
+    afterEach(() => vi.restoreAllMocks())
+
+    function createDrawn() {
+      const made = createWithPictures()
+      drawFrame(made.layerMap)
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+        this: HTMLCanvasElement,
+      ) {
+        const context = {
+          canvas: this,
+          imageSmoothingEnabled: true,
+          globalAlpha: 1,
+          measureText: () => ({ width: 0 }),
+          drawImage(image: HTMLImageElement) {
+            painted.push({
+              address: image.src,
+              smooth: context.imageSmoothingEnabled,
+              opacity: context.globalAlpha,
+            })
+          },
+        }
+        return new Proxy(context as object, {
+          get: (target, name) => Reflect.get(target, name) ?? (() => ({})),
+        }) as never
+      } as HTMLCanvasElement['getContext'])
+      return made
+    }
+
+    // Lets the pictures arrive, and draws a frame.
+    async function load({ map }: LayerMap) {
+      map.renderSync()
+      asked.splice(0).forEach((image) => image.dispatchEvent(new Event('load')))
+      await new Promise((resolve) => setTimeout(resolve))
+      painted = []
+      map.renderSync()
+    }
+
+    const elements = ({ map }: LayerMap) =>
+      [...map.getViewport()!.querySelector('.ol-layers')!.children] as HTMLElement[]
+    const pictures = () => painted.filter(({ address }) => address.startsWith('data:'))
+
+    it('is between the image and the outlines, and takes no filter of an image', async () => {
+      const { layerMap } = createDrawn()
+      layerMap.setLayers([{ ...layer('a'), filter: 'grayscale(1)', opacity: 0.5 }])
+      layerMap.setParcels([{ id: 1, outline: square }])
+      layerMap.setPictures([picture(1), picture(2, 'p2', 13469200)], 0.7)
+
+      await load(layerMap)
+
+      const shown = elements(layerMap)
+      expect(shown.map((element) => element.className)).toEqual([
+        expect.stringContaining('image-layer-'),
+        'ol-layer parcel-colours',
+        expect.stringContaining('outline-layer'),
+      ])
+      expect(shown[0].style.filter).toBe('grayscale(1)')
+      expect(shown[1].style.filter).toBe('')
+      expect(shown[1].style.opacity).toBe('')
+      expect(pictures()).toEqual([
+        { address: address('p1'), smooth: false, opacity: 0.7 },
+        { address: address('p2'), smooth: false, opacity: 0.7 },
+      ])
+    })
+
+    it('has a new opacity without loading again', async () => {
+      const { layerMap } = createDrawn()
+      layerMap.setPictures([picture(1)], 0.7)
+      await load(layerMap)
+
+      layerMap.setPictures([picture(1)], 0.2)
+      painted = []
+      layerMap.map.renderSync()
+
+      expect(asked).toEqual([])
+      expect(pictures()).toEqual([{ address: address('p1'), smooth: false, opacity: 0.2 }])
+    })
+
+    it('is not drawn after it is removed', async () => {
+      const { layerMap } = createDrawn()
+      layerMap.setPictures([picture(1)], 1)
+      await load(layerMap)
+      expect(pictures()).toHaveLength(1)
+
+      layerMap.setPictures([], 1)
+      painted = []
+      layerMap.map.renderSync()
+
+      expect(pictures()).toEqual([])
+    })
+
+    // A new largest zoom needs a new view.
+    it('is still drawn after the view is replaced', async () => {
+      const { layerMap } = createDrawn()
+      layerMap.setPictures([picture(1)], 1)
+      await load(layerMap)
+      const view = layerMap.map.getView()
+
+      layerMap.setLayers([layer('a', { max_zoom: 16 })])
+      expect(layerMap.map.getView()).not.toBe(view)
+      painted = []
+      layerMap.map.renderSync()
+
+      expect(pictures()).toHaveLength(1)
+    })
   })
 })

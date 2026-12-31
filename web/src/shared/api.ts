@@ -92,6 +92,15 @@ export interface Ndvi {
   pixels: number // inside the outline
   valid: number // and with data
   classes: [number, number, number, number] // the valid pixels of each class
+  // null: no pixel has data, or the parcel cannot be placed on the map.
+  picture: ClassPicture | null
+}
+
+// The pixels of a parcel in the colour of their class.
+export interface ClassPicture {
+  png: string // base64
+  extent: [number, number, number, number] // west, south, east, north, EPSG:3857
+  colors: [string, string, string, string] // in the order of the classes
 }
 
 // An answer of the server with an error status. The message is the server's

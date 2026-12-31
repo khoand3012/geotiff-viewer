@@ -71,6 +71,8 @@ const ndvi = {
   onDraw: vi.fn(),
   onCancelDrawing: vi.fn(),
   onZoomParcel: vi.fn(),
+  colours: { on: true, opacity: 70 },
+  onColours: vi.fn(),
 }
 
 const onTab = vi.fn()

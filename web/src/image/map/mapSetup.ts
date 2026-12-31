@@ -1,5 +1,5 @@
-// The OpenLayers map: the image layers, their tile grids and the outlines of
-// parcels. No React.
+// The OpenLayers map: the image layers, their tile grids, and the outlines and
+// colours of parcels. No React.
 import type { Coordinate } from 'ol/coordinate.js'
 import Attribution from 'ol/control/Attribution.js'
 import Feature from 'ol/Feature.js'
@@ -8,9 +8,11 @@ import { never } from 'ol/events/condition.js'
 import { defaults } from 'ol/interaction/defaults.js'
 import Draw from 'ol/interaction/Draw.js'
 import LayerGroup from 'ol/layer/Group.js'
+import ImageLayer from 'ol/layer/Image.js'
 import TileLayer from 'ol/layer/Tile.js'
 import VectorLayer from 'ol/layer/Vector.js'
 import Map from 'ol/Map.js'
+import ImageStatic from 'ol/source/ImageStatic.js'
 import ImageTileSource from 'ol/source/ImageTile.js'
 import UrlTile from 'ol/source/UrlTile.js'
 import VectorSource from 'ol/source/Vector.js'
@@ -102,6 +104,13 @@ export interface Parcel {
   outline: Outline
 }
 
+// The classes of the pixels of one parcel, as colours.
+export interface Picture {
+  id: number // of the parcel
+  url: string
+  extent: [number, number, number, number] // EPSG:3857
+}
+
 export interface Drawn {
   outline: Outline
   area: number // square metres on the ground
@@ -143,6 +152,8 @@ export interface LayerMap {
   fitTop(): void // the first visible layer; none: does nothing
   zoomBy(steps: number): void
   setParcels(parcels: Parcel[]): void // their outlines, above all layers
+  // Above all layers, below the outlines. The opacity is 0 to 1.
+  setPictures(pictures: Picture[], opacity: number): void
   fitParcel(id: number): void // as fitLayer; an unknown id does nothing
   // One new outline, with the mouse or a finger. Returns how to end it early.
   startDrawing(onDrawn: (drawn: Drawn) => void): () => void
@@ -197,6 +208,9 @@ export function createLayerMap(target: HTMLElement): LayerMap {
   })
   // Not in map.getLayers(): these are the image layers and the basemaps.
   outlineLayer.setMap(map)
+  // By parcel, not in map.getLayers() either. Kept, so that only a picture that
+  // changes is loaded again.
+  const pictureLayers = new globalThis.Map<number, ImageLayer<ImageStatic>>()
   let drawing: Draw | undefined
 
   function addImageLayer(id: string, source: XYZ) {
@@ -335,6 +349,36 @@ export function createLayerMap(target: HTMLElement): LayerMap {
           return feature
         }),
       )
+    },
+    setPictures(pictures, opacity) {
+      for (const [id, pictureLayer] of pictureLayers) {
+        const source = pictureLayer.getSource()!
+        // Also the place: two images can give the same colours.
+        const kept = pictures.some(
+          (picture) =>
+            picture.id === id &&
+            picture.url === source.getUrl() &&
+            picture.extent.join() === source.getImageExtent().join(),
+        )
+        if (kept) continue
+        pictureLayer.setMap(null)
+        pictureLayers.delete(id)
+      }
+      for (const { id, url, extent } of pictures) {
+        let pictureLayer = pictureLayers.get(id)
+        if (!pictureLayer) {
+          pictureLayer = new ImageLayer({
+            // Never smoothed: a mix of two colours is not a class.
+            source: new ImageStatic({ url, imageExtent: extent, interpolate: false }),
+            // Else the filter of an image layer can change the colours.
+            className: 'ol-layer parcel-colours',
+            zIndex: Number.MAX_SAFE_INTEGER - 1,
+          })
+          pictureLayer.setMap(map)
+          pictureLayers.set(id, pictureLayer)
+        }
+        pictureLayer.setOpacity(opacity)
+      }
     },
     fitParcel(id) {
       const extent = outlines.getFeatureById(id)?.getGeometry()?.getExtent()

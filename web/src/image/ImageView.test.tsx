@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import type { ImageRecord, NotPlacedReason, Placed, Placement } from '../shared/api.ts'
 import type { Images } from '../shared/useImages.ts'
 import type { ZoomRequest } from './map/MapView.tsx'
-import type { MapLayer } from './map/mapSetup.ts'
+import type { MapLayer, Picture } from './map/mapSetup.ts'
 
 const positionText = 'The map position could not be loaded.'
 const mapText = 'The map could not be loaded.'
@@ -933,10 +933,12 @@ describe('the viewer with layers', () => {
     ]
     let narrow: boolean
     let posts: unknown[]
+    let replies: Response[] // to the requests for NDVI, in order; else no answer
 
     beforeEach(() => {
       narrow = false
       posts = []
+      replies = []
       vi.stubGlobal('matchMedia', (query: string) => ({
         matches: query === '(width < 40rem)' && narrow,
       }))
@@ -945,7 +947,7 @@ describe('the viewer with layers', () => {
         if (part === 'map') return Response.json(positions[id])
         if (init?.method !== 'POST') return Response.json(choice)
         posts.push(JSON.parse(String(init.body)))
-        return new Promise<Response>(() => {})
+        return replies.shift() ?? new Promise<Response>(() => {})
       })
     })
 
@@ -977,6 +979,139 @@ describe('the viewer with layers', () => {
       expect(map().drawing).toBe(true)
       return shown
     }
+
+    describe('the colours of the parcels', () => {
+      const answer = (png: string | null, valid = 10) =>
+        Response.json({
+          mean: valid ? 0.5 : null,
+          min: valid ? 0.1 : null,
+          max: valid ? 0.9 : null,
+          stddev: valid ? 0.1 : null,
+          pixels: 10,
+          valid,
+          classes: [0, 0, 0, valid],
+          picture: png && {
+            png,
+            extent: [13468000, 1665000, 13468100, 1665100],
+            colors: ['#2563eb', '#d6a15c', '#c7e34b', '#15803d'],
+          },
+        })
+      const picture = (id: number, png: string): Picture => ({
+        id,
+        url: `data:image/png;base64,${png}`,
+        extent: [13468000, 1665000, 13468100, 1665100],
+      })
+      const colored = () => map() as Props & { pictures: Picture[]; pictureOpacity: number }
+      const draw = () => act(async () => map().onDrawn({ outline, area: 5000 }))
+      const colourSwitch = () => screen.getByRole('checkbox', { name: 'Colour the parcels' })
+
+      async function withParcel(reply: Response) {
+        const shown = await startDrawing()
+        replies.push(reply)
+        await draw()
+        return shown
+      }
+
+      it('gives the map the picture of each parcel, at 70%', async () => {
+        const { user } = await withParcel(answer('p1'))
+        expect(colored().pictures).toEqual([picture(1, 'p1')])
+        expect(colored().pictureOpacity).toBe(0.7)
+
+        replies.push(answer('p2'))
+        await user.click(button('Draw a parcel'))
+        await draw()
+        expect(colored().pictures).toEqual([picture(1, 'p1'), picture(2, 'p2')])
+      })
+
+      it('changes the opacity without a request and without new pictures', async () => {
+        const { user } = await withParcel(answer('p1'))
+        const { pictures } = colored()
+        const before = requests().length
+
+        fireEvent.change(screen.getByRole('slider', { name: 'Opacity' }), {
+          target: { value: '25' },
+        })
+
+        expect(colored().pictureOpacity).toBe(0.25)
+        expect(colored().pictures).toBe(pictures)
+        expect(requests()).toHaveLength(before)
+        // Another tab keeps the state.
+        await user.click(tab('Layers'))
+        expect(colored().pictureOpacity).toBe(0.25)
+        expect(colored().pictures).toBe(pictures)
+        await user.click(tab('NDVI'))
+        expect(screen.getByRole('slider', { name: 'Opacity' })).toHaveValue('25')
+      })
+
+      it('takes the pictures away and back with the switch', async () => {
+        const { user } = await withParcel(answer('p1'))
+        const before = requests().length
+
+        await user.click(colourSwitch())
+        expect(colored().pictures).toEqual([])
+        await user.click(tab('Layers'))
+        await user.click(tab('NDVI'))
+        expect(colourSwitch()).not.toBeChecked()
+
+        await user.click(colourSwitch())
+        expect(colored().pictures).toEqual([picture(1, 'p1')])
+        expect(requests()).toHaveLength(before)
+      })
+
+      it('takes the picture of a removed parcel away', async () => {
+        const { user } = await withParcel(answer('p1'))
+
+        await user.click(button('Remove parcel 1'))
+
+        expect(colored().pictures).toEqual([])
+      })
+
+      it('has the pictures of the chosen image', async () => {
+        const { user } = await view()
+        await add(user, 'def')
+        await ready()
+        await user.click(tab('NDVI'))
+        await act(async () => {})
+        const images = screen.getByRole('combobox', { name: 'Image' })
+        await user.selectOptions(images, 'abc')
+        replies.push(answer('abc1'))
+        await user.click(button('Draw a parcel'))
+        await draw()
+        expect(colored().pictures).toEqual([picture(1, 'abc1')])
+
+        // While the other one is loading, there are no colours.
+        let arrive!: (response: Response) => void
+        const later = new Promise<Response>((resolve) => (arrive = resolve))
+        replies.push(later as unknown as Response)
+        await user.selectOptions(images, 'def')
+        expect(colored().pictures).toEqual([])
+        await act(async () => arrive(answer('def1')))
+        expect(colored().pictures).toEqual([picture(1, 'def1')])
+
+        await user.selectOptions(images, 'abc')
+        expect(colored().pictures).toEqual([picture(1, 'abc1')])
+      })
+
+      it.each([
+        ['is loading', () => new Promise<Response>(() => {}) as unknown as Response],
+        ['failed', () => Response.json({}, { status: 500 })],
+        ['has no data', () => answer(null, 0)],
+        ['cannot be coloured', () => answer(null)],
+      ])('has no picture for a result that %s', async (_, reply) => {
+        await withParcel(reply())
+        expect(colored().pictures).toEqual([])
+      })
+
+      it('has no picture for a parcel outside the image', async () => {
+        await startDrawing()
+        const far = outline.map(([x, y]) => [x + 1e6, y] as [number, number])
+
+        await act(async () => map().onDrawn({ outline: far, area: 5000 }))
+
+        expect(screen.getByText('Outside this image')).toBeInTheDocument()
+        expect(colored().pictures).toEqual([])
+      })
+    })
 
     it('asks for the bands only when the tab is opened', async () => {
       const { user } = await view()

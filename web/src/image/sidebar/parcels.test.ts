@@ -76,6 +76,7 @@ const numbers: Ndvi = {
   pixels: 10,
   valid: 10,
   classes: [0, 0, 5, 5],
+  picture: null,
 }
 
 const inside: [number, number][] = [

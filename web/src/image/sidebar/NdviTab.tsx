@@ -4,12 +4,16 @@ import type { Ndvi } from '../../shared/api.ts'
 import IconButton from '../../shared/IconButton.tsx'
 import type { Layer } from './layers.ts'
 import { BANDS_FAILED, bandsInUse, type Parcels, type Result, type Shape } from './parcels.ts'
+import Slider from './Slider.tsx'
+import Swatch from './Swatch.tsx'
 
 export interface Props {
   layers: Layer[] // top first
   parcels: Parcels
   mapReady: boolean
   drawing: boolean
+  colours: { on: boolean; opacity: number } // of the parcels on the map, in percent
+  onColours(colours: Props['colours']): void
   onDraw(): void
   onCancelDrawing(): void
   onZoomParcel(id: number): void
@@ -44,6 +48,8 @@ export default function NdviTab({
   parcels,
   mapReady,
   drawing,
+  colours,
+  onColours,
   onDraw,
   onCancelDrawing,
   onZoomParcel,
@@ -164,17 +170,40 @@ export default function NdviTab({
       {parcels.shapes.length === 0 ? (
         <p className="m-0 text-muted">Draw a parcel to see its NDVI.</p>
       ) : (
-        <ul className="-mx-3 m-0 list-none border-t border-t-line p-0">
-          {parcels.shapes.map((shape) => (
-            <ParcelRow
-              key={shape.id}
-              shape={shape}
-              layers={layers}
-              parcels={parcels}
-              onZoom={() => onZoomParcel(shape.id)}
+        <>
+          <label className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
+            <input
+              type="checkbox"
+              className="size-4 flex-none accent-accent"
+              checked={colours.on}
+              onChange={(event) => onColours({ ...colours, on: event.target.checked })}
             />
-          ))}
-        </ul>
+            Colour the parcels
+          </label>
+          {colours.on && (
+            <Slider
+              label="Opacity"
+              value={colours.opacity}
+              min={0}
+              max={100}
+              step={1}
+              text={`${colours.opacity}%`}
+              onValue={(opacity) => onColours({ ...colours, opacity })}
+            />
+          )}
+          <ul className="-mx-3 m-0 list-none border-t border-t-line p-0">
+            {parcels.shapes.map((shape) => (
+              <ParcelRow
+                key={shape.id}
+                shape={shape}
+                layers={layers}
+                parcels={parcels}
+                coloured={colours.on}
+                onZoom={() => onZoomParcel(shape.id)}
+              />
+            ))}
+          </ul>
+        </>
       )}
     </div>
   )
@@ -184,10 +213,11 @@ interface RowProps {
   shape: Shape
   layers: Layer[]
   parcels: Parcels
+  coloured: boolean // the switch
   onZoom(): void
 }
 
-function ParcelRow({ shape: { id, area }, layers, parcels, onZoom }: RowProps) {
+function ParcelRow({ shape: { id, area }, layers, parcels, coloured, onZoom }: RowProps) {
   const heading = useId()
   return (
     <li aria-labelledby={heading} className="border-b border-b-line px-3 py-1">
@@ -217,6 +247,7 @@ function ParcelRow({ shape: { id, area }, layers, parcels, onZoom }: RowProps) {
         <ResultRow
           key={result.image}
           result={result}
+          coloured={coloured}
           // Without its layer, a new try cannot be sent. With changed fields, it
           // would use other bands than the shown ones.
           canRetry={
@@ -233,6 +264,7 @@ function ParcelRow({ shape: { id, area }, layers, parcels, onZoom }: RowProps) {
 
 interface ResultProps {
   result: Result
+  coloured: boolean
   canRetry: boolean
   onRetry(): void
   onToggle(): void
@@ -243,7 +275,8 @@ const noNumbers = (ndvi: Ndvi) =>
     ? 'This parcel is smaller than one pixel.'
     : 'This parcel has no data in this image.'
 
-function ResultRow({ result: { name, value, open }, canRetry, onRetry, onToggle }: ResultProps) {
+function ResultRow({ result, coloured, canRetry, onRetry, onToggle }: ResultProps) {
+  const { name, value, open } = result
   const named = <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
 
   // Without numbers, there is nothing to open: only a text.
@@ -273,7 +306,7 @@ function ResultRow({ result: { name, value, open }, canRetry, onRetry, onToggle 
     )
   }
 
-  const { valid, pixels, classes } = value
+  const { valid, pixels, classes, picture } = value
   // Down, so that 99.6% is not said as 100%.
   const data = `${Math.floor((valid * 100) / pixels)}%`
   const number = (of: number | null) => of!.toFixed(2)
@@ -300,13 +333,20 @@ function ResultRow({ result: { name, value, open }, canRetry, onRetry, onToggle 
           <p className="m-0">Pixels with data: {data}</p>
           <ul className="m-0 list-none p-0 text-muted">
             {CLASSES.map((label, i) => (
-              <li key={label}>{`${label} ${share(classes[i] / valid)}`}</li>
+              <li key={label} className="flex items-center gap-2">
+                {/* The colour on the map. Without a picture, there is none. */}
+                {picture && <Swatch color={picture.colors[i]} />}
+                {`${label} ${share(classes[i] / valid)}`}
+              </li>
             ))}
           </ul>
         </div>
       )}
       {valid / pixels < 0.8 && (
         <p className="m-0 pl-6 text-warning">Only {data} of this parcel has data.</p>
+      )}
+      {coloured && !picture && (
+        <p className="m-0 pl-6 text-muted">This parcel cannot be coloured.</p>
       )}
     </div>
   )

@@ -71,6 +71,8 @@ function OneImage({ image, images, children }: Props) {
   const parcels = useParcels(layers.layers)
   const [parcelZoom, setParcelZoom] = useState<{ id: number } | null>(null)
   const [mapReady, setMapReady] = useState(false)
+  // The colours of the parcels on the map, the opacity in percent.
+  const [colours, setColours] = useState({ on: true, opacity: 70 })
   // The image that is drawn on, and if the sidebar was collapsed for it.
   const [drawing, setDrawing] = useState<{ image: string; collapsed: boolean } | null>(null)
 
@@ -132,6 +134,21 @@ function OneImage({ image, images, children }: Props) {
     [layers.layers],
   )
 
+  // The colours of the chosen image. The same list for another opacity.
+  const { shapes, results } = parcels
+  const chosen = parcels.chosen?.image.id
+  const pictures = useMemo(
+    () =>
+      shapes.flatMap(({ id }) => {
+        const value = results[id]?.find((result) => result.image === chosen)?.value
+        const picture = typeof value === 'object' && 'picture' in value ? value.picture : null
+        if (!colours.on || !picture) return []
+        const url = `data:image/png;base64,${picture.png}`
+        return [{ id, url, extent: picture.extent }]
+      }),
+    [shapes, results, chosen, colours.on],
+  )
+
   // Without its own layer, the frame shows the map. A map that is shown also
   // stays while the clicked image is added again: a new one would lose the view.
   // At its first load, there is no answer yet.
@@ -179,6 +196,8 @@ function OneImage({ image, images, children }: Props) {
             layers={mapLayers}
             zoom={zoom}
             parcels={parcels.shapes}
+            pictures={pictures}
+            pictureOpacity={colours.opacity / 100}
             drawing={drawing !== null}
             onDrawn={({ outline, area }) => {
               parcels.add(outline, area)
@@ -262,6 +281,8 @@ function OneImage({ image, images, children }: Props) {
             parcels,
             mapReady,
             drawing: drawing !== null,
+            colours,
+            onColours: setColours,
             onDraw: draw,
             onCancelDrawing: endDrawing,
             onZoomParcel: (id) => {

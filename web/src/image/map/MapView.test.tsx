@@ -8,7 +8,7 @@ import { Fragment, StrictMode, type ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Placed } from '../../shared/api.ts'
 import MapView, { type ZoomRequest } from './MapView.tsx'
-import type { Drawn, LayerMap, MapLayer, Parcel } from './mapSetup.ts'
+import type { Drawn, LayerMap, MapLayer, Parcel, Picture } from './mapSetup.ts'
 
 const basemapText = 'The basemap could not be loaded.'
 const imageText = 'Some parts of the image could not be loaded.'
@@ -55,6 +55,7 @@ interface Made {
   dispose: Mock<() => void>
   setParcels: Mock<LayerMap['setParcels']>
   fitParcel: Mock<LayerMap['fitParcel']>
+  setPictures: Mock<LayerMap['setPictures']>
   startDrawing: Mock<LayerMap['startDrawing']>
 }
 const made = vi.hoisted(() => ({
@@ -83,6 +84,7 @@ vi.mock('./mapSetup.ts', async (importOriginal) => {
         dispose: vi.spyOn(imageMap.map as unknown as { dispose(): void }, 'dispose'),
         setParcels: vi.spyOn(imageMap, 'setParcels'),
         fitParcel: vi.spyOn(imageMap, 'fitParcel'),
+        setPictures: vi.spyOn(imageMap, 'setPictures'),
         startDrawing: vi.spyOn(imageMap, 'startDrawing'),
       }
       const add = imageMap.addBasemap
@@ -546,6 +548,19 @@ describe('the parcels of the MapView', () => {
     expect(last().setParcels).toHaveBeenLastCalledWith(parcels)
     result.rerender(view({ parcels: [] }))
     expect(last().setParcels).toHaveBeenLastCalledWith([])
+  })
+
+  it('gives the pictures and their opacity to the map, also when they change', async () => {
+    const pictures: Picture[] = [
+      { id: 1, url: 'data:image/png;base64,p1', extent: [13469000, 1666000, 13469100, 1666100] },
+    ]
+    const result = await showWith({ pictures, pictureOpacity: 0.7 })
+    expect(last().setPictures).toHaveBeenLastCalledWith(pictures, 0.7)
+
+    result.rerender(view({ pictures, pictureOpacity: 0.2 }))
+    expect(last().setPictures).toHaveBeenLastCalledWith(pictures, 0.2)
+    result.rerender(view({ pictures: [], pictureOpacity: 0.2 }))
+    expect(last().setPictures).toHaveBeenLastCalledWith([], 0.2)
   })
 
   it('draws while asked to, and gives the drawing to the latest onDrawn', async () => {
