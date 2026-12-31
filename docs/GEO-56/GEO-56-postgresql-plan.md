@@ -10,7 +10,7 @@
 
 **Spec:** [PostgreSQL: design](GEO-56-postgresql-design.md)
 
-Date: 30 December 2026. Status: **approved by the owner.**
+Date: 30 December 2026. Status: **approved by the owner.** On 31 December 2026, the branch was rebased on `main`, which has the NDVI of a parcel and no `REQUIREMENTS.md` any more. The base design and the Docker design take its place in this plan. Commit IDs in the reports of task 1 and 2 are from before the rebase.
 
 ## Tickets
 
@@ -57,7 +57,7 @@ All are under the epic GEO-56.
 | `internal/api/api_test.go`, `region_test.go` | Use `storetest` |
 | `cmd/server/main.go`, `go.mod`, `go.sum` | The connection |
 | `docs/GEO-56/copy-records.py` (new) | The one-time copy |
-| `README.md`, `REQUIREMENTS.md`, `CLAUDE.md`, `build-plan`, `implementer.md` | The new container, volume, setting and commands |
+| `README.md`, the base design (`docs/GEO-1/GEO-1-geotiff-viewer-design.md`), the Docker design (`docs/GEO-49/GEO-49-docker-image-design.md`), `CLAUDE.md`, `build-plan`, `implementer.md` | The new container, volume, setting and commands |
 
 ---
 
@@ -247,18 +247,18 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- `README.md`, `REQUIREMENTS.md`, `CLAUDE.md`, `build-plan` and `implementer.md` name the database container, its volume and `POSTGRES_PASSWORD`. No current document says that the app uses SQLite.
+- `README.md`, the base design, the Docker design, `CLAUDE.md`, `build-plan` and `implementer.md` name the database container, its volume and `POSTGRES_PASSWORD`. No current document says that the app uses SQLite.
 - The steps for a test server in `build-plan` work as they are written.
 - The whole app was checked in the browser on a test server, and the large test image was uploaded.
 - The last review of the branch has no open Critical or Important finding.
 
-**Files:** modify `README.md`, `REQUIREMENTS.md`, `CLAUDE.md`, `.claude/skills/build-plan/SKILL.md`, `.claude/agents/implementer.md`.
+**Files:** modify `README.md`, `docs/GEO-1/GEO-1-geotiff-viewer-design.md`, `docs/GEO-49/GEO-49-docker-image-design.md`, `CLAUDE.md`, `.claude/skills/build-plan/SKILL.md`, `.claude/agents/implementer.md`.
 
-- [ ] **Step 1: README:** settings, "Start and stop", "Where the images are" (two volumes that belong together), known limits. For the way back to an older version: images that were added after the change are not in `viewer.db`.
-- [ ] **Step 2: REQUIREMENTS:** the rows "Settings", "Structure", "Image details", "Files" and "Data", the data model, and a block of the decisions of 30 December 2026 with a link to the design. Later work: a storage program, with a link to the trial in the design.
+- [ ] **Step 1: README:** settings (`POSTGRES_PASSWORD`; the sentence that only `.env` sets the settings has a second exception now), "Start and stop" (a password is needed before the first start), "Where the images are" (two volumes that belong together), known limits. For the way back to an older version: images that were added after the change are not in `viewer.db`. The commands `docker compose run --rm viewer ...` also start the database and leave it running. In `.env.example`: Docker *changes* a value at `$`, and cuts it at ` #`.
+- [ ] **Step 2: The designs.** In the base design: the table of the designs gets a row for PostgreSQL, the technology rows for SQLite and the layers, and the image record if it differs. In the Docker design: a short note at the parts that changed (containers, volume, settings, `make test`), with a link to the new design. Do not rewrite its history.
 - [ ] **Step 3: CLAUDE.md:** add the volume `geotiff-viewer-database` to what belongs to the owner. Change nothing else there.
 - [ ] **Step 4: build-plan and implementer:** the password and the second volume of a test server. Then follow the steps as written.
-- [ ] **Step 5: Check:** `grep -rni sqlite README.md REQUIREMENTS.md CLAUDE.md .claude cmd internal` finds only the copy from the older version and the history of a decision.
+- [ ] **Step 5: Check:** `grep -rni sqlite README.md docs/GEO-1/GEO-1-geotiff-viewer-design.md CLAUDE.md .claude cmd internal` finds only the copy from the older version and the history of a decision.
 - [ ] **Step 6: Commit:** `docs: the image details are in PostgreSQL`
 
 **Then the lead** follows part 4 of build-plan: all Go checks on the last commit, the check in the browser, the upload of the large image, the last review and the summary.

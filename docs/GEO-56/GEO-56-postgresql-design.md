@@ -98,7 +98,7 @@ I ask before I run it with the owner's volume.
 | `internal/store` | PostgreSQL in place of SQLite. The interface `Records` stays the same |
 | `internal/config`, `cmd/server` | The new setting and the connection |
 | `compose.yaml`, `compose.test.yaml`, `.env.example` | The new container and setting |
-| `README.md`, `REQUIREMENTS.md`, `CLAUDE.md` | The new container, volume, setting, copy, backup and restore |
+| `README.md`, the base design, the Docker design, `CLAUDE.md` | The new container, volume, setting, copy, backup and restore |
 | `api`, `service`, `raster`, `gdal`, `domain`, `web` | No change |
 
 `modernc.org/sqlite` is removed.

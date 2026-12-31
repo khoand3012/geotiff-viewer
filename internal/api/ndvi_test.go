@@ -16,7 +16,7 @@ import (
 	"geotiff-viewer/internal/gdal/gdaltest"
 	"geotiff-viewer/internal/raster"
 	"geotiff-viewer/internal/service"
-	"geotiff-viewer/internal/store"
+	"geotiff-viewer/internal/store/storetest"
 )
 
 // The first outline of the design, inside multispectral_4band.tif.
@@ -211,11 +211,7 @@ func (r waitingRenderer) NDVI(ctx context.Context, _ string, _, _ int, _ domain.
 
 // Over a real connection, because only there does a client go away.
 func TestNDVICancelled(t *testing.T) {
-	st, err := store.Open(filepath.Join(t.TempDir(), "viewer.db"))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() { st.Close() })
+	st := storetest.New(t)
 	r := waitingRenderer{raster.Renderer{Timeout: time.Minute}, make(chan struct{}), make(chan error, 1)}
 	dataDir := filepath.Join(t.TempDir(), "data")
 	svc := service.New(st, r, service.Config{DataDir: dataDir, MaxFileBytes: 500_000_000})
