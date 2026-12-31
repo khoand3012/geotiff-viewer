@@ -1,0 +1,75 @@
+# Colour the land classes of a parcel: design
+
+Date: 31 December 2026. Status: **approved by the owner**. Epic GEO-69. The work is in [the plan](GEO-69-parcel-colours-plan.md). It builds on [NDVI of a parcel](../GEO-61/GEO-61-ndvi-parcel-design.md).
+
+## Context
+
+The NDVI tab sorts every pixel of a parcel into four classes, but shows only the percentages. The user cannot see **where** the water, bare soil or plants are. This work colours those pixels on the map, with an opacity slider so that the image below stays visible.
+
+This replaces one decision of the GEO-61 design: "Numbers and classes. The parcel is not coloured".
+
+**Decisions of the owner**
+
+| Topic | Decision |
+| --- | --- |
+| How the pixels reach the map | A picture in the NDVI answer. One calculation, nothing saved |
+| Which date | The image chosen in the "Image" list, for all parcels |
+| Opacity | One switch and one slider for all parcels |
+
+**Rejected:** a separate picture request (calculates twice); tiles of the whole image (files on disk, and edges that differ from the counts).
+
+## What the user sees
+
+Below "Draw a parcel", once there is a parcel:
+
+```
+[x] Colour the parcels
+Opacity                    70%
+------o--------
+Parcel 1                12.4 ha
+ v S2B_...20241127   0.56  Dense plants
+     [blue]  Water 0%
+     [tan]   Bare soil, buildings or cloud 4%
+     [lime]  Thin or stressed plants 28%
+     [green] Dense plants 68%
+```
+
+Rules:
+
+- The switch starts **on**, and the opacity at **70%** (0 to 100). Both last until the viewer closes, as the parcels do. With the switch off, the slider is hidden.
+- Colours: water `#2563eb`, bare `#d6a15c`, thin `#c7e34b`, dense `#15803d`. They also differ in brightness, to help colour-blind users. The class names stay next to them.
+- Pixels without data stay transparent.
+- The colours are above all image layers and below the outlines and numbers. The brightness, filter and opacity of an image layer do not change them.
+- Another chosen image changes the colours at once if its result is there. While it loads, or when it is outside, failed or empty, the parcel has only its outline.
+- The colours stay when another tab is open or the image layer is hidden, as the outlines do.
+
+## API
+
+`POST /api/images/{id}/ndvi` gets one new field. The others do not change.
+
+```json
+"picture": {
+  "png": "<base64>",
+  "extent": [west, south, east, north],
+  "colors": ["#2563eb", "#d6a15c", "#c7e34b", "#15803d"]
+}
+```
+
+- `extent` is in EPSG:3857. `colors` has the order of `classes`. The server owns the colours, so map and key cannot differ.
+- `picture` is `null` when no pixel has data.
+
+## Server steps, after the calculation that exists
+
+1. The loop in `domain.NDVI` that counts the classes also writes one byte for each pixel: 0 = nothing, 1 to 4 = class. So picture and percentages come from the same pixels.
+2. Write these bytes as an ENVI file. `gdal_translate` gives it the CRS and corners of the window.
+3. `gdalwarp` to a VRT in EPSG:3857 gives the size and extent. If the longest side is above 4096, make it smaller with `domain.FitSize`.
+4. `gdalwarp -r near` writes the bytes. Never average: a mix of two classes is not a class.
+5. Go's own `image/png` writes a picture with a palette. No new package.
+
+## Known limits
+
+- The map is EPSG:3857, so pixels of a UTM image are moved to the nearest map pixel. The percentages are exact; a count of the coloured pixels on the screen can differ a little.
+- Where two parcels overlap, the colours lie on top of each other and look stronger.
+- A very long, thin parcel can lose detail, because of the limit of 4096.
+- Each answer is larger, also with the switch off. The estimate is 1-2 MB for the largest parcel; GEO-70 measures it.
+- Cloud still has the colour of bare soil.
