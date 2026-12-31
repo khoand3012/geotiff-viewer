@@ -15,8 +15,9 @@ This replaces one decision of the GEO-61 design: "Numbers and classes. The parce
 | How the pixels reach the map | A picture in the NDVI answer. One calculation, nothing saved |
 | Which date | The image chosen in the "Image" list, for all parcels |
 | Opacity | One switch and one slider for all parcels |
+| Pixel grid of the picture (after the review of GEO-70) | We calculate it, GDAL moves the pixels. Near the 180° line: numbers and a note, no colours |
 
-**Rejected:** a separate picture request (calculates twice); tiles of the whole image (files on disk, and edges that differ from the counts).
+**Rejected:** a separate picture request (calculates twice); tiles of the whole image (files on disk, and edges that differ from the counts); the grid that GDAL suggests (it can have 0 pixels on one side for a thin parcel, it leaves out pixels that are not square on the map, and it covers the whole world at the 180° line).
 
 ## What the user sees
 
@@ -41,6 +42,7 @@ Rules:
 - Pixels without data stay transparent.
 - The colours are above all image layers and below the outlines and numbers. The brightness, filter and opacity of an image layer do not change them.
 - Another chosen image changes the colours at once if its result is there. While it loads, or when it is outside, failed or empty, the parcel has only its outline.
+- A result with numbers but without a picture has the note `This parcel cannot be coloured.` while the switch is on.
 - The colours stay when another tab is open or the image layer is hidden, as the outlines do.
 
 ## API
@@ -56,14 +58,17 @@ Rules:
 ```
 
 - `extent` is in EPSG:3857. `colors` has the order of `classes`. The server owns the colours, so map and key cannot differ.
-- `picture` is `null` when no pixel has data.
+- `picture` is `null` when no pixel has data, and when the window of the parcel cannot be placed in one piece on the map (it crosses the 180° line, or GDAL cannot convert its edge). The numbers are there then.
 
 ## Server steps, after the calculation that exists
 
 1. The loop in `domain.NDVI` that counts the classes also writes one byte for each pixel: 0 = nothing, 1 to 4 = class. So picture and percentages come from the same pixels.
 2. Write these bytes as an ENVI file. `gdal_translate` gives it the CRS and corners of the window.
-3. `gdalwarp` to a VRT in EPSG:3857 gives the size and extent. If the longest side is above 4096, make it smaller with `domain.FitSize`.
-4. `gdalwarp -r near` writes the bytes. Never average: a mix of two classes is not a class.
+3. Our own grid. `gdaltransform` converts points along the edges of the window to EPSG:3857, and the pixel beside each point.
+   - The extent is the box around these points, cut at the edge of the world.
+   - The side of a picture pixel is the shortest side of an image pixel on the map. So a pixel that is not square there loses nothing. Each side has at least 1 pixel. If the longest side is above 4096, make it smaller with `domain.FitSize`.
+   - Two neighbouring points that are more than half the world apart mean that the window crosses the 180° line: no picture.
+4. `gdalwarp -r near` writes the bytes in this grid. Never average: a mix of two classes is not a class.
 5. Go's own `image/png` writes a picture with a palette. No new package.
 
 ## Known limits
@@ -72,4 +77,5 @@ Rules:
 - Where two parcels overlap, the colours lie on top of each other and look stronger.
 - A very long, thin parcel can lose detail, because of the limit of 4096.
 - Each answer is larger, also with the switch off. The estimate is 1-2 MB for the largest parcel; GEO-70 measures it.
+- A parcel whose window reaches the 180° line in an image that crosses it has no colours.
 - Cloud still has the colour of bare soil.

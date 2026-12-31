@@ -50,7 +50,7 @@ Interfaces:
 - `domain.NDVI(...)` returns `(NDVIResult, []byte)`: the class of each pixel, 0 to 4.
 - `domain.NDVIResult` gets `Picture *NDVIPicture` with `PNG []byte` and `Extent [4]float64`. It is a pointer, because the tests compare results with `==`.
 - `domain.NDVIColors [4]string`: used by the palette and by the API.
-- New `Renderer.classPicture(ctx, tmp, meta, window, classes)` in `internal/raster/ndvi.go`. It uses `Translate` (`AssignCRS` with `meta.WKT`, `Corners`), `WarpVRT`, `Info`, `gridExtent` from `place.go`, and `Warp`.
+- New `Renderer.classPicture(ctx, tmp, meta, window, classes)` in `internal/raster/ndvi.go`. It uses `Translate` (`AssignCRS` with `meta.WKT`, `Corners`), `Transform` for the grid, and `Warp`. (Changed after the first review: before, GDAL suggested the grid.)
 
 Tests first:
 
@@ -63,7 +63,8 @@ Tests first:
 
 Acceptance criteria:
 
-- The answer has `picture` as described, and `null` without valid pixels.
+- The answer has `picture` as described, and `null` without valid pixels or at the 180° line.
+- Every parcel that got numbers before still gets them.
 - The picture has only the four class colours and transparent pixels, at the right place.
 - All numbers are the same as before.
 - Nothing is saved, and `make test` passes.
@@ -91,6 +92,7 @@ Tests first:
 - The switch adds and removes the pictures. The slider changes the opacity without a new source or request.
 - Another chosen image changes the pictures. A removed parcel takes its picture away. Loading, outside, failed and no data give none.
 - Order on the map: image layers, pictures, outlines.
+- A result with numbers and `picture: null` has the note `This parcel cannot be coloured.`, only while the switch is on.
 - The controls work with the keyboard and have names. They are not there without parcels.
 
 Acceptance criteria:
