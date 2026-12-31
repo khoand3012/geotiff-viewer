@@ -185,7 +185,7 @@ echo DONE
 ' sh $(docker ps -q --filter volume=geotiff-viewer-data --filter volume=geotiff-viewer-database)
 ```
 
-After `DONE`, start the app. **If it stops before `DONE`, run it again.** Until it says `DONE`, do not use the app, even if it shows images. The backup says `STOP`. If it says that the app or the database runs, run `docker compose stop` first.
+After `DONE`, start the app. If it says `Nothing was changed`, your images are as before: solve the problem in the message first. **If it stops before `DONE` in any other way, run it again.** Until it says `DONE`, do not use the app, even if it shows images. Until then, the backup refuses with `STOP`. If it says that the app or the database runs, run `docker compose stop` first.
 
 - The restored database has the password of the time of the backup. If you changed the password after it, follow "Change the password".
 - The database in a backup only works with the same main version of PostgreSQL, which is 18.
