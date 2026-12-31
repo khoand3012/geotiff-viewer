@@ -1,6 +1,6 @@
 # GEO-70: a picture of the land classes with the NDVI (task 1 of GEO-69)
 
-Date: 31 December 2026. Branch `parcel-colours`, BASE `2d4bfbb`. Status: done, with the concerns at the end.
+Date: 31 December 2026. Branch `parcel-colours`, BASE `2d4bfbb`. Status: done. The first version failed the review. See "Fixes after review", which replaces the concerns of the first version.
 
 `GO` below is `docker compose -f compose.test.yaml run --rm --build go`.
 
@@ -99,10 +99,91 @@ All checks passed.
 - No test server and no look in a browser.
 - Time and memory of the whole server under load.
 
-## Concerns
+## Concerns of the first version (corrected)
 
-1. **A parcel on the 180 degree line can now fail.** On a projected image that crosses that line (tried: UTM zone 60), a parcel that ends at the line gets the error below, and so no numbers. Before, it got numbers. It comes from the new `gdalwarp` of the class file. The brief says that a failure of the picture steps fails the request, so this was not changed.
-   ```
-   gdalwarp: GDAL reported a failure: exit status 1: ERROR 1: Attempt to create 11x0 dataset is illegal
-   ```
-2. **Edge of the picture.** GDAL's own grid can end up to half a picture pixel inside the window at the east or south side (seen with a large pixel in degrees: 10 degrees wide). On parcels of 20 to 300 pixels of the UTM test image, every corner was inside the extent.
+The first version of this section was wrong in two ways.
+
+- It said that the brief makes a failure of the picture steps fail the request, also for this case. The brief says no such thing about a window that cannot be placed. The sentence came from the message that started the task.
+- It described the 180 degree case as parcels that end at the line, with an error. The review showed more: parcels short of the line failed too, also large ones, and some requests succeeded with a picture about 40,068 km wide and no coloured pixel. There were other failures that the report did not name (below).
+
+## Fixes after review
+
+The owner approved a change of the approach: we calculate the grid of the picture, GDAL still moves the pixels. New rule: every parcel that got numbers before still gets them.
+
+### Failures of the first version
+
+| Finding | Failure |
+| --- | --- |
+| C1 | A window of 1 pixel: GDAL does not open a `classes.raw` of 1 byte |
+| C2 | Thin windows with pixels that are not square: GDAL suggests a grid with 0 pixels on one side |
+| C3 | 180 degree line: errors, or a picture of the whole world without colour |
+| I1 | Pixels that are not square on the map were left out (window 3 x 200 became 1 x 200) |
+
+### Tests first
+
+New file `internal/raster/ndvi_grid_test.go`: thin windows (1 x 1 to 200 x 3) in nine grids, the 180 degree line in UTM zone 60, a pole inside the window (EPSG:3413 and 3031), and an image of the whole world. Against the first version:
+
+```
+ndvi_grid_test.go:119: 1 x 1: gdal_translate: ... classes.raw' not recognized as being in a supported file format.
+ndvi_grid_test.go:119: 1 x 50: gdalwarp: ... Attempt to create 0x50 dataset is illegal
+ndvi_grid_test.go:127: 3 x 200: 200 pixels of the image are in the picture
+ndvi_grid_test.go:161: gap 0, side 50: 0 valid pixels, gdalwarp: ... Attempt to create 8x0 dataset is illegal
+ndvi_grid_test.go:205: 1688 valid pixels, picture true, <nil>     (the pole: a picture around it)
+```
+
+The test of the whole world passed before and after. It guards the new code. The first form of the pole test did not put the pole in the window; it was corrected before the code.
+
+### Code
+
+`pictureGrid` in `internal/raster/ndvi.go` replaces `WarpVRT`, `Info` and `gridExtent`. One `gdaltransform` on the class file converts up to 20 points on each edge, and the pixel beside each. Extent and pixel side are as in the design. No picture: neighbour points more than half the world apart, `gdal.ErrNotConverted`, or an empty extent. Other errors stay errors. Three commands open the upload, as before.
+
+- The number of pixels is `ceil(extent / side - 0.01)`: an EPSG:3857 image keeps its grid, and no picture pixel is larger than `side`.
+- A class file of 1 byte gets a second byte. GDAL also writes 2 bytes for a picture of 1 pixel.
+
+Test changes, both in tests of this task: `TestNDVIPictureCancelled` now expects exactly three picture commands (before: at least four). In the new helper `pixelsSeen`, a picture pixel within 0.01 of an image edge may have either class beside it. At first it was skipped, which hid the only picture pixel of some image pixels (3 x 200: 591 of 600).
+
+### Checks
+
+`make test` on the final code:
+
+```
+== gofmt
+== vet
+== test
+ok  	geotiff-viewer/internal/api	14.694s
+ok  	geotiff-viewer/internal/config	0.036s
+ok  	geotiff-viewer/internal/domain	0.014s
+ok  	geotiff-viewer/internal/gdal	4.344s
+ok  	geotiff-viewer/internal/gdal/gdaltest	0.103s
+ok  	geotiff-viewer/internal/raster	72.987s
+ok  	geotiff-viewer/internal/service	0.848s
+ok  	geotiff-viewer/internal/store	14.234s
+All checks passed.
+```
+
+The raster tests take about 20 s longer than before, mostly the thin windows.
+
+The reviewer's two probe files, run once on a copy of the new code: no error in any case. Near the 180 degree line, a parcel has a picture or none, and always its numbers.
+
+### Time, memory and size
+
+As in step 3. Old is `2d4bfbb` (one run), new is the final code (three runs).
+
+| Image | Picture (pixels) | Time old / new (s) | Go peak old / new (kB) | `picture.png` in base64 |
+| --- | --- | --- | --- | --- |
+| Random, UTM | 2069 x 2076 | 1.13 / 1.30-1.35 | 320,180 / 332,080 | 1.42 MB |
+| Random, EPSG:3857 | 2000 x 2000 | 1.14 / 1.27-1.34 | 320,100 / 331,632 | 1.40 MB |
+| Random, 8000 x 500 | 4096 x 265 | 1.14 / 1.16-1.20 | 319,700 / 327,004 | 0.37 MB |
+| Random, degrees at 70N | 1408 x 4096 | 1.33 / 1.27-1.34 | 319,828 / 333,444 | 1.03 MB |
+| Random, grid turned 45 degrees | 2847 x 2849 | 1.26 / 1.36-1.37 | 319,844 / 335,852 | 1.47 MB |
+| Sentinel-2, Luzon, April | 2022 x 2034 | 1.16 / 1.28-1.31 | 320,128 / 330,692 | 0.68 MB |
+| Sentinel-2, Luzon, November | 2022 x 2034 | 1.09 / 1.21-1.25 | 319,820 / 330,476 | 0.77 MB |
+| Sentinel-2, Italy | 2023 x 2029 | 1.11 / 1.16-1.22 | 319,716 / 329,940 | 0.36 MB |
+
+The picture adds at most about 0.25 s, 16,000 kB of peak memory and 1.5 MB to the answer. `memory.peak` of the whole container was 839-848 MB old and 847-857 MB new.
+
+### Limits that stay
+
+- **4096 and pixels that are not square.** The cap on the longest side also counts for a large ordinary parcel there: at 70N in degrees, 2000 x 2000 pixels become 1408 x 4096, so about 3 of 10 columns are left out of the picture. The numbers are exact. The design names the cap only for long, thin parcels.
+- **180 degree line.** A window that reaches it has no picture. The window of a turned grid is larger than the parcel, so a parcel can lose its colours while it is short of the line (seen: 30 m short, 3,000 m wide).
+- **GDAL's normal precision** (at most 0.125 pixel off), as before.

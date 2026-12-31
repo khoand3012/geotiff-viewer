@@ -340,9 +340,9 @@ func TestNDVIPictureCancelled(t *testing.T) {
 	}
 	all := len(commands)
 	cut := slices.IndexFunc(commands, func(c gdal.Command) bool { return c.Tool == "gdalwarp" })
-	// gdal_translate of the values, then the picture.
+	// gdal_translate of the values, then the three commands of the picture.
 	first := cut + 3
-	if cut < 0 || all < first+3 {
+	if cut < 0 || all != first+2 {
 		t.Fatalf("%d commands, the outline is command %d: no commands for a picture", all, cut+1)
 	}
 	for stopAt = first; stopAt <= all; stopAt++ {

@@ -157,7 +157,13 @@ func (r Renderer) classPicture(ctx context.Context, tmp string, meta gdal.Info, 
 	raw := filepath.Join(tmp, "classes.raw")
 	header := fmt.Sprintf("ENVI\nsamples = %d\nlines = %d\nbands = 1\nheader offset = 0\n"+
 		"data type = 1\ninterleave = bsq\nbyte order = 0\n", window.Width, window.Height)
-	for file, content := range map[string][]byte{raw: classes, filepath.Join(tmp, "classes.hdr"): []byte(header)} {
+	// GDAL does not open a raw file of 1 byte. It reads no more than the header
+	// says.
+	content := classes
+	if len(content) < 2 {
+		content = []byte{classes[0], 0}
+	}
+	for file, content := range map[string][]byte{raw: content, filepath.Join(tmp, "classes.hdr"): []byte(header)} {
 		if err := os.WriteFile(file, content, 0o600); err != nil {
 			return nil, err
 		}
@@ -175,30 +181,15 @@ func (r Renderer) classPicture(ctx context.Context, tmp string, meta gdal.Info, 
 		return nil, err
 	}
 
-	// GDAL says which grid on the map holds the window.
-	vrt, err := r.gdal().WarpVRT(ctx, gdal.Input{Path: placed}, gdal.WarpOptions{To: gdal.WebMercator})
-	if err != nil {
+	extent, size, ok, err := r.pictureGrid(ctx, placed, window.Width, window.Height)
+	if err != nil || !ok {
 		return nil, err
 	}
-	grid := filepath.Join(tmp, "classes-grid.vrt")
-	if err := os.WriteFile(grid, vrt, 0o600); err != nil {
-		return nil, err
-	}
-	info, err := r.gdal().Info(ctx, gdal.Input{Path: grid})
-	if err != nil {
-		return nil, err
-	}
-	extent, _, err := r.gridExtent(ctx, grid)
-	if err != nil {
-		return nil, err
-	}
-	width, height := domain.FitSize(info.Size.Width, info.Size.Height, mostPictureSide)
 
 	// The nearest pixel, never a mix: a mix of two classes is not a class.
 	moved := filepath.Join(tmp, "picture.raw")
 	err = r.gdal().Warp(ctx, gdal.Input{Path: placed}, moved, gdal.WarpOptions{
-		Format: gdal.ENVI, To: gdal.WebMercator, Extent: &extent,
-		Size: &gdal.Size{Width: width, Height: height}, Resampling: gdal.Nearest,
+		Format: gdal.ENVI, To: gdal.WebMercator, Extent: &extent, Size: &size, Resampling: gdal.Nearest,
 	})
 	if err != nil {
 		return nil, err
@@ -207,14 +198,95 @@ func (r Renderer) classPicture(ctx context.Context, tmp string, meta gdal.Info, 
 	if err != nil {
 		return nil, err
 	}
-	if len(pixels) != width*height {
-		return nil, fmt.Errorf("raw picture has %d bytes, want %d", len(pixels), width*height)
+	// GDAL also writes 2 bytes for a picture of 1 pixel.
+	count := size.Width * size.Height
+	if len(pixels) != max(count, 2) {
+		return nil, fmt.Errorf("raw picture has %d bytes, want %d", len(pixels), count)
 	}
-	data, err := encodeClasses(pixels, width, height)
+	data, err := encodeClasses(pixels[:count], size.Width, size.Height)
 	if err != nil {
 		return nil, err
 	}
 	return &domain.NDVIPicture{PNG: data, Extent: extent}, nil
+}
+
+// The most parts of an edge of a window: enough to follow a curved edge.
+const edgeParts = 20
+
+// pictureGrid is the grid on the map for the picture of the file placed, which
+// has w x h pixels. ok is false when it cannot be placed in one piece: it
+// crosses the 180 degree line, or GDAL cannot convert its edge.
+//
+// GDAL can suggest a grid too, but that one can have 0 pixels on one side,
+// leaves out pixels that are not square on the map, and covers the whole world
+// at the 180 degree line.
+func (r Renderer) pictureGrid(ctx context.Context, placed string, w, h int) (
+	extent [4]float64, size gdal.Size, ok bool, err error) {
+	// Each point on the edge, in order around the window, then the points one
+	// pixel beside it along its row and its column.
+	var points []gdal.Point
+	add := func(x, y float64) {
+		beside := func(v float64, end int) float64 {
+			if v+1 > float64(end) {
+				return v - 1
+			}
+			return v + 1
+		}
+		points = append(points, gdal.Point{X: x, Y: y},
+			gdal.Point{X: beside(x, w), Y: y}, gdal.Point{X: x, Y: beside(y, h)})
+	}
+	width, height := float64(w), float64(h)
+	across, down := min(w, edgeParts), min(h, edgeParts)
+	for i := range across {
+		add(width*float64(i)/float64(across), 0)
+	}
+	for i := range down {
+		add(width, height*float64(i)/float64(down))
+	}
+	for i := range across {
+		add(width-width*float64(i)/float64(across), height)
+	}
+	for i := range down {
+		add(0, height-height*float64(i)/float64(down))
+	}
+	onMap, err := r.gdal().Transform(ctx, gdal.Input{Path: placed}, points,
+		gdal.TransformOptions{To: gdal.WebMercator})
+	if errors.Is(err, gdal.ErrNotConverted) {
+		return extent, size, false, nil
+	}
+	if err != nil {
+		return extent, size, false, err
+	}
+
+	west, south := math.Inf(1), math.Inf(1)
+	east, north := math.Inf(-1), math.Inf(-1)
+	side := math.Inf(1) // the shortest side of a pixel of the window on the map
+	for i := 0; i < len(onMap); i += 3 {
+		p, next := onMap[i], onMap[(i+3)%len(onMap)]
+		if math.Abs(next.X-p.X) > domain.WorldHalf {
+			return extent, size, false, nil
+		}
+		west, east = math.Min(west, p.X), math.Max(east, p.X)
+		south, north = math.Min(south, p.Y), math.Max(north, p.Y)
+		for _, q := range onMap[i+1 : i+3] {
+			if d := math.Hypot(q.X-p.X, q.Y-p.Y); d > 0 {
+				side = math.Min(side, d)
+			}
+		}
+	}
+	extent = [4]float64{math.Max(west, -domain.WorldHalf), math.Max(south, -domain.WorldHalf),
+		math.Min(east, domain.WorldHalf), math.Min(north, domain.WorldHalf)}
+	if !(extent[0] < extent[2] && extent[1] < extent[3]) || math.IsInf(side, 1) {
+		return extent, size, false, nil
+	}
+	// Rounded up, so that no pixel is larger than side. The 0.01 keeps the grid
+	// of an image in EPSG:3857 as it is, despite rounding errors. The upper limit
+	// keeps the numbers in an int.
+	count := func(length float64) int {
+		return int(math.Max(1, math.Min(1e9, math.Ceil(length/side-0.01))))
+	}
+	size.Width, size.Height = domain.FitSize(count(extent[2]-extent[0]), count(extent[3]-extent[1]), mostPictureSide)
+	return extent, size, true, nil
 }
 
 // encodeClasses makes a PNG with a palette from one byte for each pixel: 0 is
