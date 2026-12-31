@@ -35,6 +35,8 @@ The branch was rebased on `main` on 31 December 2026. Commit IDs in the reports 
 | Backup and restore of 386 MB with the README commands, PowerShell 5.1 | 11 s and 6 s. A deleted image is back, the list and the file are identical |
 | Restore stopped after each of its lines | The backup refuses, and a second restore works |
 | Password in the logs | Not found |
+| Copy of the owner's records, 31 December 2026 | 23 records, 3 of them hidden, before and after. For the 20 images in the list: all fields, thumbnails, large pictures and map positions are identical. All files open, with the same size and the same first MB. `viewer.db` is not changed |
+| Backup of the owner's two volumes (7.3 GB) | 166 s. Compared byte by byte with both volumes: identical. A restore of it was not tried |
 
 The reviews found three important faults, which are fixed: two runs of the checks could share a container and hide a failure, a refused password stayed in a new volume, and a backup after an unfinished restore said `DONE`.
 
@@ -42,9 +44,8 @@ The web checks were not run: `web/` is the same as on `main`.
 
 ## Not checked
 
-- The copy of the owner's own records. It needs a yes from the owner.
 - The prompt of `\password` in a window. In Git Bash, it may need `winpty`.
-- Ctrl+C or a full disk during a backup or restore, and a backup of several GB.
+- Ctrl+C or a full disk during a backup or restore, and a restore of several GB.
 - The way back to the version with SQLite.
 
 ## Decisions during the work
@@ -59,7 +60,7 @@ The web checks were not run: `web/` is the same as on `main`.
 
 ## Open points
 
-- **With the owner, in this order:** the password in `.env`, the copy, a backup, the merge, then the deletion of `viewer.db`. See the plan.
+- **With the owner, in this order:** the merge, then the deletion of `viewer.db`. The password, the copy and the backup are done. See the plan.
 - The app uses the administrator of PostgreSQL. This is fine for the demo. Before real use, it should have a user with fewer rights.
 - After an upload of a name with a zero byte, the answer still shows this byte, and the list shows `�`. It has no effect on the page.
 - No restart policy: after a crash, or when PostgreSQL needs more than 8 seconds, the app stays stopped.

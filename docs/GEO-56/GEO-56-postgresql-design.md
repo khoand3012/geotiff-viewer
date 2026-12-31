@@ -1,6 +1,6 @@
 # PostgreSQL: design
 
-Status: **Approved** by the owner, 30 December 2026. Built. The copy of the owner's records is still open. Epic: GEO-56.
+Status: **Approved** by the owner, 30 December 2026. Built. The owner's records were copied on 31 December 2026. Epic: GEO-56.
 
 ## Intent
 
