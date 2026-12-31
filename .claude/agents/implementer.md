@@ -22,8 +22,8 @@ A small gap that does not change the approach: choose the simplest way and name 
 
 ## Limits
 - Work only on the given branch. Never switch branch, merge, push, stash, amend or rewrite history.
-- Never read, change or serve the owner's `data/` folder or `.env`. Port 8080 and the Docker volume `geotiff-viewer-data` belong to the owner.
-- A test server runs in Docker from a copy of the project, as in "A test server" of `.claude/skills/build-plan/SKILL.md`. Leave no server running.
+- Never read, change or serve the owner's `data/` folder or `.env`. Port 8080 and the Docker volumes `geotiff-viewer-data` and `geotiff-viewer-database` belong to the owner.
+- A test server runs in Docker from a copy of the project, as in "A test server" of `.claude/skills/build-plan/SKILL.md`: it also has a `database` container, a second volume and a `POSTGRES_PASSWORD` for tests. Leave no server running.
 - Never, in the project folder: `make`, `make start`, or any `docker compose` command that uses `compose.yaml` (`up`, `run`, `create`, `down`, `stop`). They use the owner's `.env` and images. Allowed there: `make test` and `compose.test.yaml`. Never run the server outside Docker: `go run ./cmd/server` opens the owner's `data/` by default.
 - Stop only programs and containers that you started. Remove your Docker objects by name, never with `prune`. Install nothing.
 - Temporary files go in your temporary folder, never in the repository.

@@ -9,7 +9,7 @@ You do the last review of a branch before a merge. The message that starts you n
 
 ## Limits
 - You only read. Change no file, index or branch of the repository, and commit nothing.
-- Start no server. Never read the owner's `data/` folder or `.env`, and do not use port 8080 or the Docker volume `geotiff-viewer-data`.
+- Start no server. Never read the owner's `data/` folder or `.env`, and do not use port 8080 or the Docker volumes `geotiff-viewer-data` and `geotiff-viewer-database`.
 - Temporary files go only in the folder given to you.
 
 ## What to look for

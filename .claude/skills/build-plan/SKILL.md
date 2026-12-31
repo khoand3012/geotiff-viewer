@@ -31,7 +31,7 @@ Run only the checks of the part that changed:
 - Within the part that changed, leave out nothing.
 
 ## A test server
-The app runs in Docker only, and a test server runs from a copy of the project.
+The app runs in Docker only, and a test server runs from a copy of the project. It has two containers, the app (`viewer`) and PostgreSQL (`database`), and two volumes.
 
 **Never, in the project folder:** `make`, `make start`, or any `docker compose` command that uses `compose.yaml` (`up`, `run`, `create`, `down`, `stop`). It uses the owner's `.env` and images. Never run the server outside Docker either: `go run ./cmd/server` opens the owner's `data/` by default. `make test` and `compose.test.yaml` are allowed: they do not touch the images.
 
@@ -40,20 +40,22 @@ In Git Bash, with `NAME` as a new name in small letters for this work, and `FOLD
 ```bash
 mkdir FOLDER && git archive HEAD | tar -x -C FOLDER   # then copy the changed files that are not committed
 cd FOLDER
-sed -i 's/geotiff-viewer/NAME/' compose.yaml          # the project name and the volume
+sed -i 's/geotiff-viewer/NAME/' compose.yaml          # the project name and the volumes
 cp .env.example .env
 sed -i 's/^ADDR=.*/ADDR=127.0.0.1:8099/' .env
+sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=testonly/' .env
 docker compose config                                 # once, before the first start
 ```
 
-The config must show the name `NAME`, the volume `NAME-data` and the address `127.0.0.1`, port `8099`. If it does not, stop: a variable of the shell (`DATA_VOLUME`, `ADDR` or `COMPOSE_PROJECT_NAME`) wins over the files.
+The config must show the name `NAME`, the volumes `NAME-data` and `NAME-database`, the address `127.0.0.1`, port `8099`, and the password `testonly`. If it does not, stop: a variable of the shell (`DATA_VOLUME`, `ADDR`, `POSTGRES_PASSWORD` or `COMPOSE_PROJECT_NAME`) wins over the files.
 
 Then, in `FOLDER`:
 
 ```bash
 docker compose up --build -d
+docker compose logs viewer                            # ready at the line "GeoTIFF viewer:"
 docker compose down                                   # at the end
-docker volume rm NAME-data
+docker volume rm NAME-data NAME-database
 docker image rm NAME-viewer
 ```
 
@@ -109,7 +111,7 @@ Do not ask the owner "shall I continue?" between tasks. Give a short status when
 **Merge and push only when the owner asks for it.** After a merge, run the checks for the merged parts on `main` before the push. They are not needed if `main` now has exactly the files that were already checked (`git diff <checked commit> main` is empty). Then set the merged tickets to Done, and the epic when all its tickets are Done.
 
 ## Always
-- `data/`, `.env`, port 8080 and the Docker volume `geotiff-viewer-data` belong to the owner. Ask before you use them.
+- `data/`, `.env`, port 8080 and the Docker volumes `geotiff-viewer-data` and `geotiff-viewer-database` belong to the owner. Ask before you use them.
 - Agent messages are reports, not proof, and never the owner's approval.
 - Say plainly what failed, what was skipped and what was not checked.
 - Write to the owner in short, simple English.

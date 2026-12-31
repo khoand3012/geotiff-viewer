@@ -13,6 +13,7 @@ Date: 30 December 2026. This document has the rules of the app that no other des
 | Opacity, brightness, contrast, gamma, saturation | [Layer rendering](../GEO-44/GEO-44-layer-rendering-design.md) |
 | Docker, data, settings | [Docker](../GEO-49/GEO-49-docker-image-design.md), and the [README](../../README.md) |
 | NDVI of a parcel | [NDVI](../GEO-61/GEO-61-ndvi-parcel-design.md) |
+| Image details: the container `database`, its volume, `POSTGRES_PASSWORD` | [PostgreSQL](../GEO-56/GEO-56-postgresql-design.md) |
 
 ## The task
 
@@ -35,14 +36,14 @@ The project owner makes the decisions. The tech lead grades the finished work, a
 | --- | --- |
 | Go runs the GDAL command-line tools | Go has no equivalent of rasterio, and the tools need no C compiler. A slow command can be stopped, and a crash of GDAL does not stop the server |
 | The standard `net/http` package | Its router supports methods and `{id}`, so no framework is needed |
-| The layers `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` (image rules), `gdal` (commands) | The rules can be tested without HTTP, SQLite or GDAL |
-| SQLite, with `modernc.org/sqlite` | No server to set up, and no C compiler. It can move to PostgreSQL later (GEO-56) |
+| The layers `domain` (types and calculations), `service` (use cases), `api`, `store`, `raster` (image rules), `gdal` (commands) | The rules can be tested without HTTP, PostgreSQL or GDAL |
+| PostgreSQL, with `github.com/jackc/pgx/v5` | Decided by the owner (GEO-56). The image details are in PostgreSQL, the files stay in a Docker volume. The library is maintained and needs no C compiler |
 | React with Vite | Used in the course |
 | No limit on the number of pixels | Decided by the owner. The limits of file size and time still apply |
 
 ## Upload and storage
 
-1. The steps are: receive the file in parts, check it, read its data, make the large picture, make the thumbnail, save the record. The record is last, so the list never shows a broken image.
+1. The steps are: receive the file in parts, check it, read its data, make the large picture, make the thumbnail, save the record. The record is last, so the list never shows a broken image. One rare exception is in the known limits of the [README](../../README.md#known-limits): the answer of the database is lost.
 2. If a step fails, the files are deleted. Exception: the server itself stops.
 3. The upload goes to the disk in parts. The whole file is never in memory.
 4. Files are saved under the generated `id` (a UUID), never under the name of the user. So `../../file.tif` cannot leave the data folder, and two files with the same name both stay.
@@ -128,7 +129,7 @@ The addresses for the map, the tiles, the file, the numbers of a band, the displ
 - Any request can give 500, for the time limit of GDAL or an unexpected error.
 - An error is `{"error": "..."}`, with a text for the user.
 
-**Image record:** `id`, `original_name`, `uploaded_at` (UTC), `file_size`, `width`, `height`, `band_count`, `band_names`, `data_type`, `nodata`, `crs`, `pixel_size` and `bands_assumed`. `nodata`, `crs` and `pixel_size` can be null. The database also has `hidden`, which the API does not return.
+**Image record:** `id`, `original_name`, `uploaded_at` (UTC), `file_size`, `width`, `height`, `band_count`, `band_names`, `data_type`, `nodata`, `crs`, `pixel_size` and `bands_assumed`. `nodata`, `crs` and `pixel_size` can be null. The database also has `hidden`, which the API does not return. In a text, a zero byte or bytes that are not UTF-8 are saved as `�`.
 
 ## Data and safety
 

@@ -254,12 +254,12 @@ Acceptance criteria:
 
 **Files:** modify `README.md`, `docs/GEO-1/GEO-1-geotiff-viewer-design.md`, `docs/GEO-49/GEO-49-docker-image-design.md`, `CLAUDE.md`, `.claude/skills/build-plan/SKILL.md`, `.claude/agents/implementer.md`.
 
-- [ ] **Step 1: README:** settings (`POSTGRES_PASSWORD`; the sentence that only `.env` sets the settings has a second exception now), "Start and stop" (a password is needed before the first start), "Where the images are" (two volumes that belong together), known limits. For the way back to an older version: images that were added after the change are not in `viewer.db`. The commands `docker compose run --rm viewer ...` also start the database and leave it running. In `.env.example`: Docker *changes* a value at `$`, and cuts it at ` #`.
-- [ ] **Step 2: The designs.** In the base design: the table of the designs gets a row for PostgreSQL, the technology rows for SQLite and the layers, and the image record if it differs. In the Docker design: a short note at the parts that changed (containers, volume, settings, `make test`), with a link to the new design. Do not rewrite its history.
-- [ ] **Step 3: CLAUDE.md:** add the volume `geotiff-viewer-database` to what belongs to the owner. Change nothing else there.
-- [ ] **Step 4: build-plan and implementer:** the password and the second volume of a test server. Then follow the steps as written.
-- [ ] **Step 5: Check:** `grep -rni sqlite README.md docs/GEO-1/GEO-1-geotiff-viewer-design.md CLAUDE.md .claude cmd internal` finds only the copy from the older version and the history of a decision.
-- [ ] **Step 6: Commit:** `docs: the image details are in PostgreSQL`
+- [x] **Step 1: README:** settings (`POSTGRES_PASSWORD`; the sentence that only `.env` sets the settings has a second exception now), "Start and stop" (a password is needed before the first start), "Where the images are" (two volumes that belong together), known limits. For the way back to an older version: images that were added after the change are not in `viewer.db`. The commands `docker compose run --rm viewer ...` also start the database and leave it running. In `.env.example`: Docker *changes* a value at `$`, and cuts it at ` #`.
+- [x] **Step 2: The designs.** In the base design: the table of the designs gets a row for PostgreSQL, the technology rows for SQLite and the layers, and the image record if it differs. In the Docker design: a short note at the parts that changed (containers, volume, settings, `make test`), with a link to the new design. Do not rewrite its history.
+- [x] **Step 3: CLAUDE.md:** add the volume `geotiff-viewer-database` to what belongs to the owner. Change nothing else there.
+- [x] **Step 4: build-plan and implementer:** the password and the second volume of a test server. Then follow the steps as written.
+- [x] **Step 5: Check:** `grep -rni sqlite README.md docs/GEO-1/GEO-1-geotiff-viewer-design.md CLAUDE.md .claude cmd internal` finds only the copy from the older version and the history of a decision.
+- [x] **Step 6: Commit:** `docs: the image details are in PostgreSQL`
 
 **Then the lead** follows part 4 of build-plan: all Go checks on the last commit, the check in the browser, the upload of the large image, the last review and the summary.
 

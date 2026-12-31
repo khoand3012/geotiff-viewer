@@ -60,6 +60,8 @@ One `Dockerfile` with these steps:
 
 `compose.yaml` describes how the app runs.
 
+**Changed by GEO-56**, see [PostgreSQL: design](../GEO-56/GEO-56-postgresql-design.md): there is a second container, `database`, with PostgreSQL and the volume `geotiff-viewer-database`. `.env` also needs `POSTGRES_PASSWORD`. `make test` starts a PostgreSQL of its own.
+
 | Command | Does |
 | --- | --- |
 | `make` or `make start` | Builds the image if something changed, and starts the app. Ctrl+C stops it |
@@ -68,10 +70,10 @@ One `Dockerfile` with these steps:
 
 Each has a form without Make in the README, for example `docker compose up --build`.
 
-- **`.env` is needed now.** Without it, the start ends with `Copy .env.example to .env first, and set ADDR in it`. Docker would else make an empty folder with this name. Known exception: with `ADDR` set in the shell, it still does. The README says what to do.
+- **`.env` is needed now.** Without it, the start ends with `Copy .env.example to .env first, and set ADDR in it`. Docker would else make an empty folder with this name. Known exception: with `ADDR` set in the shell, it still does. The README says what to do. Since GEO-56, this needs `POSTGRES_PASSWORD` in the shell too.
 - `DATA_DIR` and `WEB_DIR` are fixed inside the image. They go out of `.env.example`. An existing `.env` with these lines still works, but they have no effect.
 - `ADDR=0.0.0.0:8080` opens the app to the office network, as today.
-- The volume has the name `geotiff-viewer-data`. It stays when the container is removed or built again. **`docker compose down --volumes` deletes all images.** The README warns about this, and describes how to make a backup.
+- The volume has the name `geotiff-viewer-data`. It stays when the container is removed or built again. **`docker compose down --volumes` deletes all images.** The README warns about this, and describes how to make a backup. Since GEO-56, a backup holds [both volumes](../GEO-56/GEO-56-postgresql-design.md#changes-in-the-code).
 
 ## The existing images
 

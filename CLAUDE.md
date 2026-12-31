@@ -10,7 +10,7 @@ Read these files before you change anything. Do not copy their content here.
 
 The server runs only in Docker. Never start it with `go run`: it would open the owner's folder `data/`.
 
-`data/`, `.env`, port 8080 and the Docker volume `geotiff-viewer-data` belong to the owner. Ask before you use them. For a test server, follow "A test server" in [build-plan](.claude/skills/build-plan/SKILL.md).
+`data/`, `.env`, port 8080 and the Docker volumes `geotiff-viewer-data` and `geotiff-viewer-database` belong to the owner. Ask before you use them. For a test server, follow "A test server" in [build-plan](.claude/skills/build-plan/SKILL.md).
 
 ## Source of truth
 

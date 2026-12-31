@@ -16,7 +16,7 @@ A local web app for GeoTIFF images. It runs in Docker. You can:
 
 Use only synthetic or open data. Do not upload client or operational data: there is no login.
 
-A Go server uses the GDAL command-line tools to make WebP pictures. The web pages use React. [The base design](docs/GEO-1/GEO-1-geotiff-viewer-design.md) has the scope and links to the other designs.
+A Go server uses the GDAL command-line tools to make WebP pictures, and keeps the image details in PostgreSQL. The web pages use React. [The base design](docs/GEO-1/GEO-1-geotiff-viewer-design.md) has the scope and links to the other designs.
 
 ## Install
 
@@ -34,7 +34,7 @@ cd geotiff-viewer
 | Node.js (with npm) | only web development and the web tests | 26.15.1 | `node --version` |
 | GNU Make (optional) | the short commands | 4.4.1, from `winget install ezwinports.make` | `make --version` |
 
-You do not need Go or GDAL. They are in the Docker images, and the versions are fixed in the [Dockerfile](Dockerfile).
+You do not need Go, GDAL or PostgreSQL. They are in Docker images, and the versions are fixed in the [Dockerfile](Dockerfile) and in [compose.yaml](compose.yaml).
 
 ## Start and stop
 
@@ -43,6 +43,8 @@ The first time, make the settings file. The app does not start without it:
 ```powershell
 Copy-Item .env.example .env
 ```
+
+Open `.env` and write a password of your choice after `POSTGRES_PASSWORD=`, with only letters (a-z, A-Z) and digits. The database takes it at the first start. To change it later, see "Change the password". Without a password, every `docker compose` command of the app fails, also `docker compose stop`. So a `.env` from an older version needs this line too. If you have images from such a version, see "Copy the image details from an older version".
 
 Then start the app:
 
@@ -56,7 +58,7 @@ This is the same as `make start`. Without Make:
 docker compose up --build
 ```
 
-It builds the image if something changed, then starts the app. The first build downloads the base images and packages, so it needs the internet and takes some minutes.
+It builds the image if something changed, then starts the database and the app. The first start downloads the base images and packages, so it needs the internet and takes some minutes.
 
 Wait for the line with `GeoTIFF viewer:`, then open `http://127.0.0.1:8080`. That line says `http://[::]:8080`, which is the address inside the container. Open the address of `ADDR` in `.env`.
 
@@ -81,6 +83,7 @@ All settings are in the file `.env` in the project folder. Git does not keep thi
 | Name | Does | Default |
 | --- | --- | --- |
 | `ADDR` | Address of the app on this computer: an IP address and a port. It must be in the file | none |
+| `POSTGRES_PASSWORD` | Password of the database: only letters (a-z, A-Z) and digits. It must be in the file | none |
 | `BASEMAP_URL` | Tile address of the basemap. Empty means no basemap | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
 | `BASEMAP_ATTRIBUTION` | Credit for the basemap, shown on the map. It can contain HTML | `© OpenStreetMap contributors`, with a link |
 | `BASEMAP_VECTOR_URL` | Style address of the vector basemap. Empty means no button for it. An empty `BASEMAP_URL` turns it off too | `https://tiles.openfreemap.org/styles/liberty` |
@@ -89,24 +92,24 @@ All settings are in the file `.env` in the project folder. Git does not keep thi
 
 - After a change, stop the app and start it again.
 - Only `.env` sets the settings. A variable of the computer has no effect. So a `BASEMAP_URL` variable of the computer does not turn the basemap off.
-- `ADDR` is the exception: Docker takes an `ADDR` variable of the shell before the line in `.env`.
+- `ADDR` and `POSTGRES_PASSWORD` are the exceptions: Docker takes these variables of the shell before the lines in `.env`.
 - `ADDR` needs an IP address and a port, such as `127.0.0.1:8080`. `8080`, `:8080` and `localhost:8080` are refused. For the network, write `0.0.0.0:8080`, see "Open the app to the office network".
-- A setting that is not in `.env` has its default. `ADDR` has none.
+- A setting that is not in `.env` has its default. `ADDR` and `POSTGRES_PASSWORD` have none.
 - A wrong value stops the start, with a message that names the setting.
 - An unknown name in `.env` also stops the start.
 - `DATA_DIR` and `WEB_DIR` are not settings in Docker. An older `.env` that has them still works, but they have no effect.
 - Put a value with `$` or ` #` in single quotes.
 - Put a comment on its own line.
 - Save `.env` as UTF-8 without a byte order mark. `Copy-Item` keeps this. In Windows PowerShell 5.1, `>` and `Set-Content -Encoding utf8` add the mark.
-- If `.env` is missing and `ADDR` is set in the shell, Docker makes a folder with the name `.env`, and the app does not start. Delete the folder and copy the example. Then run `docker compose down`, which keeps the images, and start the app again. Without this, the old container still expects a folder.
+- If `.env` is missing and `ADDR` and `POSTGRES_PASSWORD` are set in the shell, Docker makes a folder with the name `.env`, and the app does not start. Delete the folder, copy the example and write the password in it. Then run `docker compose down`, which keeps the images, and start the app again. Without this, the old container still expects a folder.
 
 If you change `BASEMAP_URL`, change `BASEMAP_ATTRIBUTION` too.
 
 ## Where the images are
 
-The database and the images are in the Docker volume `geotiff-viewer-data`, not in the project folder. You cannot see them as normal files in the Windows Explorer. They stay when you stop the app, build it again or run `docker compose down`.
+The files of the images are in the Docker volume `geotiff-viewer-data`. The image details are in PostgreSQL, in the volume `geotiff-viewer-database`. The two belong together. Neither is in the project folder, and you cannot see them as normal files in the Windows Explorer. They stay when you stop the app, build it again or run `docker compose down`.
 
-**Warning: `docker compose down --volumes` deletes all images.** So does removing the volume in Docker Desktop. There is no undo. Make a backup first.
+**Warning: `docker compose down --volumes` deletes both volumes: all images and their details.** So does removing the volumes in Docker Desktop. There is no undo. Make a backup first.
 
 ## Back up the images of Docker
 
@@ -416,6 +419,8 @@ To close the app to the network again, change the line back to `ADDR=127.0.0.1:8
 - Layers are not remembered after the viewer closes or the page reloads.
 - Before you go back to an older version of the app, delete the folders `map` of all images, with the command below. They are made again. Otherwise the older version shows images that have no real place, for example without a CRS, on the map without a badge.
   `docker compose run --rm viewer sh -c 'rm -rf /data/images/*/map'`
+  Like every `docker compose run --rm viewer` command, this also starts the database and leaves it running. If the app did not run, run `docker compose stop` after it.
+- An older version that keeps the image details in `viewer.db` does not see what changed after the move to PostgreSQL: new images are not in its list, and images that you removed are back. Without `viewer.db`, its list is empty. It also refuses a `.env` with `POSTGRES_PASSWORD`, as an unknown setting: delete that line, after the command above.
 - Many visible layers load more slowly: the server makes at most 8 tiles at a time.
 - On an iPhone or iPad, a long press may not open the menu of a layer.
 - You can delete an image while it is being saved.
@@ -425,7 +430,8 @@ To close the app to the network again, change the line back to `ADDR=127.0.0.1:8
 - For a file with control points, the accuracy between the points depends on the file.
 - Each image on the map needs the internet for its basemap.
 - If the server stops during an upload, the unfinished folder stays in `/data/images` of the volume. Remove it by hand: `docker compose run --rm viewer ls -l /data/images` lists the folders, and `docker compose run --rm viewer sh -c 'case x${1:-} in x|*[!a-zA-Z0-9-]*) echo STOP: write one folder name; exit 1;; esac; rm -rf /data/images/$1' sh FOLDER` removes one. Keep this form: without a correct folder name, it stops, but a plain `rm -rf /data/images/` deletes all images. A folder has the name of its image, as in `/images/{id}`. A removed image has a folder too, so check the time of the folder. A stop during the first map request of an image can leave a `map-*` folder in the folder of that image. The server does not clean up.
-- If you cancel an upload while the server saves the record, the list can show an entry without files. This is very rare. Remove it with the delete button.
+- If the answer of the database is lost at the end of an upload, the upload fails, but the list can still show the image, without its files. This is very rare. Remove it with the delete button.
+- If PostgreSQL needs more than about 8 seconds after a restart of both containers (`docker compose restart`), the app stops. Start it again.
 - A web page open in your browser can add files to the app. This is not blocked. Add a check before any production use.
 - There is no limit on the number of pixels. A small harmful file can use much time or memory. Each GDAL command stops after 60 seconds (`GDAL_TIMEOUT`).
 - On the plain picture, zoom with two fingers on a touch screen (pinch zoom) is not included. Use the "+" and "−" buttons.
