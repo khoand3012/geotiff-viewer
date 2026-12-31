@@ -22,7 +22,7 @@ import (
 // Config holds the settings of the server.
 type Config struct {
 	Addr               string        // address to listen on
-	DataDir            string        // folder for the database and the images
+	DataDir            string        // folder for the images
 	WebDir             string        // folder with the built web app
 	BasemapURL         string        // tile address of the basemap; empty means no basemap
 	BasemapAttribution string        // credit for the basemap, may contain HTML

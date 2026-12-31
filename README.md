@@ -83,7 +83,7 @@ All settings are in the file `.env` in the project folder. Git does not keep thi
 | Name | Does | Default |
 | --- | --- | --- |
 | `ADDR` | Address of the app on this computer: an IP address and a port. It must be in the file | none |
-| `POSTGRES_PASSWORD` | Password of the database: only letters (a-z, A-Z) and digits. It must be in the file | none |
+| `POSTGRES_PASSWORD` | Password of the database: only letters (a-z, A-Z) and digits. It must be in the file. To change it later, see "Change the password": a new value in `.env` alone is not enough | none |
 | `BASEMAP_URL` | Tile address of the basemap. Empty means no basemap | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` |
 | `BASEMAP_ATTRIBUTION` | Credit for the basemap, shown on the map. It can contain HTML | `© OpenStreetMap contributors`, with a link |
 | `BASEMAP_VECTOR_URL` | Style address of the vector basemap. Empty means no button for it. An empty `BASEMAP_URL` turns it off too | `https://tiles.openfreemap.org/styles/liberty` |
@@ -101,7 +101,7 @@ All settings are in the file `.env` in the project folder. Git does not keep thi
 - Put a value with `$` or ` #` in single quotes.
 - Put a comment on its own line.
 - Save `.env` as UTF-8 without a byte order mark. `Copy-Item` keeps this. In Windows PowerShell 5.1, `>` and `Set-Content -Encoding utf8` add the mark.
-- If `.env` is missing and `ADDR` and `POSTGRES_PASSWORD` are set in the shell, Docker makes a folder with the name `.env`, and the app does not start. Delete the folder, copy the example and write the password in it. Then run `docker compose down`, which keeps the images, and start the app again. Without this, the old container still expects a folder.
+- If `.env` is missing and `ADDR` and `POSTGRES_PASSWORD` are set in the shell, Docker makes a folder with the name `.env`, and the app does not start. Delete the folder, copy the example and write the password of the database in it. Then run `docker compose down`, which keeps the images, and start the app again. Without this, the old container still expects a folder.
 
 If you change `BASEMAP_URL`, change `BASEMAP_ATTRIBUTION` too.
 
@@ -185,7 +185,7 @@ echo DONE
 ' sh $(docker ps -q --filter volume=geotiff-viewer-data --filter volume=geotiff-viewer-database)
 ```
 
-After `DONE`, start the app. **If it stops before `DONE`, run it again** before you use the app: until then, the list is empty or the app does not start, and the backup says `STOP`. If it says that the app or the database runs, run `docker compose stop` first.
+After `DONE`, start the app. **If it stops before `DONE`, run it again.** Until it says `DONE`, do not use the app, even if it shows images. The backup says `STOP`. If it says that the app or the database runs, run `docker compose stop` first.
 
 - The restored database has the password of the time of the backup. If you changed the password after it, follow "Change the password".
 - The database in a backup only works with the same main version of PostgreSQL, which is 18.
@@ -211,9 +211,9 @@ docker compose exec -T database psql -U viewer -c 'SELECT count(*) AS images, co
 
 - the line `The old database has ... records`,
 - no `ERROR` and no `STOP`,
-- the same numbers in the table as in that line.
+- the same numbers in the table as in that line, plus the images that you uploaded in this version before the copy.
 
-The table appears also after a failed copy. If you uploaded images in this version before the copy, the table counts them too.
+The table appears also after a failed copy.
 
 - All records are copied, or none. After an error, nothing was saved: read the message.
 - A second run says `duplicate key` and changes nothing.

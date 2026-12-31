@@ -67,7 +67,7 @@ services:
     cap_drop: [ALL]
 
 volumes:
-  # DATA_VOLUME is only for tests. It is not a setting of the server, which
-  # refuses it in .env.
-  data: { name: "${DATA_VOLUME:-geotiff-viewer-data}" }
+  # Plain names: a test copy gets its own by replacing geotiff-viewer in this
+  # file, so that both volumes move together.
+  data: { name: geotiff-viewer-data }
   database: { name: geotiff-viewer-database }

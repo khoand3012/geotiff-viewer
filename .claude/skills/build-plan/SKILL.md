@@ -47,7 +47,7 @@ sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=testonly/' .env
 docker compose config                                 # once, before the first start
 ```
 
-The config must show the name `NAME`, the volumes `NAME-data` and `NAME-database`, the address `127.0.0.1`, port `8099`, and the password `testonly`. If it does not, stop: a variable of the shell (`DATA_VOLUME`, `ADDR`, `POSTGRES_PASSWORD` or `COMPOSE_PROJECT_NAME`) wins over the files.
+The config must show the name `NAME`, the volumes `NAME-data` and `NAME-database`, the address `127.0.0.1`, port `8099`, and the password `testonly`. If it does not, stop: a variable of the shell (`ADDR`, `POSTGRES_PASSWORD` or `COMPOSE_PROJECT_NAME`) wins over the files.
 
 Then, in `FOLDER`:
 

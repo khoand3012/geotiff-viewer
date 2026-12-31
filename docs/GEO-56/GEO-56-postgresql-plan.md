@@ -247,7 +247,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- `README.md`, the base design, the Docker design, `CLAUDE.md`, `build-plan` and `implementer.md` name the database container, its volume and `POSTGRES_PASSWORD`. No current document says that the app uses SQLite.
+- `README.md`, the base design, the Docker design, `build-plan` and `implementer.md` name the database container, its volume and `POSTGRES_PASSWORD`. `CLAUDE.md` names the volume as the owner's. No current document says that the app uses SQLite.
 - The steps for a test server in `build-plan` work as they are written.
 - The whole app was checked in the browser on a test server, and the large test image was uploaded.
 - The last review of the branch has no open Critical or Important finding.
@@ -267,7 +267,8 @@ Acceptance criteria:
 
 1. The owner adds `POSTGRES_PASSWORD` to `.env`.
 2. The lead copies the owner's records and checks that all images open. This comes before the merge, as for GEO-49.
-3. Merge and push.
-4. The lead deletes `viewer.db`, and `viewer.db-journal` if it is there, from the volume `geotiff-viewer-data`. The owner decided this on 30 December 2026. Before it, compare again: PostgreSQL has every id of `viewer.db`, and all images open. Ask one last time, because it cannot be undone and there is no way back to the old version after it. Delete only these files, by name. Then start the app and check the list.
+3. The lead makes one backup with the new command, see "Back up" in the README.
+4. Merge and push.
+5. The lead deletes `viewer.db`, and `viewer.db-journal` if it is there, from the volume `geotiff-viewer-data`. The owner decided this on 30 December 2026. Before it, compare again: PostgreSQL has every id of `viewer.db`, and all images open. Ask one last time, because it cannot be undone and there is no way back to the old version after it. Delete only these files, by name. Then start the app and check the list.
 
-The epic is Done only after step 4.
+The epic is Done only after step 5.

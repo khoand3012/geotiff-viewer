@@ -1,6 +1,6 @@
 # PostgreSQL: design
 
-Status: **Approved** by the owner, 30 December 2026. Not built yet. Epic: GEO-56.
+Status: **Approved** by the owner, 30 December 2026. Built. The copy of the owner's records is still open. Epic: GEO-56.
 
 ## Intent
 
@@ -72,6 +72,16 @@ PostgreSQL refuses text that SQLite accepts: a zero byte, or bytes that are not 
 | Wrong password | The app stops with a clear message. The password is not in the message |
 | It stops while the app runs | Requests about images show the general error message. They work again when PostgreSQL is back, without a restart of the app |
 | It stops during an upload | The upload fails and its folder is removed, as today |
+
+Rules added while it was built:
+
+| Rule | Reason |
+| --- | --- |
+| Each method of the store has 10 seconds, with the wait for a free connection | A server that is stuck must not keep a request without an end |
+| `Insert` goes on after a cancel | The caller deletes the files after an error, so a saved record must not give one |
+| At the start, the app tries for 8 seconds to reach PostgreSQL | After `docker compose restart`, PostgreSQL can be ready later than the app |
+| The `database` container checks the characters of the password too | A wrong one would stay in the new volume |
+| If an answer of the database is lost at the end of an upload, a record can stay without its files | The app cannot know whether it was saved. It is very rare, and the delete button removes it |
 
 ## Settings
 

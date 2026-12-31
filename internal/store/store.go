@@ -88,6 +88,7 @@ func Open(ctx context.Context, c Config) (*Store, error) {
 
 	db := stdlib.OpenDB(*cfg)
 	db.SetMaxOpenConns(maxConns)
+	db.SetMaxIdleConns(maxConns) // the default keeps 2, too few for a burst of tiles
 	ctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
 	for {

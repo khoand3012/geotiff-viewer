@@ -423,6 +423,49 @@ func openBehindProxy(t *testing.T) (*store.Store, *proxy, store.Config) {
 	return openStore(t, through), p, c
 }
 
+// The tiles of a map come in bursts. A new connection for each would be slow.
+func TestConnectionsAreKept(t *testing.T) {
+	ctx := context.Background()
+	c := storetest.Config(t)
+	s := openStore(t, c)
+	// The lock holds every call, so that each needs a connection of its own.
+	tx, err := storetest.Connect(t, c).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "LOCK TABLE images"); err != nil {
+		t.Fatal(err)
+	}
+
+	const count = 10 // the most connections of a store
+	errs := make(chan error, count)
+	for range count {
+		go func() {
+			_, err := s.List(ctx)
+			errs <- err
+		}()
+	}
+	for deadline := time.Now().Add(5 * time.Second); store.Stats(s).InUse < count; {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d connections in use, want %d", store.Stats(s).InUse, count)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range count {
+		if err := <-errs; err != nil {
+			t.Fatalf("List: %v", err)
+		}
+	}
+
+	if idle := store.Stats(s).Idle; idle != count {
+		t.Errorf("%d connections are kept, want %d", idle, count)
+	}
+}
+
 // A request must not wait without an end for a server that is paused or stuck.
 func TestTimeLimit(t *testing.T) {
 	ctx := context.Background()
