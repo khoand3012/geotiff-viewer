@@ -108,7 +108,17 @@ export interface Parcel {
 export interface Picture {
   id: number // of the parcel
   url: string
+  // Without the colours. The same pixels at the same place: only the colours changed.
+  pixels: string
   extent: [number, number, number, number] // EPSG:3857
+}
+
+// The layer of one picture on the map.
+interface ParcelPicture {
+  layer: ImageLayer<ImageStatic>
+  pixels: string
+  url: string // the newest one that is wanted
+  loading: boolean // another one, to replace the one of the layer
 }
 
 export interface Drawn {
@@ -210,7 +220,7 @@ export function createLayerMap(target: HTMLElement): LayerMap {
   outlineLayer.setMap(map)
   // By parcel, not in map.getLayers() either. Kept, so that only a picture that
   // changes is loaded again.
-  const pictureLayers = new globalThis.Map<number, ImageLayer<ImageStatic>>()
+  const pictureLayers = new globalThis.Map<number, ParcelPicture>()
   let drawing: Draw | undefined
 
   function addImageLayer(id: string, source: XYZ) {
@@ -235,6 +245,33 @@ export function createLayerMap(target: HTMLElement): LayerMap {
     drawn.set(id, tileLayer)
     map.addLayer(tileLayer)
     return tileLayer
+  }
+
+  // Never smoothed: a mix of two colours is not a class.
+  const pictureSource = ({ url, extent }: Pick<Picture, 'url' | 'extent'>) =>
+    new ImageStatic({ url, imageExtent: extent, interpolate: false })
+
+  // Puts the newest colours on the map. A new source shows nothing until its
+  // picture is loaded, so it is loaded first: the parcel would blink. Only one
+  // loads at a time, and only the newest waits for it, so that the map follows a
+  // drag over the colours.
+  function recolourPicture(id: number, parcel: ParcelPicture) {
+    const { layer, url } = parcel
+    if (parcel.loading || layer.getSource()!.getUrl() === url) return
+    const extent = layer.getSource()!.getImageExtent() as Picture['extent']
+    const next = pictureSource({ url, extent })
+    parcel.loading = true
+    const end = (loaded: boolean) => {
+      // The parcel can be gone, or have another picture now.
+      if (pictureLayers.get(id) !== parcel) return
+      parcel.loading = false
+      if (loaded) layer.setSource(next)
+      // Not again after a failure: the same one would fail again.
+      if (parcel.url !== url) recolourPicture(id, parcel)
+    }
+    next.once('imageloadend', () => end(true))
+    next.once('imageloaderror', () => end(false))
+    next.getImage(extent, 1, 1, map.getView().getProjection())!.load()
   }
 
   function fit(extent: number[]) {
@@ -351,35 +388,36 @@ export function createLayerMap(target: HTMLElement): LayerMap {
       )
     },
     setPictures(pictures, opacity) {
-      for (const [id, pictureLayer] of pictureLayers) {
-        const source = pictureLayer.getSource()!
-        // Also the place: two images can give the same colours.
+      for (const [id, { layer, pixels }] of pictureLayers) {
+        // Also the place: two images can give the same pixels.
+        const extent = layer.getSource()!.getImageExtent().join()
         const kept = pictures.some(
           (picture) =>
-            picture.id === id &&
-            picture.url === source.getUrl() &&
-            picture.extent.join() === source.getImageExtent().join(),
+            picture.id === id && picture.pixels === pixels && picture.extent.join() === extent,
         )
         if (kept) continue
-        pictureLayer.setMap(null)
+        layer.setMap(null)
         pictureLayers.delete(id)
       }
       let faded = false
-      for (const { id, url, extent } of pictures) {
-        let pictureLayer = pictureLayers.get(id)
-        if (!pictureLayer) {
-          pictureLayer = new ImageLayer({
-            // Never smoothed: a mix of two colours is not a class.
-            source: new ImageStatic({ url, imageExtent: extent, interpolate: false }),
+      for (const picture of pictures) {
+        const { id, url, pixels } = picture
+        let parcel = pictureLayers.get(id)
+        if (!parcel) {
+          const layer = new ImageLayer({
+            source: pictureSource(picture),
             // Else the filter of an image layer can change the colours.
             className: 'ol-layer parcel-colours',
             zIndex: Number.MAX_SAFE_INTEGER - 1,
           })
-          pictureLayer.setMap(map)
-          pictureLayers.set(id, pictureLayer)
+          layer.setMap(map)
+          parcel = { layer, pixels, url, loading: false }
+          pictureLayers.set(id, parcel)
         }
-        faded ||= pictureLayer.getOpacity() !== opacity
-        pictureLayer.setOpacity(opacity)
+        parcel.url = url
+        recolourPicture(id, parcel)
+        faded ||= parcel.layer.getOpacity() !== opacity
+        parcel.layer.setOpacity(opacity)
       }
       // A layer that is not in map.getLayers() draws no frame for a new opacity.
       if (faded) map.render()

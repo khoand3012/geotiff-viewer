@@ -552,7 +552,12 @@ describe('the parcels of the MapView', () => {
 
   it('gives the pictures and their opacity to the map, also when they change', async () => {
     const pictures: Picture[] = [
-      { id: 1, url: 'data:image/png;base64,p1', extent: [13469000, 1666000, 13469100, 1666100] },
+      {
+        id: 1,
+        url: 'data:image/png;base64,p1',
+        pixels: 'p1',
+        extent: [13469000, 1666000, 13469100, 1666100],
+      },
     ]
     const result = await showWith({ pictures, pictureOpacity: 0.7 })
     expect(last().setPictures).toHaveBeenLastCalledWith(pictures, 0.7)

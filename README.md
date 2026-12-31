@@ -277,9 +277,10 @@ The viewer covers the whole screen. Close it with "Close" or Escape. It has a si
 2. Check the bands. If the file does not name them, click "Use these bands" first. A wrong choice gives a wrong score.
 3. Click "Draw a parcel", then click the corners on the map. Finish with a double-click or a click on the first corner. Escape cancels.
 4. The parcel is coloured by land class: water, bare soil (also buildings and cloud), thin plants, dense plants. The class list of a result shows which colour is which. "Colour the parcels" switches the colours off and on, and "Opacity" lets the image show through.
-5. To compare two dates, add the second image as a layer and choose it. The parcel keeps both results, and the colours change to the chosen image.
+5. To change a colour, click its class in the list. A colour wheel opens, with a slider for the brightness and a field for the code, such as `#2563eb`. The wheel needs a mouse or a finger. The slider and the code also work with the keyboard. The colour is for that class in all parcels and images, and this browser keeps it. "Reset colours", below "Opacity", brings back the four standard colours.
+6. To compare two dates, add the second image as a layer and choose it. The parcel keeps both results, and the colours change to the chosen image.
 
-The parcels and results are lost when the viewer closes. They are calculated on your server, and are not sent to anyone else. See the designs of [the numbers](docs/GEO-61/GEO-61-ndvi-parcel-design.md) and [the colours](docs/GEO-69/GEO-69-parcel-colours-design.md).
+The parcels and results are lost when the viewer closes. They are calculated on your server, and are not sent to anyone else. See the designs of [the numbers](docs/GEO-61/GEO-61-ndvi-parcel-design.md) and [the colours](docs/GEO-69/GEO-69-parcel-colours-design.md), and of [your own colours](docs/GEO-69/GEO-69-class-colours-design.md).
 
 ## Colours
 

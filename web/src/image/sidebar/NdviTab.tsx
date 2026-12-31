@@ -1,7 +1,9 @@
 import { ChevronDown, ChevronRight, Scan, X } from 'lucide-react'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type { Ndvi } from '../../shared/api.ts'
 import IconButton from '../../shared/IconButton.tsx'
+import { withColour, type ClassColours } from './classColours.ts'
+import ColourPopup from './ColourPopup.tsx'
 import type { Layer } from './layers.ts'
 import { BANDS_FAILED, bandsInUse, type Parcels, type Result, type Shape } from './parcels.ts'
 import Slider from './Slider.tsx'
@@ -14,6 +16,9 @@ export interface Props {
   drawing: boolean
   colours: { on: boolean; opacity: number } // of the parcels on the map, in percent
   onColours(colours: Props['colours']): void
+  classColours: ClassColours // those that the user chose
+  onClassColours(colours: ClassColours): void
+  hidden?: boolean // the tab or the sidebar
   onDraw(): void
   onCancelDrawing(): void
   onZoomParcel(id: number): void
@@ -50,12 +55,24 @@ export default function NdviTab({
   drawing,
   colours,
   onColours,
+  classColours,
+  onClassColours,
+  hidden,
   onDraw,
   onCancelDrawing,
   onZoomParcel,
 }: Props) {
   const { chosen, bands } = parcels
   const help = useId()
+  const popupId = useId()
+  // The class whose colour is chosen, and the button that was pressed.
+  const [picking, setPicking] = useState<Picking | null>(null)
+  if (picking && hidden) setPicking(null)
+
+  function pick(next: Picking) {
+    // A second press on the same button closes the popup.
+    setPicking((now) => (now?.opener === next.opener ? null : next))
+  }
 
   const answer = typeof bands?.answer === 'object' ? bands.answer : null
   const names = chosen?.image.band_names ?? []
@@ -191,6 +208,11 @@ export default function NdviTab({
               onValue={(opacity) => onColours({ ...colours, opacity })}
             />
           )}
+          {Object.keys(classColours).length > 0 && (
+            <button type="button" onClick={() => onClassColours({})}>
+              Reset colours
+            </button>
+          )}
           <ul className="-mx-3 m-0 list-none border-t border-t-line p-0">
             {parcels.shapes.map((shape) => (
               <ParcelRow
@@ -199,14 +221,39 @@ export default function NdviTab({
                 layers={layers}
                 parcels={parcels}
                 coloured={colours.on}
+                classColours={classColours}
+                popupId={popupId}
+                opener={picking?.opener}
+                onPick={pick}
                 onZoom={() => onZoomParcel(shape.id)}
               />
             ))}
           </ul>
         </>
       )}
+      {picking && (
+        <ColourPopup
+          // A new one for each button, with the colour of its class.
+          key={`${picking.index} ${picking.key}`}
+          id={popupId}
+          title={CLASSES[picking.index]}
+          colour={classColours[picking.index] ?? picking.standard}
+          opener={picking.opener}
+          onColour={(colour) =>
+            onClassColours(withColour(classColours, picking.index, colour, picking.standard))
+          }
+          onClose={() => setPicking((now) => (now === picking ? null : now))}
+        />
+      )}
     </div>
   )
+}
+
+interface Picking {
+  key: string // of the button
+  index: number // of the class
+  standard: string // its colour from the server
+  opener: HTMLElement
 }
 
 interface RowProps {
@@ -214,10 +261,16 @@ interface RowProps {
   layers: Layer[]
   parcels: Parcels
   coloured: boolean // the switch
+  classColours: ClassColours
+  popupId: string
+  opener: HTMLElement | undefined // the button of the open popup
+  onPick(picking: Picking): void
   onZoom(): void
 }
 
-function ParcelRow({ shape: { id, area }, layers, parcels, coloured, onZoom }: RowProps) {
+function ParcelRow(props: RowProps) {
+  const { shape, layers, parcels, coloured, classColours, popupId, opener, onPick, onZoom } = props
+  const { id, area } = shape
   const heading = useId()
   return (
     <li aria-labelledby={heading} className="border-b border-b-line px-3 py-1">
@@ -248,6 +301,10 @@ function ParcelRow({ shape: { id, area }, layers, parcels, coloured, onZoom }: R
           key={result.image}
           result={result}
           coloured={coloured}
+          classColours={classColours}
+          popupId={popupId}
+          opener={opener}
+          onPick={(picking) => onPick({ ...picking, key: `${id} ${result.image}` })}
           // Without its layer, a new try cannot be sent. With changed fields, it
           // would use other bands than the shown ones.
           canRetry={
@@ -265,6 +322,10 @@ function ParcelRow({ shape: { id, area }, layers, parcels, coloured, onZoom }: R
 interface ResultProps {
   result: Result
   coloured: boolean
+  classColours: ClassColours
+  popupId: string
+  opener: HTMLElement | undefined
+  onPick(picking: Omit<Picking, 'key'>): void
   canRetry: boolean
   onRetry(): void
   onToggle(): void
@@ -275,7 +336,9 @@ const noNumbers = (ndvi: Ndvi) =>
     ? 'This parcel is smaller than one pixel.'
     : 'This parcel has no data in this image.'
 
-function ResultRow({ result, coloured, canRetry, onRetry, onToggle }: ResultProps) {
+function ResultRow(props: ResultProps) {
+  const { result, coloured, classColours, popupId, opener, onPick } = props
+  const { canRetry, onRetry, onToggle } = props
   const { name, value, open } = result
   const named = <span className="min-w-0 flex-1 wrap-anywhere">{name}</span>
 
@@ -333,10 +396,24 @@ function ResultRow({ result, coloured, canRetry, onRetry, onToggle }: ResultProp
           <p className="m-0">Pixels with data: {data}</p>
           <ul className="m-0 list-none p-0 text-muted">
             {CLASSES.map((label, i) => (
-              <li key={label} className="flex items-center gap-2">
+              <li
+                key={label}
+                className={`relative flex items-center gap-2 ${picture ? 'pointer-coarse:min-h-11' : ''}`}
+              >
                 {/* The colour on the map. Without a picture, there is none. */}
-                {picture && <Swatch color={picture.colors[i]} />}
+                {picture && <Swatch color={classColours[i] ?? picture.colors[i]} />}
                 {`${label} ${share(classes[i] / valid)}`}
+                {/* Over the line, so that a screen reader still reads the text. */}
+                {picture && (
+                  <CategoryButton
+                    label={`Change the colour of ${label}`}
+                    popupId={popupId}
+                    opener={opener}
+                    onPress={(button) =>
+                      onPick({ index: i, standard: picture.colors[i], opener: button })
+                    }
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -349,5 +426,34 @@ function ResultRow({ result, coloured, canRetry, onRetry, onToggle }: ResultProp
         <p className="m-0 pl-6 text-muted">This parcel cannot be coloured.</p>
       )}
     </div>
+  )
+}
+
+interface CategoryProps {
+  label: string
+  popupId: string
+  opener: HTMLElement | undefined
+  onPress(button: HTMLElement): void
+}
+
+function CategoryButton({ label, popupId, opener, onPress }: CategoryProps) {
+  const [button, setButton] = useState<HTMLButtonElement | null>(null)
+  return (
+    <button
+      ref={setButton}
+      type="button"
+      className="absolute inset-0 min-h-0 border-0 bg-transparent p-0 hover:bg-ink/10 pointer-coarse:min-h-0"
+      aria-label={label}
+      aria-haspopup="dialog"
+      // Only on the button of the open popup: the browser then does not close it
+      // for a press outside of it, so that onClick does.
+      popoverTarget={button && button === opener ? popupId : undefined}
+      onClick={(event) => {
+        // The browser must not act on popoverTarget: it is already set when this
+        // press opens the popup, and would close it at once.
+        event.preventDefault()
+        onPress(event.currentTarget)
+      }}
+    />
   )
 }

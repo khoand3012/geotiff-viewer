@@ -73,6 +73,8 @@ const ndvi = {
   onZoomParcel: vi.fn(),
   colours: { on: true, opacity: 70 },
   onColours: vi.fn(),
+  classColours: {},
+  onClassColours: vi.fn(),
 }
 
 const onTab = vi.fn()

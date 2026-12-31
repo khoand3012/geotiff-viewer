@@ -4,7 +4,9 @@ import FailureNotice from '../shared/FailureNotice.tsx'
 import { bandText, crsText, pixelSizeText, positionNotes } from '../shared/imageText.ts'
 import LoadBoundary from '../shared/LoadBoundary.tsx'
 import type { Images } from '../shared/useImages.ts'
+import { recolour } from './map/recolour.ts'
 import PictureViewer from './picture/PictureViewer.tsx'
+import { loadClassColours, saveClassColours, type ClassColours } from './sidebar/classColours.ts'
 import { placedOf, useLayers } from './sidebar/layers.ts'
 import { useParcels } from './sidebar/parcels.ts'
 import { filterStyle } from './sidebar/rendering.ts'
@@ -73,12 +75,19 @@ function OneImage({ image, images, children }: Props) {
   const [mapReady, setMapReady] = useState(false)
   // The colours of the parcels on the map, the opacity in percent.
   const [colours, setColours] = useState({ on: true, opacity: 70 })
+  // The colours of the land classes that the user chose.
+  const [classColours, setClassColours] = useState(loadClassColours)
   // The image that is drawn on, and if the sidebar was collapsed for it.
   const [drawing, setDrawing] = useState<{ image: string; collapsed: boolean } | null>(null)
 
   function showTab(next: Tab) {
     setTab(next)
     if (next === 'ndvi') parcels.open()
+  }
+
+  function changeClassColours(next: ClassColours) {
+    setClassColours(next)
+    saveClassColours(next)
   }
 
   function draw() {
@@ -143,10 +152,12 @@ function OneImage({ image, images, children }: Props) {
         const value = results[id]?.find((result) => result.image === chosen)?.value
         const picture = typeof value === 'object' && 'picture' in value ? value.picture : null
         if (!colours.on || !picture) return []
-        const url = `data:image/png;base64,${picture.png}`
-        return [{ id, url, extent: picture.extent }]
+        const { png, extent, colors } = picture
+        const wanted = colors.map((colour, i) => classColours[i] ?? colour)
+        const url = `data:image/png;base64,${recolour(png, wanted)}`
+        return [{ id, url, pixels: png, extent }]
       }),
-    [shapes, results, chosen, colours.on],
+    [shapes, results, chosen, colours.on, classColours],
   )
 
   // Without its own layer, the frame shows the map. A map that is shown also
@@ -283,6 +294,8 @@ function OneImage({ image, images, children }: Props) {
             drawing: drawing !== null,
             colours,
             onColours: setColours,
+            classColours,
+            onClassColours: changeClassColours,
             onDraw: draw,
             onCancelDrawing: endDrawing,
             onZoomParcel: (id) => {

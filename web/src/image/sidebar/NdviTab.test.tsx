@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Ndvi, NdviBands } from '../../shared/api.ts'
+import type { ClassColours } from './classColours.ts'
 import type { Layer } from './layers.ts'
 import NdviTab from './NdviTab.tsx'
 import { useParcels, type Parcels } from './parcels.ts'
@@ -124,11 +125,13 @@ interface Options {
   layers?: Layer[]
   mapReady?: boolean
   drawing?: boolean
+  hidden?: boolean
 }
 
-function Holder({ layers = [layer('a')], mapReady = true, drawing = false }: Options) {
+function Holder({ layers = [layer('a')], mapReady = true, drawing = false, hidden }: Options) {
   const held = useParcels(layers)
   const [colours, setColours] = useState({ on: true, opacity: 70 })
+  const [classColours, setClassColours] = useState<ClassColours>({})
   useEffect(() => held.open(), [held])
   // For the test, which adds parcels as the map does.
   useEffect(() => {
@@ -145,6 +148,9 @@ function Holder({ layers = [layer('a')], mapReady = true, drawing = false }: Opt
       onZoomParcel={onZoomParcel}
       colours={colours}
       onColours={setColours}
+      classColours={classColours}
+      onClassColours={setClassColours}
+      hidden={hidden}
     />
   )
 }
@@ -600,5 +606,317 @@ describe('the colours of the parcels', () => {
     await show()
     await addParcel(answer)
     expect(parcel()).not.toHaveTextContent(cannot)
+  })
+})
+
+describe('the colours of the classes', () => {
+  const WATER = 'Change the colour of Water'
+  const category = (name = WATER, n = 1) => within(parcel(n)).getByRole('button', { name })
+  const popup = () => screen.queryByRole('dialog')
+  const code = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Code' })
+  const brightness = () => screen.getByRole('slider', { name: 'Brightness' })
+  const reset = () => screen.queryByRole('button', { name: 'Reset colours' })
+  const square = (name = WATER, n = 1) =>
+    category(name, n)
+      .closest('li')!
+      .querySelector<HTMLElement>('[aria-hidden] > span')!.style.backgroundColor
+  const type = async (user: ReturnType<typeof userEvent.setup>, value: string) => {
+    await user.clear(code())
+    await user.type(code(), value)
+  }
+  // jsdom has no popover: this is the event of the browser when it closes one.
+  const closedByBrowser = () =>
+    fireEvent(popup()!, Object.assign(new Event('toggle'), { newState: 'closed' }))
+
+  beforeEach(() => {
+    // jsdom hides a popover, and cannot show one.
+    HTMLElement.prototype.showPopover = function (this: HTMLElement) {
+      this.style.display = 'block'
+    }
+  })
+  afterEach(() => {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover
+  })
+
+  async function open(options: Options = {}) {
+    const shown = await show(options)
+    await addParcel()
+    await shown.user.click(category())
+    return shown
+  }
+
+  it('makes a button of each category, and leaves its text to be read', async () => {
+    await show()
+    await addParcel()
+
+    for (const name of [
+      'Water',
+      'Bare soil, buildings or cloud',
+      'Thin or stressed plants',
+      'Dense plants',
+    ]) {
+      const button = category(`Change the colour of ${name}`)
+      expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+      expect(button).toHaveAttribute('type', 'button')
+    }
+    expect(within(parcel()).getByText('Water 0%')).toBeInTheDocument()
+    expect(popup()).not.toBeInTheDocument()
+  })
+
+  it('makes no button without a picture', async () => {
+    await show()
+    await addParcel({ picture: null })
+    expect(screen.queryByRole('button', { name: WATER })).not.toBeInTheDocument()
+    expect(within(parcel()).getByText('Water 0%')).toBeInTheDocument()
+  })
+
+  it('opens a popover with the present colour', async () => {
+    await open()
+
+    expect(popup()).toHaveAttribute('popover', 'auto')
+    expect(popup()).toHaveAccessibleName('Water')
+    expect(code()).toHaveValue('#2563eb')
+    expect(brightness()).toHaveValue('92')
+    expect(popup()!.querySelector('.w-color-wheel')).toHaveAttribute('tabindex', '-1')
+    // Inside the viewer: nothing outside its dialog can be pressed.
+    expect(screen.getByRole('listitem', { name: 'Parcel 1' }).closest('div')).toContainElement(
+      popup(),
+    )
+  })
+
+  it.each(['#ff0000', 'ff0000', '#FF0000'])(
+    'takes the code %s, for every parcel and without a request',
+    async (typed) => {
+      const { user } = await show()
+      await addParcel()
+      await addParcel()
+      await user.click(within(parcel(1)).getByRole('button', { name: /a\.tif/ }))
+      await user.click(within(parcel(1)).getByRole('button', { name: /a\.tif/ }))
+      await user.click(category())
+      const sent = vi.mocked(fetch).mock.calls.length
+
+      await type(user, typed)
+
+      expect(square(WATER, 1)).toBe('rgb(255, 0, 0)')
+      expect(square(WATER, 2)).toBe('rgb(255, 0, 0)')
+      expect(code()).toHaveValue(typed)
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(sent)
+      expect(within(parcel()).getByText('Water 0%')).toBeInTheDocument()
+    },
+  )
+
+  it.each(['#ff00', 'red', '#ff000g', '#ff00000'])(
+    'changes nothing for the code %s',
+    async (typed) => {
+      const { user } = await open()
+      await user.clear(code())
+      // At once: on its way, a longer code is a valid one.
+      fireEvent.change(code(), { target: { value: typed } })
+
+      expect(code()).toHaveValue(typed)
+      expect(square()).toBe('rgb(37, 99, 235)')
+    },
+  )
+
+  it('changes the brightness with the slider, and keeps the hue at black', async () => {
+    await open()
+
+    fireEvent.change(brightness(), { target: { value: '0' } })
+    expect(square()).toBe('rgb(0, 0, 0)')
+    expect(code()).toHaveValue('#000000')
+
+    fireEvent.change(brightness(), { target: { value: '100' } })
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(code().value.slice(at, at + 2), 16))
+    expect(b).toBe(255)
+    expect(r).toBeLessThan(g)
+    expect(g).toBeLessThan(b)
+  })
+
+  it('changes the hue and saturation with the wheel', async () => {
+    await open()
+    const wheel = popup()!.querySelector<HTMLElement>('.w-color-wheel')!
+    vi.spyOn(wheel, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 176, 176))
+
+    // The edge of the wheel: full saturation, at the same brightness.
+    fireEvent.mouseDown(wheel, { clientX: 176, clientY: 88, buttons: 1 })
+    fireEvent.mouseUp(window)
+
+    const parts = [1, 3, 5].map((at) => parseInt(code().value.slice(at, at + 2), 16))
+    expect(Math.min(...parts)).toBe(0)
+    expect(Math.max(...parts)).toBe(235)
+    expect(square()).toBe(`rgb(${parts.join(', ')})`)
+  })
+
+  it('works with the keyboard only, and Escape closes it and not the viewer', async () => {
+    const { user } = await show()
+    await addParcel()
+    category().focus()
+
+    await user.keyboard('{Enter}')
+    expect(brightness()).toHaveFocus()
+    await user.tab()
+    expect(code()).toHaveFocus()
+    await type(user, '#00ff00')
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    act(() => void code().dispatchEvent(escape))
+
+    // Else the dialog of the viewer would close.
+    expect(escape.defaultPrevented).toBe(true)
+    expect(popup()).not.toBeInTheDocument()
+    expect(category()).toHaveFocus()
+    expect(square()).toBe('rgb(0, 255, 0)')
+    // Without a popup, Escape is not taken.
+    expect(fireEvent.keyDown(category(), { key: 'Escape' })).toBe(true)
+  })
+
+  it('gives the focus back with Escape when nothing has it, as after the wheel', async () => {
+    await open()
+    ;(document.activeElement as HTMLElement).blur()
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+
+    expect(popup()).not.toBeInTheDocument()
+    expect(category()).toHaveFocus()
+  })
+
+  // The popup is there before the browser acts on the press, and the button names
+  // it then: the browser would close what has just opened.
+  it('takes the press for itself', async () => {
+    await show()
+    await addParcel()
+    expect(fireEvent.click(category())).toBe(false)
+    expect(popup()).toBeInTheDocument()
+    expect(fireEvent.click(category())).toBe(false)
+    expect(popup()).not.toBeInTheDocument()
+  })
+
+  it('closes with a second click on the category', async () => {
+    const { user } = await open()
+    // The browser does not close a popover for a press on its own button.
+    expect(category()).toHaveAttribute('popovertarget', popup()!.id)
+
+    await user.click(category())
+
+    expect(popup()).not.toBeInTheDocument()
+  })
+
+  it('opens for another category, with its colour', async () => {
+    const { user } = await open()
+    const dense = 'Change the colour of Dense plants'
+    expect(category(dense)).not.toHaveAttribute('popovertarget')
+
+    await user.click(category(dense))
+
+    expect(popup()).toHaveAccessibleName('Dense plants')
+    expect(code()).toHaveValue('#15803d')
+  })
+
+  it('is gone when the browser closes it, and opens again', async () => {
+    const { user } = await open()
+
+    closedByBrowser()
+
+    expect(popup()).not.toBeInTheDocument()
+    await user.click(category())
+    expect(popup()).toBeInTheDocument()
+  })
+
+  it('closes when Tab leaves it, and the focus goes on from the category', async () => {
+    const { user } = await open()
+    code().focus()
+
+    await user.tab()
+
+    expect(popup()).not.toBeInTheDocument()
+    expect(category('Change the colour of Bare soil, buildings or cloud')).toHaveFocus()
+  })
+
+  it('closes with Shift and Tab from its start, back to the category', async () => {
+    const { user } = await open()
+    brightness().focus()
+
+    await user.tab({ shift: true })
+
+    expect(popup()).not.toBeInTheDocument()
+    expect(category()).toHaveFocus()
+  })
+
+  it('closes when the list scrolls, not when the popup does', async () => {
+    await open()
+
+    fireEvent.scroll(popup()!)
+    expect(popup()).toBeInTheDocument()
+
+    fireEvent.scroll(parcel().parentElement!)
+    expect(popup()).not.toBeInTheDocument()
+    expect(category()).toHaveFocus()
+  })
+
+  it('closes when its tab is hidden', async () => {
+    const { rerender } = await open()
+
+    rerender(<Holder hidden />)
+
+    expect(popup()).not.toBeInTheDocument()
+    rerender(<Holder />)
+    expect(popup()).not.toBeInTheDocument()
+  })
+
+  it('closes when its category is gone', async () => {
+    const { user } = await open()
+
+    await user.click(within(parcel()).getByRole('button', { name: /a\.tif/ }))
+
+    expect(popup()).not.toBeInTheDocument()
+  })
+
+  it('stays inside the window', async () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('popover')) return new DOMRect(0, 0, 208, 320)
+        return new DOMRect(700, window.innerHeight - 40, 300, 32)
+      })
+
+    await open()
+
+    expect(popup()!.style.left).toBe(`${window.innerWidth - 208}px`)
+    expect(popup()!.style.top).toBe(`${window.innerHeight - 320}px`)
+    rect.mockRestore()
+  })
+
+  it('opens beside its category', async () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('popover')) return new DOMRect(0, 0, 208, 320)
+        return new DOMRect(10, 100, 290, 32)
+      })
+
+    await open()
+
+    expect(popup()!.style.left).toBe('308px')
+    expect(popup()!.style.top).toBe('100px')
+    rect.mockRestore()
+  })
+
+  it('has "Reset colours" below the opacity only when a colour was changed', async () => {
+    const { user } = await open()
+    expect(reset()).not.toBeInTheDocument()
+
+    await type(user, '#ff0000')
+    const opacity = screen.getByRole('slider', { name: 'Opacity' })
+    expect(opacity.compareDocumentPosition(reset()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    // The standard colour again is no change.
+    await type(user, '#2563eb')
+    expect(reset()).not.toBeInTheDocument()
+
+    await type(user, '#ff0000')
+    closedByBrowser()
+    await user.click(screen.getByRole('checkbox', { name: 'Colour the parcels' }))
+    await user.click(reset()!)
+    expect(square()).toBe('rgb(37, 99, 235)')
+    expect(reset()).not.toBeInTheDocument()
   })
 })

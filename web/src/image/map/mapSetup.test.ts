@@ -1211,9 +1211,10 @@ describe('a drawing with the mouse', () => {
 
 describe('the pictures of the parcels', () => {
   const address = (text: string) => `data:image/png;base64,${text}`
-  const picture = (id: number, data = `p${id}`, west = 13469000): Picture => ({
+  const picture = (id: number, data = `p${id}`, west = 13469000, pixels = data): Picture => ({
     id,
     url: address(data),
+    pixels,
     extent: [west, 1666000, west + 100, 1666100],
   })
 
@@ -1435,6 +1436,121 @@ describe('the pictures of the parcels', () => {
       await nextFrame()
       expect(painted).toEqual([])
       expect(asked).toEqual([])
+    })
+
+    // Picture 1 with other colours: the same pixels at the same place.
+    const coloured = (data: string) => picture(1, data, 13469000, 'p1')
+    const addresses = () => asked.map((image) => image.src)
+    const shownNow = ({ map }: LayerMap) => {
+      painted = []
+      map.renderSync()
+      return pictures().map((picture) => picture.address)
+    }
+    // Ends the loading of the pictures. It draws no frame.
+    async function arrive(type = 'load') {
+      painted = []
+      asked.splice(0).forEach((image) => image.dispatchEvent(new Event(type)))
+      await new Promise((resolve) => setTimeout(resolve))
+    }
+
+    async function withPicture() {
+      const made = createDrawn()
+      made.layerMap.setPictures([picture(1)], 0.7)
+      await load(made.layerMap)
+      return made
+    }
+
+    it('keeps the old picture until the recoloured one is loaded', async () => {
+      const { layerMap, shown } = await withPicture()
+      const [layer] = shown()
+
+      layerMap.setPictures([coloured('c1')], 0.7)
+      expect(addresses()).toEqual([address('c1')])
+      expect(shownNow(layerMap)).toEqual([address('p1')])
+
+      await arrive()
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      expect(pictures().map((picture) => picture.address)).toEqual([address('c1')])
+      expect(shown()).toEqual([layer])
+      expect(shownNow(layerMap)).toEqual([address('c1')])
+    })
+
+    it('makes only the newest colour wait', async () => {
+      const { layerMap } = await withPicture()
+
+      for (const data of ['c1', 'c2', 'c3']) layerMap.setPictures([coloured(data)], 0.7)
+      expect(addresses()).toEqual([address('c1')])
+
+      await arrive()
+      expect(addresses()).toEqual([address('c3')])
+      expect(shownNow(layerMap)).toEqual([address('c1')])
+      await arrive()
+      expect(addresses()).toEqual([])
+      expect(shownNow(layerMap)).toEqual([address('c3')])
+    })
+
+    it('loads nothing more when the newest colour is the loading one again', async () => {
+      const { layerMap } = await withPicture()
+      for (const data of ['c1', 'c2', 'c1']) layerMap.setPictures([coloured(data)], 0.7)
+
+      await arrive()
+
+      expect(addresses()).toEqual([])
+      expect(shownNow(layerMap)).toEqual([address('c1')])
+    })
+
+    it('does not bring back a parcel that went while its picture loaded', async () => {
+      const { layerMap, shown } = await withPicture()
+      layerMap.setPictures([coloured('c1')], 0.7)
+      layerMap.setPictures([coloured('c2')], 0.7)
+
+      layerMap.setPictures([], 0.7)
+      await arrive()
+
+      expect(shown()).toEqual([])
+      expect(addresses()).toEqual([])
+      expect(shownNow(layerMap)).toEqual([])
+    })
+
+    it('does not keep the picture of other pixels while the new one loads', async () => {
+      const { layerMap } = await withPicture()
+      layerMap.setPictures([coloured('c1')], 0.7)
+
+      layerMap.setPictures([picture(1, 'other')], 0.7)
+      expect(shownNow(layerMap)).toEqual([])
+      await arrive()
+      expect(shownNow(layerMap)).toEqual([address('other')])
+    })
+
+    it('gives a new opacity to a waiting picture too', async () => {
+      const { layerMap } = await withPicture()
+      layerMap.setPictures([coloured('c1')], 0.7)
+
+      layerMap.setPictures([coloured('c1')], 0.2)
+      await nextFrame()
+      expect(pictures()).toEqual([{ address: address('p1'), smooth: false, opacity: 0.2 }])
+
+      await arrive()
+      await nextFrame()
+      expect(shownNow(layerMap)).toEqual([address('c1')])
+      expect(pictures()[0].opacity).toBe(0.2)
+    })
+
+    it('keeps the old picture when the new one fails, and goes on', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { layerMap } = await withPicture()
+
+      layerMap.setPictures([coloured('c1')], 0.7)
+      await arrive('error')
+      expect(addresses()).toEqual([])
+      expect(shownNow(layerMap)).toEqual([address('p1')])
+
+      layerMap.setPictures([coloured('c2')], 0.7)
+      layerMap.setPictures([coloured('c3')], 0.7)
+      await arrive('error')
+      expect(addresses()).toEqual([address('c3')])
+      await arrive()
+      expect(shownNow(layerMap)).toEqual([address('c3')])
     })
 
     it('is not drawn after it is removed', async () => {

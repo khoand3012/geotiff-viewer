@@ -1,6 +1,6 @@
 # Choose the colours of the land classes: design
 
-Date: 31 December 2026. Status: waits for the approval of the owner.
+Date: 31 December 2026. Status: **approved by the owner**. Ticket GEO-73.
 
 It adds to the [design of the parcel colours](GEO-69-parcel-colours-design.md). There, the four colours are fixed.
 

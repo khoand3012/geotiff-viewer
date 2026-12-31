@@ -17,7 +17,7 @@ interface Props extends Omit<ImagesTabProps, 'images'> {
   onZoom(id: string): void
   collapsed: boolean // held by the viewer too
   onCollapsed(collapsed: boolean): void
-  ndvi: Omit<NdviTabProps, 'layers'>
+  ndvi: Omit<NdviTabProps, 'layers' | 'hidden'>
 }
 
 const tabs = [
@@ -125,7 +125,7 @@ export default function Sidebar(props: Props) {
           <ImagesTab {...imagesProps} />
         </div>
         <div {...panel('ndvi')}>
-          <NdviTab layers={layers.layers} {...ndvi} />
+          <NdviTab layers={layers.layers} {...ndvi} hidden={collapsed || tab !== 'ndvi'} />
         </div>
       </div>
     </div>

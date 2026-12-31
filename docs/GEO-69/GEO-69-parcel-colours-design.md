@@ -57,7 +57,7 @@ Rules:
 }
 ```
 
-- `extent` is in EPSG:3857. `colors` has the order of `classes`. The server owns the colours, so map and key cannot differ.
+- `extent` is in EPSG:3857. `colors` has the order of `classes`. The server owns the colours, so map and key cannot differ. These are the standard colours: the user can choose others in the browser, see [the design](GEO-69-class-colours-design.md).
 - `picture` is `null` when no pixel has data, and when the window of the parcel cannot be placed in one piece on the map (it crosses the 180° line, or GDAL cannot convert its edge). The numbers are there then.
 
 ## Server steps, after the calculation that exists

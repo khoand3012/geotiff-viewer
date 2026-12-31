@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import type { ImageRecord, NotPlacedReason, Placed, Placement } from '../shared/api.ts'
 import type { Images } from '../shared/useImages.ts'
 import type { ZoomRequest } from './map/MapView.tsx'
+import { recolour } from './map/recolour.ts'
 import type { MapLayer, Picture } from './map/mapSetup.ts'
 
 const positionText = 'The map position could not be loaded.'
@@ -999,6 +1000,7 @@ describe('the viewer with layers', () => {
       const picture = (id: number, png: string): Picture => ({
         id,
         url: `data:image/png;base64,${png}`,
+        pixels: png,
         extent: [13468000, 1665000, 13468100, 1665100],
       })
       const colored = () => map() as Props & { pictures: Picture[]; pictureOpacity: number }
@@ -1154,6 +1156,113 @@ describe('the viewer with layers', () => {
 
         expect(screen.getByText('Outside this image')).toBeInTheDocument()
         expect(colored().pictures).toEqual([])
+      })
+    })
+
+    describe('the colours of the classes', () => {
+      // A real palette PNG of 5 x 1 pixels, and the same with red water.
+      const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAUAAAABCAMAAAAhIJTBAAAAD1BMVEUAAAAlY+vWoVzH40sVgD16rehGAAAAAXRSTlMAQObYZgAAAA5JREFUeJxjYGBkYmYBAAAaAAswLpoOAAAAAElFTkSuQmCC'
+      const red = recolour(png, ['#ff0000', '#d6a15c', '#c7e34b', '#15803d'])
+      const reply = () =>
+        Response.json({
+          mean: 0.5,
+          min: 0.1,
+          max: 0.9,
+          stddev: 0.1,
+          pixels: 10,
+          valid: 10,
+          classes: [10, 0, 0, 0],
+          picture: {
+            png,
+            extent: [13468000, 1665000, 13468100, 1665100],
+            colors: ['#2563eb', '#d6a15c', '#c7e34b', '#15803d'],
+          },
+        })
+      const shownPictures = () => (map() as Props & { pictures: Picture[] }).pictures
+      const addresses = () => shownPictures().map((picture) => picture.url)
+      const address = (data: string) => `data:image/png;base64,${data}`
+      const water = () => screen.getAllByRole('button', { name: 'Change the colour of Water' })
+      const popup = () => screen.queryByRole('dialog')
+
+      beforeEach(() => {
+        // jsdom hides a popover, and cannot show one.
+        HTMLElement.prototype.showPopover = function (this: HTMLElement) {
+          this.style.display = 'block'
+        }
+      })
+      afterEach(() => {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover
+        localStorage.clear()
+      })
+
+      async function withParcel() {
+        const shown = await startDrawing()
+        replies.push(reply())
+        await act(async () => map().onDrawn({ outline, area: 5000 }))
+        return shown
+      }
+
+      async function makeWaterRed(user: User) {
+        await user.click(water()[0])
+        fireEvent.change(screen.getByRole('textbox', { name: 'Code' }), {
+          target: { value: '#ff0000' },
+        })
+      }
+
+      it('gives the map the new colour, also for a new parcel, without a request', async () => {
+        const { user } = await withParcel()
+        expect(red).not.toBe(png)
+        expect(addresses()).toEqual([address(png)])
+        const before = requests().length
+
+        await makeWaterRed(user)
+
+        expect(addresses()).toEqual([address(red)])
+        // The same pixels: the map keeps the old picture until the new one is there.
+        expect(shownPictures()[0].pixels).toBe(png)
+        expect(requests()).toHaveLength(before)
+
+        replies.push(reply())
+        await user.click(button('Draw a parcel'))
+        await act(async () => map().onDrawn({ outline, area: 5000 }))
+        expect(addresses()).toEqual([address(red), address(red)])
+
+        await user.click(button('Reset colours'))
+        expect(addresses()).toEqual([address(png), address(png)])
+      })
+
+      it('keeps the colour for the next visit', async () => {
+        const first = await withParcel()
+        await makeWaterRed(first.user)
+        cleanup()
+
+        await withParcel()
+
+        expect(addresses()).toEqual([address(red)])
+        expect(button('Reset colours')).toBeInTheDocument()
+      })
+
+      it('ignores stored colours that are not valid', async () => {
+        localStorage.setItem('classColours', '{"0":"red","1":7}')
+
+        await withParcel()
+
+        expect(addresses()).toEqual([address(png)])
+        expect(screen.queryByRole('button', { name: 'Reset colours' })).not.toBeInTheDocument()
+      })
+
+      it('closes with Escape before the drawing ends', async () => {
+        const { user } = await withParcel()
+        await user.click(button('Draw a parcel'))
+        await user.click(water()[0])
+
+        escape()
+        expect(popup()).not.toBeInTheDocument()
+        expect(map().drawing).toBe(true)
+
+        escape()
+        expect(map().drawing).toBe(false)
       })
     })
 
