@@ -72,3 +72,36 @@ Only the README, a one-time script in `docs/` and the plan changed, so no Go or 
 - All containers, volumes, the network and the image of `geo59test` are removed. The volumes of the computer are the same as before. `data/`, `.env`, port 8080 and the owner's volumes were not used.
 - One slip: the last cleanup used `docker compose down -v` in the test copy, which build-plan forbids. The test volumes were already removed by name before, and it could only reach volumes of `geo59test`.
 - One command with test fixtures was refused by the safety check of Claude Code, because its script ended with `rm -r` of its own scratch folder. It did not run. It was written again without any removal.
+
+## Fixes after review
+
+One Important and four Minor findings. All are fixed in `README.md` and `copy-records.py`.
+
+| Finding | Fix |
+| --- | --- |
+| I1: the backup accepted a restore that did not finish | The restore makes `database/restore.unfinished` before its first change, keeps it through the delete and removes it before `DONE`. The backup stops with `STOP: a restore did not finish. Run the restore again. Nothing was changed.` |
+| M1: tracebacks, also with a journal left by a crash | The script copies `viewer.db` and its `-journal` to a temporary folder in the container and reads the copy, so SQLite can roll back. A missing or damaged file gives one `STOP` line |
+| M2: a failed copy could look like a success | The README lists what you must see: the line `The old database has ... records`, no `ERROR` or `STOP`, the same numbers in the table |
+| M3: the password rule came after the commands | It is before them now |
+| M4: "start this version once" | Start with `make`, wait for `GeoTIFF viewer:` (the text in `cmd/server/main.go`), press Ctrl+C |
+
+**Seen to fail first, with the committed commands and script:**
+
+- I1: a restore was stopped with `docker kill` after part of the files. After a start and a stop of the app, the backup said `DONE` and moved the good backup to `-older.tar`.
+- M1: a made-up `viewer.db` with a hot journal (500 committed records, then 300 pages of an unfinished change in the file): `attempt to write a readonly database`. A cut file, a text file and a missing file also gave tracebacks.
+
+**Tests after the fix** (new test copy `geo59test`, README commands as before). To stop the restore during the extraction, a test copy of the command got only the first 1.5 MB of the archive for the files, then waited, and was killed.
+
+| Check | PowerShell 5.1 | Git Bash |
+| --- | --- | --- |
+| (a) After the stopped restore: part of the files, only the marker in the database volume; the app and PostgreSQL start, the list is empty | yes | yes |
+| (a) Backup then | `STOP`, both backup files unchanged | the same |
+| (a) Restore again | `DONE`; list, downloads and checksum of the files as before; marker gone | the same |
+| (a) New backup | `DONE`, no marker in the archive | the same |
+| (b) Copy with a hot journal | 500 records; sha256 of `viewer.db` and the journal unchanged | the same, and all 500 names are the committed ones |
+| (c) Cut file, missing file | one `STOP` line, 0 records | the same, also a text file |
+| (d) Normal copy (2 records, 1 hidden), backup, restore | works | works |
+
+Not checked: a restore stopped during the delete (the marker is made before it, and `find` is told to keep it), and the waiting step of M4 by hand in a window. The other points under "Not checked" above still apply.
+
+**Cleanup:** the containers, volumes, network and image of `geo59test` were removed by name. Nothing is left running.

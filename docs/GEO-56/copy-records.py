@@ -5,9 +5,12 @@ The README says how, see "Copy the image details from an older version".
 """
 
 import json
+import os
 import pathlib
+import shutil
 import sqlite3
 import sys
+import tempfile
 
 COLUMNS = ('id, original_name, uploaded_at, file_size, width, height, band_count, '
            'band_names, data_type, nodata, crs, pixel_size, bands_assumed, hidden')
@@ -65,18 +68,37 @@ def insert(row):
     return 'INSERT INTO images (%s) VALUES (%s);' % (COLUMNS, ', '.join(values))
 
 
+# A crash can leave a journal next to the file, which SQLite must roll back before
+# it reads. That writes, so it works on a copy and the original is not changed.
+def read(path, folder):
+    copy = os.path.join(folder, 'viewer.db')
+    shutil.copyfile(path, copy)
+    if os.path.exists(path + '-journal'):
+        shutil.copyfile(path + '-journal', copy + '-journal')
+    # mode=rw: a new, empty database is never made.
+    db = sqlite3.connect(pathlib.Path(copy).as_uri() + '?mode=rw', uri=True)
+    try:
+        db.text_factory = lambda b: b.decode('utf-8', 'replace')
+        # A cut or damaged file can give wrong values without an error.
+        problem = db.execute('PRAGMA integrity_check(1)').fetchone()[0]
+        if problem != 'ok':
+            raise sqlite3.DatabaseError(problem)
+        return db.execute('SELECT %s FROM images' % COLUMNS).fetchall()
+    finally:
+        db.close()
+
+
 def main(path):
-    # mode=ro: the file is not changed, and a missing file is not made.
-    db = sqlite3.connect(pathlib.Path(path).resolve().as_uri() + '?mode=ro', uri=True)
-    db.text_factory = lambda b: b.decode('utf-8', 'replace')
-    # A cut or damaged file can give wrong values without an error.
-    problem = db.execute('PRAGMA integrity_check(1)').fetchone()[0]
-    if problem != 'ok':
-        sys.exit('STOP: the file is damaged: ' + problem)
-    rows = db.execute('SELECT %s FROM images' % COLUMNS).fetchall()
-    # All records are made before the first line goes out. COMMIT is the last
-    # line, so a stop halfway saves nothing.
-    lines = ['BEGIN;'] + [insert(row) for row in rows] + ['COMMIT;']
+    if not os.path.isfile(path):
+        sys.exit('STOP: there is no file ' + path)
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            rows = read(path, folder)
+        # All records are made before the first line goes out. COMMIT is the last
+        # line, so a stop halfway saves nothing.
+        lines = ['BEGIN;'] + [insert(row) for row in rows] + ['COMMIT;']
+    except (OSError, sqlite3.Error, TypeError, ValueError) as e:
+        sys.exit('STOP: the file is damaged or cannot be read: ' + ' '.join(str(e).split()))
     print('\n'.join(lines))
     hidden = sum(1 for row in rows if row[-1])
     print('The old database has %d records, %d of them hidden.' % (len(rows), hidden), file=sys.stderr)

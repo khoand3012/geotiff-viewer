@@ -128,6 +128,7 @@ set -eu
 stop() { echo STOP: $* >&2; exit 1; }
 [ $# -eq 0 ] || stop the app or the database runs. Run docker compose stop first. Nothing was changed.
 cd /v
+[ ! -e database/restore.unfinished ] || stop a restore did not finish. Run the restore again. Nothing was changed.
 [ ! -e database/18/docker/postmaster.pid ] || stop the database runs, or it did not stop correctly. Start the app and stop it again. Nothing was changed.
 [ -f database/18/docker/PG_VERSION ] && find files/images -name original.tif | grep -q . || stop the volumes have no database or no image. Nothing was changed.
 tar --exclude=files/restore.tmp --exclude=files/copy.tmp --exclude=database/restore.tmp --exclude=database/old.tmp -cf /backup/new.tar files database
@@ -165,9 +166,10 @@ tail -n 1 /tmp/list | grep -qx COMPLETE || stop the backup file is not complete.
 grep -qx database/18/docker/PG_VERSION /tmp/list || stop the backup file has no database. Nothing was changed.
 grep -q ^files/images/.*/original.tif$ /tmp/list || stop the backup file has no image. Nothing was changed.
 cd /v
+touch database/restore.unfinished
 rm -rf database/restore.tmp database/old.tmp
 [ ! -e database/18 ] || mv database/18 database/old.tmp
-find database files -mindepth 1 -delete
+find database files -mindepth 1 ! -path database/restore.unfinished -delete
 tar -xf /backup/geotiff-viewer.tar files || stop the restore failed. See the message above, then run this command again.
 mkdir database/restore.tmp
 tar -C database/restore.tmp -xf /backup/geotiff-viewer.tar database || stop the restore failed. See the message above, then run this command again.
@@ -175,11 +177,12 @@ chown --reference=database/restore.tmp/database database
 chmod --reference=database/restore.tmp/database database
 mv database/restore.tmp/database/18 database/
 rm -rf database/restore.tmp
+rm database/restore.unfinished
 echo DONE
 ' sh $(docker ps -q --filter volume=geotiff-viewer-data --filter volume=geotiff-viewer-database)
 ```
 
-After `DONE`, start the app. **If it stops before `DONE`, run it again** before you use the app: until then, the list is empty or the app does not start. If it says that the app or the database runs, run `docker compose stop` first.
+After `DONE`, start the app. **If it stops before `DONE`, run it again** before you use the app: until then, the list is empty or the app does not start, and the backup says `STOP`. If it says that the app or the database runs, run `docker compose stop` first.
 
 - The restored database has the password of the time of the backup. If you changed the password after it, follow "Change the password".
 - The database in a backup only works with the same main version of PostgreSQL, which is 18.
@@ -192,7 +195,7 @@ To restore the older backup, move `geotiff-viewer.tar` to another folder and giv
 Older versions kept the image details in the file `viewer.db`, in the volume `geotiff-viewer-data`. This version does not read it, so its list is empty at first. Copy the details **one time**. The files stay where they are, and `viewer.db` is not changed.
 
 1. Add `POSTGRES_PASSWORD` to `.env`, see `.env.example`.
-2. Start this version once, then stop it. This makes the table.
+2. Start this version once with `make`, wait for the line `GeoTIFF viewer:`, then press Ctrl+C. This makes the table.
 3. Run these commands in PowerShell, in the project folder. In Git Bash, run `export MSYS_NO_PATHCONV=1` first.
 
 ```powershell
@@ -201,7 +204,13 @@ docker run --rm --network none -v geotiff-viewer-data:/data:ro -v ./docs/GEO-56:
 docker compose exec -T database psql -U viewer -c 'SELECT count(*) AS images, count(*) FILTER (WHERE hidden) AS hidden FROM images'
 ```
 
-The second command says how many records the old database has, and the third one counts the records of the new one. Right after the copy, the numbers are the same. If you uploaded images in this version before the copy, the third command counts them too.
+**The copy worked only if you see all of these:**
+
+- the line `The old database has ... records`,
+- no `ERROR` and no `STOP`,
+- the same numbers in the table as in that line.
+
+The table appears also after a failed copy. If you uploaded images in this version before the copy, the table counts them too.
 
 - All records are copied, or none. After an error, nothing was saved: read the message.
 - A second run says `duplicate key` and changes nothing.
@@ -210,7 +219,7 @@ Then start the app with `make`.
 
 ## Change the password
 
-PostgreSQL takes `POSTGRES_PASSWORD` only when its volume is new. To change it later, stop the app, then start the database alone and type the new password two times:
+PostgreSQL takes `POSTGRES_PASSWORD` only when its volume is new. To change it later, choose a new password with only letters (a-z, A-Z) and digits. Stop the app, then start the database alone and type the new password two times:
 
 ```powershell
 docker compose stop
@@ -218,7 +227,7 @@ docker compose up -d --wait database
 docker compose exec database psql -U viewer -c "\password"
 ```
 
-Then write the same password in `.env`, with only letters and digits, and start the app with `make`. This also helps when the app says that the password in `.env` is not the password of the database: give the database the password of `.env`.
+Then write the same password in `.env`, and start the app with `make`. This also helps when the app says that the password in `.env` is not the password of the database: give the database the password of `.env`.
 
 ## Image on the world map
 
