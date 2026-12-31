@@ -58,9 +58,12 @@ The web checks were not run: `web/` is the same as on `main`.
 | Restore is one command, not two | Nobody can start the app between them | No pause between the check and the delete |
 | `DATA_VOLUME` is removed | It moved only one of the two volumes, so a test could write into the owner's database | None known: nothing used it |
 
+## Finished with the owner
+
+On 31 December 2026, the branch was merged into `main`. Then `viewer.db` was deleted from the volume, after a comparison: PostgreSQL has all 23 ids. After a restart, all 20 images in the list open. The backup of that day still has a copy of the file.
+
 ## Open points
 
-- **With the owner, in this order:** the merge, then the deletion of `viewer.db`. The password, the copy and the backup are done. See the plan.
 - The app uses the administrator of PostgreSQL. This is fine for the demo. Before real use, it should have a user with fewer rights.
 - After an upload of a name with a zero byte, the answer still shows this byte, and the list shows `�`. It has no effect on the page.
 - No restart policy: after a crash, or when PostgreSQL needs more than 8 seconds, the app stays stopped.
