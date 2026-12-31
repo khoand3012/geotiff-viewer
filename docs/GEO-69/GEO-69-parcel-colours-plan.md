@@ -68,9 +68,9 @@ Acceptance criteria:
 - All numbers are the same as before.
 - Nothing is saved, and `make test` passes.
 
-- [ ] Tests written and seen to fail
-- [ ] Code written, all tests of the part pass
-- [ ] Checks, report and commit
+- [x] Tests written and seen to fail
+- [x] Code written, all tests of the part pass
+- [x] Checks, report and commit
 
 Commit: `feat: the NDVI answer has a picture of the classes`
 

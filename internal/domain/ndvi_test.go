@@ -154,10 +154,52 @@ func TestNDVI(t *testing.T) {
 					values[i] = append(values[i], v)
 				}
 			}
-			got := NDVI(values[0], values[1], values[2], values[3], values[4])
+			got, _ := NDVI(values[0], values[1], values[2], values[3], values[4])
 			if got != tt.want {
 				t.Errorf("NDVI() = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+// The second result has one byte for each pixel: 0 for none, 1 to 4 for the class.
+func TestNDVIClassOfEachPixel(t *testing.T) {
+	type pixel struct {
+		red, nir, redMask, inside float64
+		want                      byte
+	}
+	in := func(red, nir float64, want byte) pixel { return pixel{red, nir, 255, 255, want} }
+	pixels := []pixel{
+		in(3, 1, 1),          // below 0
+		in(5, 5, 2),          // 0
+		in(41, 59, 2),        // 0.18
+		in(4, 6, 3),          // 0.2
+		in(11, 29, 3),        // 0.45
+		in(1, 3, 4),          // 0.5
+		in(0, 3, 4),          // 1
+		in(0, 0, 0),          // no data
+		in(math.NaN(), 3, 0), // no data
+		{1, 3, 0, 255, 0},    // masked
+		{1, 3, 255, 0, 0},    // outside
+		in(1, 3, 4),          // after the ones without a class
+	}
+	var values [5][]float64
+	var want []byte
+	for _, p := range pixels {
+		for i, v := range []float64{p.red, p.nir, p.redMask, 255, p.inside} {
+			values[i] = append(values[i], v)
+		}
+		want = append(want, p.want)
+	}
+	got, classes := NDVI(values[0], values[1], values[2], values[3], values[4])
+	if !reflect.DeepEqual(classes, want) {
+		t.Errorf("classes of the pixels = %v, want %v", classes, want)
+	}
+	var counts [5]int
+	for _, c := range classes {
+		counts[c]++
+	}
+	if got.Classes != [4]int(counts[1:]) || got.Valid != 8 {
+		t.Errorf("NDVI() = %+v, the bytes count %v", got, counts)
 	}
 }

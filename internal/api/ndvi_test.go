@@ -1,7 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"image/png"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -71,21 +74,57 @@ func TestNDVI(t *testing.T) {
 	number("stddev", 0.6148239386)
 	number("pixels", 17980)
 	number("valid", 17711)
-	if !reflect.DeepEqual(got["classes"], []any{4668.0, 44.0, 4.0, 12995.0}) || len(got) != 7 {
+	if !reflect.DeepEqual(got["classes"], []any{4668.0, 44.0, 4.0, 12995.0}) || len(got) != 8 {
 		t.Errorf("answer = %v", got)
 	}
+	checkPicture(t, got["picture"])
 
 	// A parcel without a pixel centre has no numbers.
 	tiny := `[[13469000,1667000],[13469001,1667000],[13469001,1667001]]`
 	got = decode[map[string]any](t, a.postNDVI(img.ID, ndviBody(bands34, tiny)), http.StatusOK)
 	want := map[string]any{"mean": nil, "min": nil, "max": nil, "stddev": nil,
-		"pixels": 0.0, "valid": 0.0, "classes": []any{0.0, 0.0, 0.0, 0.0}}
+		"pixels": 0.0, "valid": 0.0, "classes": []any{0.0, 0.0, 0.0, 0.0},
+		"picture": nil}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("answer = %v, want %v", got, want)
 	}
 
 	if after := folderFiles(t, a.dataDir); !reflect.DeepEqual(after, before) {
 		t.Errorf("data folder = %v, was %v", after, before)
+	}
+}
+
+// checkPicture checks the picture of the parcel above.
+func checkPicture(t *testing.T, field any) {
+	t.Helper()
+	picture, ok := field.(map[string]any)
+	if !ok || len(picture) != 3 {
+		t.Fatalf("picture = %.100v", field)
+	}
+	colors := []any{"#2563eb", "#d6a15c", "#c7e34b", "#15803d"}
+	if !reflect.DeepEqual(picture["colors"], colors) {
+		t.Errorf("colors = %v, want %v", picture["colors"], colors)
+	}
+	extent, ok := picture["extent"].([]any)
+	if !ok || len(extent) != 4 {
+		t.Fatalf("extent = %v", picture["extent"])
+	}
+	// West, south, east, north, around the parcel and not more than 50 m from it.
+	for i, want := range []float64{13467837, 1666398, 13469203, 1668050} {
+		if v, ok := extent[i].(float64); !ok || math.Abs(v-want) > 50 {
+			t.Errorf("extent = %v, want near %v at %d", extent, want, i)
+		}
+	}
+	text, ok := picture["png"].(string)
+	if !ok {
+		t.Fatalf("png = %v", picture["png"])
+	}
+	data, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
+		t.Errorf("png: %v", err)
 	}
 }
 

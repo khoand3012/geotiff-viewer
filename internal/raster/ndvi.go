@@ -1,9 +1,14 @@
 package raster
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -53,9 +58,13 @@ func beyondDateLine(meta gdal.Info) bool {
 	return inDegrees(meta.WKT) && (math.Min(west, east) < -limit || math.Max(west, east) > limit)
 }
 
+// The longest side of a picture of the classes. A browser can show it.
+const mostPictureSide = 4096
+
 // NDVI calculates the numbers of the pixels of the TIFF file at src that have
-// their centre inside o. red and nir are bands of the file, NDVIChoice must say
-// that NDVI is available, and o must pass Check.
+// their centre inside o, and makes a picture of their classes. red and nir are
+// bands of the file, NDVIChoice must say that NDVI is available, and o must pass
+// Check.
 func (r Renderer) NDVI(ctx context.Context, src string, red, nir int, o domain.Outline) (_ domain.NDVIResult, err error) {
 	defer func() { err = domainError(err) }()
 	var none domain.NDVIResult
@@ -98,13 +107,11 @@ func (r Renderer) NDVI(ctx context.Context, src string, red, nir int, o domain.O
 	if err := writeOutline(outline, o); err != nil {
 		return none, err
 	}
-	gt := meta.GeoTransform
-	x0, x1 := gt[0]+float64(window.X)*gt[1], gt[0]+float64(window.X+window.Width)*gt[1]
-	y0, y1 := gt[3]+float64(window.Y)*gt[5], gt[3]+float64(window.Y+window.Height)*gt[5]
+	box := windowBox(meta, window)
 	inside := filepath.Join(tmp, "inside.tif")
 	err = r.gdal().Warp(ctx, gdal.Input{Path: cut}, inside, gdal.WarpOptions{
 		Format: gdal.GTiff, Cutline: outline, Alpha: true, Resampling: gdal.Nearest,
-		Extent: &[4]float64{math.Min(x0, x1), math.Min(y0, y1), math.Max(x0, x1), math.Max(y0, y1)},
+		Extent: &box,
 		Size:   &gdal.Size{Width: window.Width, Height: window.Height},
 	})
 	// Outline.Check accepts a gap of some nanometres, which can close in pixels.
@@ -123,7 +130,109 @@ func (r Renderer) NDVI(ctx context.Context, src string, red, nir int, o domain.O
 	band := func(i int) []float64 { return values[i*pixels : (i+1)*pixels] }
 	skipNoData(band(0), band(2), meta.Bands[red-1])
 	skipNoData(band(1), band(3), meta.Bands[nir-1])
-	return domain.NDVI(band(0), band(1), band(2), band(3), band(4)), nil
+	result, classes := domain.NDVI(band(0), band(1), band(2), band(3), band(4))
+	if result.Valid > 0 {
+		result.Picture, err = r.classPicture(ctx, tmp, meta, window, classes)
+		if err != nil {
+			return none, err
+		}
+	}
+	return result, nil
+}
+
+// windowBox is the window as west, south, east, north in the CRS of the image.
+func windowBox(meta gdal.Info, window gdal.Window) [4]float64 {
+	gt := meta.GeoTransform
+	x0, x1 := gt[0]+float64(window.X)*gt[1], gt[0]+float64(window.X+window.Width)*gt[1]
+	y0, y1 := gt[3]+float64(window.Y)*gt[5], gt[3]+float64(window.Y+window.Height)*gt[5]
+	return [4]float64{math.Min(x0, x1), math.Min(y0, y1), math.Max(x0, x1), math.Max(y0, y1)}
+}
+
+// classPicture makes a picture in EPSG:3857 of the classes of the pixels of
+// window, one byte for each pixel as domain.NDVI returns them. It writes its
+// files in tmp.
+func (r Renderer) classPicture(ctx context.Context, tmp string, meta gdal.Info, window gdal.Window,
+	classes []byte) (*domain.NDVIPicture, error) {
+	// The bytes as a raw file, which the header beside it describes.
+	raw := filepath.Join(tmp, "classes.raw")
+	header := fmt.Sprintf("ENVI\nsamples = %d\nlines = %d\nbands = 1\nheader offset = 0\n"+
+		"data type = 1\ninterleave = bsq\nbyte order = 0\n", window.Width, window.Height)
+	for file, content := range map[string][]byte{raw: classes, filepath.Join(tmp, "classes.hdr"): []byte(header)} {
+		if err := os.WriteFile(file, content, 0o600); err != nil {
+			return nil, err
+		}
+	}
+
+	// The values, and so the classes, have north at the top and west at the left,
+	// also when the image does not: the warp to the box above turns them.
+	box := windowBox(meta, window)
+	placed := filepath.Join(tmp, "classes.vrt")
+	err := r.gdal().Translate(ctx, gdal.Input{Path: raw}, placed, gdal.TranslateOptions{
+		Format: gdal.VRT, AssignCRS: gdal.CRS(meta.WKT),
+		Corners: &[4]float64{box[0], box[3], box[2], box[1]},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// GDAL says which grid on the map holds the window.
+	vrt, err := r.gdal().WarpVRT(ctx, gdal.Input{Path: placed}, gdal.WarpOptions{To: gdal.WebMercator})
+	if err != nil {
+		return nil, err
+	}
+	grid := filepath.Join(tmp, "classes-grid.vrt")
+	if err := os.WriteFile(grid, vrt, 0o600); err != nil {
+		return nil, err
+	}
+	info, err := r.gdal().Info(ctx, gdal.Input{Path: grid})
+	if err != nil {
+		return nil, err
+	}
+	extent, _, err := r.gridExtent(ctx, grid)
+	if err != nil {
+		return nil, err
+	}
+	width, height := domain.FitSize(info.Size.Width, info.Size.Height, mostPictureSide)
+
+	// The nearest pixel, never a mix: a mix of two classes is not a class.
+	moved := filepath.Join(tmp, "picture.raw")
+	err = r.gdal().Warp(ctx, gdal.Input{Path: placed}, moved, gdal.WarpOptions{
+		Format: gdal.ENVI, To: gdal.WebMercator, Extent: &extent,
+		Size: &gdal.Size{Width: width, Height: height}, Resampling: gdal.Nearest,
+	})
+	if err != nil {
+		return nil, err
+	}
+	pixels, err := os.ReadFile(moved)
+	if err != nil {
+		return nil, err
+	}
+	if len(pixels) != width*height {
+		return nil, fmt.Errorf("raw picture has %d bytes, want %d", len(pixels), width*height)
+	}
+	data, err := encodeClasses(pixels, width, height)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.NDVIPicture{PNG: data, Extent: extent}, nil
+}
+
+// encodeClasses makes a PNG with a palette from one byte for each pixel: 0 is
+// transparent, 1 to 4 have the colours of the classes.
+func encodeClasses(pixels []byte, width, height int) ([]byte, error) {
+	palette := color.Palette{color.NRGBA{}}
+	for _, hex := range domain.NDVIColors {
+		c := color.NRGBA{A: 255}
+		if _, err := fmt.Sscanf(hex, "#%02x%02x%02x", &c.R, &c.G, &c.B); err != nil {
+			return nil, fmt.Errorf("colour %q: %w", hex, err)
+		}
+		palette = append(palette, c)
+	}
+	var out bytes.Buffer
+	err := png.Encode(&out, &image.Paletted{
+		Pix: pixels, Stride: width, Rect: image.Rect(0, 0, width, height), Palette: palette,
+	})
+	return out.Bytes(), err
 }
 
 // parcelWindow is the box of whole pixels around o. It can go past the image.

@@ -166,13 +166,30 @@ type NDVIResult struct {
 	Pixels, Valid          int     // inside the outline, and those with data
 	// Classes counts the valid pixels below 0, below 0.2, below 0.5 and above.
 	Classes [4]int
+	// Picture shows where each class is. It is nil when Valid is 0. A pointer,
+	// so that results can be compared.
+	Picture *NDVIPicture
+}
+
+// NDVIColors are the colours of the four classes, in the order of Classes. The
+// picture and the key of the page both get them, so that they cannot differ.
+var NDVIColors = [4]string{"#2563eb", "#d6a15c", "#c7e34b", "#15803d"}
+
+// NDVIPicture is a picture of the classes on the map.
+type NDVIPicture struct {
+	PNG    []byte
+	Extent [4]float64 // west, south, east, north in EPSG:3857
 }
 
 // NDVI calculates the numbers of the pixels where inside is above 0. A pixel
 // has data when both masks are above 0 and both values are finite and not
 // negative, with a sum above 0. StdDev is that of the population.
-func NDVI(red, nir, redMask, nirMask, inside []float64) NDVIResult {
+//
+// The second result has one byte for each pixel: 0 outside or without data,
+// else 1 to 4 for its class in Classes. It does not set Picture.
+func NDVI(red, nir, redMask, nirMask, inside []float64) (NDVIResult, []byte) {
 	var out NDVIResult
+	classes := make([]byte, len(inside))
 	var squares float64 // of the distances from the mean, by Welford
 	for i := range inside {
 		if !(inside[i] > 0) {
@@ -193,19 +210,20 @@ func NDVI(red, nir, redMask, nirMask, inside []float64) NDVIResult {
 		delta := v - out.Mean
 		out.Mean += delta / float64(out.Valid)
 		squares += delta * (v - out.Mean)
+		class := 3
 		switch {
 		case v < 0:
-			out.Classes[0]++
+			class = 0
 		case v < 0.2:
-			out.Classes[1]++
+			class = 1
 		case v < 0.5:
-			out.Classes[2]++
-		default:
-			out.Classes[3]++
+			class = 2
 		}
+		out.Classes[class]++
+		classes[i] = byte(class + 1)
 	}
 	if out.Valid > 0 {
 		out.StdDev = math.Sqrt(squares / float64(out.Valid))
 	}
-	return out
+	return out, classes
 }

@@ -30,6 +30,15 @@ type ndviAnswer struct {
 	Pixels  int      `json:"pixels"`
 	Valid   int      `json:"valid"`
 	Classes [4]int   `json:"classes"`
+	// Picture is null when no pixel has data.
+	Picture *ndviPicture `json:"picture"`
+}
+
+// ndviPicture is the JSON of domain.NDVIPicture, with its colours.
+type ndviPicture struct {
+	PNG    []byte     `json:"png"` // JSON writes it as base64
+	Extent [4]float64 `json:"extent"`
+	Colors [4]string  `json:"colors"`
 }
 
 // nonZero is nil for the zero value, which JSON gets as null.
@@ -79,6 +88,9 @@ func (h *handler) ndvi(w http.ResponseWriter, r *http.Request) {
 	if result.Valid > 0 {
 		answer.Mean, answer.Min = &result.Mean, &result.Min
 		answer.Max, answer.StdDev = &result.Max, &result.StdDev
+	}
+	if p := result.Picture; p != nil {
+		answer.Picture = &ndviPicture{PNG: p.PNG, Extent: p.Extent, Colors: domain.NDVIColors}
 	}
 	writeJSON(w, http.StatusOK, answer)
 }
