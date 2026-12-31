@@ -266,6 +266,7 @@ Each step can be used alone. The plan makes tickets from them.
 ## Known limits
 
 - A change is not live. Measured on the 334 MB image (10,980 × 10,980 pixels), with 12 tiles at once: Colour, Grey, ramp and classes 0.4–0.7 s, codes 0.4–1.1 s, hillshade about 1–1.2 s. Before that, a new display takes 1.3–3.4 s to prepare, and the numbers of a band take 5.3 s the first time.
+- After "Apply", the old display stays until the new tiles of the view are loaded. After that, it is not shown again: a place that is not loaded yet shows new tiles of another zoom, or what is below the layer. If the map moves before the view is loaded, the old colours can still show (GEO-68).
 - 2–98%, quantiles and codes come from the small version, so they are estimates for large images.
 - Zoomed-out smooth tiles average colours, not values. The difference is small, but the legend is exact only at closer zooms.
 - Settings cannot be saved or shared.

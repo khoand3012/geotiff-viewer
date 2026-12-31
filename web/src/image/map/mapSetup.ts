@@ -211,6 +211,12 @@ export function createLayerMap(target: HTMLElement): LayerMap {
       const element = (event.context as CanvasRenderingContext2D).canvas.parentElement
       const filter = current.find((layer) => layer.id === id)?.filter
       if (element) element.style.filter = filter ?? ''
+      // After a new display, OpenLayers draws tiles of the old one where the new
+      // ones are missing. That is right until the view is loaded once. Later, the
+      // old colours would flash when the map moves, so forget the old addresses.
+      // Not in the documented API of OpenLayers: a test uses the real renderer.
+      const renderer = tileLayer.getRenderer()
+      if (renderer?.renderComplete) renderer.getStaleKeys().length = 0
     })
     drawn.set(id, tileLayer)
     map.addLayer(tileLayer)
@@ -247,7 +253,7 @@ export function createLayerMap(target: HTMLElement): LayerMap {
           })
           tileLayer = addImageLayer(id, source)
         }
-        // A new display. The layer keeps its old tiles until the new ones are here.
+        // A new display. The layer keeps its old tiles until those of the view are here.
         const source = tileLayer.getSource()!
         if (source.getUrls()?.[0] !== placement.tiles) source.setUrl(placement.tiles)
         // Above the basemap, which has none: that counts as 0.

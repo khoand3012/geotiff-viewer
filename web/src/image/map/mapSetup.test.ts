@@ -649,6 +649,98 @@ describe('a basemap tile that never answers', () => {
   })
 })
 
+// With the real renderer of OpenLayers: the fix uses functions that are not in
+// its documented API, so an upgrade can break it.
+describe('the old tiles after a new display', () => {
+  const [left, bottom, right, top] = placement.extent
+  const here = [(left + right) / 2, (bottom + top) / 2]
+  const there = [here[0] + 1500, here[1]]
+  let asked: HTMLImageElement[] // pictures that are not loaded yet
+  let painted: string[] // the addresses of the last frame
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    asked = []
+    painted = []
+    // jsdom loads and draws no pictures.
+    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!
+    vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (
+      this: HTMLImageElement,
+      address: string,
+    ) {
+      src.set!.call(this, address)
+      asked.push(this)
+    })
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(512)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(512)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      const drawImage = (picture: HTMLImageElement) => painted.push(picture.src)
+      return new Proxy({ canvas: this, drawImage } as object, {
+        get: (target, name) => Reflect.get(target, name) ?? (() => {}),
+      }) as never
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  // Moves the map, and returns which displays are drawn before a tile arrives.
+  function moveTo({ map }: LayerMap, center: number[]) {
+    map.getView().setCenter(center)
+    return paint(map)
+  }
+
+  function paint(map: LayerMap['map']) {
+    painted = []
+    map.renderSync()
+    return [...new Set(painted.map((address) => new URL(address).searchParams.get('type')))]
+  }
+
+  // Lets all tiles of the view arrive and fade in.
+  function load({ map }: LayerMap) {
+    map.renderSync()
+    vi.advanceTimersByTime(50) // OpenLayers asks for tiles after a frame.
+    asked.splice(0).forEach((picture) => picture.dispatchEvent(new Event('load')))
+    vi.advanceTimersByTime(1000)
+    return paint(map)
+  }
+
+  const display = (type: string) => [
+    layer('a', { tiles: `/api/images/a/tiles/{z}/{x}/{y}?v=1&type=${type}` }),
+  ]
+
+  // Both places are seen with the old display, then the new one is applied.
+  function applyNew() {
+    const layerMap = createEmpty()
+    layerMap.setLayers(display('old'))
+    resize(layerMap, 400, 400)
+    layerMap.map.getView().setResolution(smallest)
+    moveTo(layerMap, there)
+    expect(load(layerMap)).toEqual(['old'])
+    moveTo(layerMap, here)
+    expect(load(layerMap)).toEqual(['old'])
+    layerMap.setLayers(display('new'))
+    return layerMap
+  }
+
+  it('stay until the new tiles of the view are loaded', () => {
+    const layerMap = applyNew()
+    expect(paint(layerMap.map)).toEqual(['old'])
+    expect(load(layerMap)).toEqual(['new'])
+  })
+
+  it('do not come back when the map moves', () => {
+    const layerMap = applyNew()
+    load(layerMap)
+    expect(moveTo(layerMap, there)).not.toContain('old')
+    expect(load(layerMap)).toEqual(['new'])
+  })
+})
+
 describe('the rendering of a layer', () => {
   const filter = 'url("#rendering-b10-c20-g1.5-s50")'
   const layerOf = (layerMap: LayerMap, id: string) =>
