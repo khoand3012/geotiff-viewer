@@ -110,7 +110,7 @@ The database and the images are in the Docker volume `geotiff-viewer-data`, not 
 
 ## Back up the images of Docker
 
-The app in Docker keeps the images in the volume `geotiff-viewer-data`. These commands work in PowerShell, in the project folder. In Git Bash, run `export MSYS_NO_PATHCONV=1` first.
+The app keeps the files in the volume `geotiff-viewer-data` and the image details in the volume `geotiff-viewer-database`. The two belong together, so a backup always holds both. The commands in this part work in PowerShell, in the project folder. In Git Bash, run `export MSYS_NO_PATHCONV=1` first.
 
 ### Back up
 
@@ -123,68 +123,102 @@ docker compose stop
 Then paste the whole command. For some GB it takes some minutes, without a sign of progress.
 
 ```powershell
-docker run --rm --init --name geotiff-viewer-backup --network none -v geotiff-viewer-data:/data:ro -v ./backup:/backup ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c '
+docker run --rm --init --name geotiff-viewer-backup --network none -v geotiff-viewer-data:/v/files:ro -v geotiff-viewer-database:/v/database:ro -v ./backup:/backup ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c '
 set -eu
-[ -f /data/viewer.db ] && find /data/images -name original.tif | grep -q . || { echo STOP: the volume has no database or no image. Nothing was changed. >&2; exit 1; }
+stop() { echo STOP: $* >&2; exit 1; }
+[ $# -eq 0 ] || stop the app or the database runs. Run docker compose stop first. Nothing was changed.
+cd /v
+[ ! -e database/18/docker/postmaster.pid ] || stop the database runs, or it did not stop correctly. Start the app and stop it again. Nothing was changed.
+[ -f database/18/docker/PG_VERSION ] && find files/images -name original.tif | grep -q . || stop the volumes have no database or no image. Nothing was changed.
+tar --exclude=files/restore.tmp --exclude=files/copy.tmp --exclude=database/restore.tmp --exclude=database/old.tmp -cf /backup/new.tar files database
+touch /tmp/COMPLETE
+tar -C /tmp -rf /backup/new.tar COMPLETE
 cd /backup
-tar -C /data --exclude=./viewer.db --exclude=./restore.tmp --exclude=./copy.tmp -cf new.tar .
-tar -C /data -rf new.tar ./viewer.db
 [ ! -f geotiff-viewer.tar ] || mv geotiff-viewer.tar geotiff-viewer-older.tar
 mv new.tar geotiff-viewer.tar
 echo DONE
-'
+' sh $(docker ps -q --filter volume=geotiff-viewer-data --filter volume=geotiff-viewer-database)
 ```
 
 The backup is `backup\geotiff-viewer.tar`. The backup before it is now `backup\geotiff-viewer-older.tar`. **Without the line `DONE`, there is no new backup:** run the command again.
 
 ### Restore
 
-**All images that were added after the backup are lost.** Stop the app and make sure that its volume is there:
+**All images that were added after the backup are lost.** Stop the app and make sure that its volumes are there:
 
 ```powershell
 docker compose stop
 docker compose create --build
 ```
 
-Then check the backup file. **If it is good, this command deletes the images in the volume.** If not, it says `STOP` and changes nothing.
+Then paste the whole command. **It checks the backup file first. If the file is good, it deletes the images and their details, and puts those of the backup in their place.** If not, it says `STOP` and changes nothing.
 
 ```powershell
-docker run --rm --init --name geotiff-viewer-restore --network none -v geotiff-viewer-data:/data -v ./backup:/backup:ro ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c '
+docker run --rm --init --name geotiff-viewer-restore --network none -v geotiff-viewer-data:/v/files -v geotiff-viewer-database:/v/database -v ./backup:/backup:ro ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c '
 set -eu
 stop() { echo STOP: $* >&2; exit 1; }
+[ $# -eq 0 ] || stop the app or the database runs. Run docker compose stop first. Nothing was changed.
 [ -f /backup/geotiff-viewer.tar ] || stop there is no file backup/geotiff-viewer.tar. Nothing was changed.
 cat /backup/geotiff-viewer.tar | tar -t > /tmp/list || stop the backup file is broken. Nothing was changed.
-tail -n 1 /tmp/list | grep -qx ./viewer.db || stop the backup file is not complete. Nothing was changed.
-grep -q /original.tif$ /tmp/list || stop the backup file has no image. Nothing was changed.
-cd /data
-rm -rf viewer.db viewer.db-journal images copy.tmp restore.tmp
-echo OK
-'
-```
-
-Only after `OK`, restore:
-
-```powershell
-docker run --rm --init --name geotiff-viewer-restore --network none -v geotiff-viewer-data:/data -v ./backup:/backup:ro ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 sh -c '
-set -eu
-cd /data
-stop() { echo STOP: $* >&2; exit 1; }
-[ ! -e viewer.db ] || stop the volume has a database already. Nothing was changed.
-rm -rf viewer.db-journal images restore.tmp
-mkdir restore.tmp
-tar -C restore.tmp -xf /backup/geotiff-viewer.tar || stop the restore failed. See the message above.
-rm -rf restore.tmp/restore.tmp restore.tmp/copy.tmp
-find restore.tmp -mindepth 1 -maxdepth 1 ! -name viewer.db -exec mv -t . {} +
-mv restore.tmp/viewer.db .
-rmdir restore.tmp
-chown 10001:10001 .
+! grep -qx ./viewer.db /tmp/list || stop the backup file is from an older version of the app. Nothing was changed.
+tail -n 1 /tmp/list | grep -qx COMPLETE || stop the backup file is not complete. Nothing was changed.
+grep -qx database/18/docker/PG_VERSION /tmp/list || stop the backup file has no database. Nothing was changed.
+grep -q ^files/images/.*/original.tif$ /tmp/list || stop the backup file has no image. Nothing was changed.
+cd /v
+rm -rf database/restore.tmp database/old.tmp
+[ ! -e database/18 ] || mv database/18 database/old.tmp
+find database files -mindepth 1 -delete
+tar -xf /backup/geotiff-viewer.tar files || stop the restore failed. See the message above, then run this command again.
+mkdir database/restore.tmp
+tar -C database/restore.tmp -xf /backup/geotiff-viewer.tar database || stop the restore failed. See the message above, then run this command again.
+chown --reference=database/restore.tmp/database database
+chmod --reference=database/restore.tmp/database database
+mv database/restore.tmp/database/18 database/
+rm -rf database/restore.tmp
 echo DONE
-'
+' sh $(docker ps -q --filter volume=geotiff-viewer-data --filter volume=geotiff-viewer-database)
 ```
 
-After `DONE`, start the app. If it stops before `DONE`, run it again. If it says that the volume has a database, the app was started in between: stop it with `docker compose stop`, run the check again, then this command.
+After `DONE`, start the app. **If it stops before `DONE`, run it again** before you use the app: until then, the list is empty or the app does not start. If it says that the app or the database runs, run `docker compose stop` first.
+
+- The restored database has the password of the time of the backup. If you changed the password after it, follow "Change the password".
+- The database in a backup only works with the same main version of PostgreSQL, which is 18.
+- A backup of an older version of the app cannot be restored with this command. Use the README of that version.
 
 To restore the older backup, move `geotiff-viewer.tar` to another folder and give `geotiff-viewer-older.tar` its name.
+
+## Copy the image details from an older version
+
+Older versions kept the image details in the file `viewer.db`, in the volume `geotiff-viewer-data`. This version does not read it, so its list is empty at first. Copy the details **one time**. The files stay where they are, and `viewer.db` is not changed.
+
+1. Add `POSTGRES_PASSWORD` to `.env`, see `.env.example`.
+2. Start this version once, then stop it. This makes the table.
+3. Run these commands in PowerShell, in the project folder. In Git Bash, run `export MSYS_NO_PATHCONV=1` first.
+
+```powershell
+docker compose up -d --wait database
+docker run --rm --network none -v geotiff-viewer-data:/data:ro -v ./docs/GEO-56:/script:ro ghcr.io/osgeo/gdal:ubuntu-small-3.13.4 python3 -I /script/copy-records.py /data/viewer.db | docker compose exec -T database psql -q -v ON_ERROR_STOP=1 -U viewer
+docker compose exec -T database psql -U viewer -c 'SELECT count(*) AS images, count(*) FILTER (WHERE hidden) AS hidden FROM images'
+```
+
+The second command says how many records the old database has, and the third one counts the records of the new one. Right after the copy, the numbers are the same. If you uploaded images in this version before the copy, the third command counts them too.
+
+- All records are copied, or none. After an error, nothing was saved: read the message.
+- A second run says `duplicate key` and changes nothing.
+
+Then start the app with `make`.
+
+## Change the password
+
+PostgreSQL takes `POSTGRES_PASSWORD` only when its volume is new. To change it later, stop the app, then start the database alone and type the new password two times:
+
+```powershell
+docker compose stop
+docker compose up -d --wait database
+docker compose exec database psql -U viewer -c "\password"
+```
+
+Then write the same password in `.env`, with only letters and digits, and start the app with `make`. This also helps when the app says that the password in `.env` is not the password of the database: give the database the password of `.env`.
 
 ## Image on the world map
 

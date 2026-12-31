@@ -199,7 +199,7 @@ Acceptance criteria:
 
 **Interfaces.** Consumes: the table of task 2. Produces: `python3 -I copy-records.py FILE`, which writes SQL to the standard output.
 
-- [ ] **Step 1: Write the script.** It opens `FILE` read-only (`mode=ro`), and writes `BEGIN;`, one `INSERT` with named columns for each record, and `COMMIT;` as the last line. So a stop halfway saves nothing.
+- [x] **Step 1: Write the script.** It opens `FILE` read-only (`mode=ro`), and writes `BEGIN;`, one `INSERT` with named columns for each record, and `COMMIT;` as the last line. So a stop halfway saves nothing.
   - **The output has only ASCII characters,** because PowerShell 5.1 changes others in a pipe. Text is written as `U&'...'`:
 
     ```python
@@ -221,7 +221,7 @@ Acceptance criteria:
 
   - Text that is not UTF-8 is read with `�` in its place (`text_factory`). In the JSON of the band names, `\u0000` becomes `\ufffd`.
   - The time is `timestamptz 'epoch' + N * interval '1 microsecond'`.
-- [ ] **Step 2: Write the command in the README.** The new version has started once and is stopped, so the table exists. Then:
+- [x] **Step 2: Write the command in the README.** The new version has started once and is stopped, so the table exists. Then:
 
   ```powershell
   docker compose up -d --wait database
@@ -229,15 +229,15 @@ Acceptance criteria:
   ```
 
   And one command that counts the records, to compare. Say that it is needed only one time.
-- [ ] **Step 3: Test the copy on a test server.** Make a `viewer.db` with the program of the commit before task 2 and three images of `testdata`, one of them hidden and one with the name `it's \ Đà.tif`. Then start the new version on the same volume and copy. Expected: two images in the list, both open, with the same names, sizes and times. A second run: an error, and the same number of records. A cut `viewer.db`: an error, no new record. Do it in PowerShell 5.1 and in Git Bash.
-- [ ] **Step 4: Change the backup.** One archive `backup\geotiff-viewer.tar` with both volumes: `files/` and `database/`. The rules of today stay: written under a temporary name, the older backup is kept, `DONE` at the end. New rules:
+- [x] **Step 3: Test the copy on a test server.** Make a `viewer.db` with the program of the commit before task 2 and three images of `testdata`, one of them hidden and one with the name `it's \ Đà.tif`. Then start the new version on the same volume and copy. Expected: two images in the list, both open, with the same names, sizes and times. A second run: an error, and the same number of records. A cut `viewer.db`: an error, no new record. Do it in PowerShell 5.1 and in Git Bash.
+- [x] **Step 4: Change the backup.** One archive `backup\geotiff-viewer.tar` with both volumes: `files/` and `database/`. The rules of today stay: written under a temporary name, the older backup is kept, `DONE` at the end. New rules:
   - It stops if `postmaster.pid` is in the database volume: PostgreSQL runs, or did not stop correctly. The message says to start the app and stop it again.
   - The last entry of the archive is an empty file `COMPLETE`. The check of the restore needs it.
   - `viewer.db`, if it is there, is copied as a normal file.
-- [ ] **Step 5: Change the restore.** The check reads the whole archive and wants `COMPLETE`, a database and at least one `original.tif`, before anything is deleted. Then both volumes are emptied and filled. If it stops halfway, the app must not start with half of the images: the database folder comes last, under a temporary name first. Owners of the files are kept (10001 for the files, the user of PostgreSQL for the database). A backup of an older version is refused with `STOP`.
-- [ ] **Step 6: Write "Change the password":** start the database, `docker compose exec database psql -U viewer -c "\password"`, then the same password in `.env`, then a new start. Test it.
-- [ ] **Step 7: Test backup and restore on a test server,** in PowerShell 5.1 and in Git Bash: back up, upload one more image, restore, start. Expected: only the images of the backup, and all open. Then a cut archive, an archive without `COMPLETE`, and a backup while the app runs: `STOP`, and nothing changed.
-- [ ] **Step 8: Commit:** `docs: copy the image details, and back up both volumes`
+- [x] **Step 5: Change the restore.** The check reads the whole archive and wants `COMPLETE`, a database and at least one `original.tif`, before anything is deleted. Then both volumes are emptied and filled. If it stops halfway, the app must not start with half of the images: the database folder comes last, under a temporary name first. Owners of the files are kept (10001 for the files, the user of PostgreSQL for the database). A backup of an older version is refused with `STOP`.
+- [x] **Step 6: Write "Change the password":** start the database, `docker compose exec database psql -U viewer -c "\password"`, then the same password in `.env`, then a new start. Test it.
+- [x] **Step 7: Test backup and restore on a test server,** in PowerShell 5.1 and in Git Bash: back up, upload one more image, restore, start. Expected: only the images of the backup, and all open. Then a cut archive, an archive without `COMPLETE`, and a backup while the app runs: `STOP`, and nothing changed.
+- [x] **Step 8: Commit:** `docs: copy the image details, and back up both volumes`
 
 ---
 
