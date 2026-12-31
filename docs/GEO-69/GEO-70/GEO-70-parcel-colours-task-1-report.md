@@ -187,3 +187,39 @@ The picture adds at most about 0.25 s, 16,000 kB of peak memory and 1.5 MB to th
 - **4096 and pixels that are not square.** The cap on the longest side also counts for a large ordinary parcel there: at 70N in degrees, 2000 x 2000 pixels become 1408 x 4096, so about 3 of 10 columns are left out of the picture. The numbers are exact. The design names the cap only for long, thin parcels.
 - **180 degree line.** A window that reaches it has no picture. The window of a turned grid is larger than the parcel, so a parcel can lose its colours while it is short of the line (seen: 30 m short, 3,000 m wide).
 - **GDAL's normal precision** (at most 0.125 pixel off), as before.
+
+## A large parcel far north keeps its columns
+
+A decision of the leading session, inside the approach that the owner approved: each side of the picture has its own limit of 4096, in place of `domain.FitSize`, which made both sides smaller together. The extent is the same. A picture pixel can then be not square; the map stretches the picture over its extent. This replaces the first point of "Limits that stay" above. The long side is still cut to 4096, so it can leave pixels out.
+
+### Tests first
+
+`TestNDVIPictureKeepsTheShortSide` (100 columns, 2000 rows of 30 m) and the corrected `TestNDVIPictureMadeSmaller`, before the change:
+
+```
+ndvi_grid_test.go:154: size = 68 x 4096, want 100 x 4096
+ndvi_picture_test.go:299: size = 4096 x 3, want 4096 x 4
+```
+
+`TestNDVIPictureMadeSmaller` expected the short side to shrink (5000 x 4 to 4096 x 3). It now expects 4096 x 4, and reads picture row 2 in place of row 1: the rows are now those of the image.
+
+New tests that only guard the behaviour (they passed before the change):
+- Thin windows with south at the top and with east at the left, in EPSG:3857 and UTM.
+- `TestNDVIPictureOfATurnedGrid`: EPSG:3413, turned about 45 degrees. Numbers, coloured pixels, each with the class of its place.
+- `TestNDVIPicturePastTheGlobe`: an orthographic image with a window past the edge of the globe. GDAL gives `ErrNotConverted`, so numbers and no picture.
+
+No simple case gives an empty extent: the window holds corners of the outline, which are inside the world. That branch has no test.
+
+### Checks and measurements
+
+`make test` on the final code: `All checks passed.` (`internal/raster` 87 s).
+
+As before, three runs, about 4,000,000 pixels:
+
+| Image | Picture (pixels) | Time (s) | Go peak (kB) | `picture.png` in base64 |
+| --- | --- | --- | --- | --- |
+| Random, degrees at 70N | 2000 x 4096 (before: 1408 x 4096) | 1.41-1.59 | 335,400-336,000 | 1.45 MB (before: 1.03 MB) |
+| Random, 8000 x 500 | 4096 x 518 (before: 4096 x 265) | 1.27-1.34 | 328,440-328,592 | 0.72 MB (before: 0.37 MB) |
+| Random, UTM | 2069 x 2076 (no change) | 1.41-1.45 | 331,804-332,308 | 1.42 MB |
+
+`web/` was not changed or checked.

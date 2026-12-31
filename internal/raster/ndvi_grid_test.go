@@ -3,6 +3,7 @@ package raster
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -114,6 +115,12 @@ func TestNDVIPictureOfThinWindows(t *testing.T) {
 		{"degrees, 5 to 1", "EPSG:4326", 121, 1, 0.0005, 0.0001},
 		{"degrees at 70N", "EPSG:4326", 25, 70, 0.0001, 0.0001},
 		{"degrees at 72N", "EPSG:4326", 25, 72, 0.0001, 0.0001},
+		// A negative side: the first row of the file is in the south, or the
+		// first column in the east.
+		{"3857, south at the top", "EPSG:3857", 1_000_000, 1_000_000, 10, -10},
+		{"3857, east at the left", "EPSG:3857", 1_000_000, 1_000_000, -10, 10},
+		{"UTM, south at the top", "EPSG:32651", 700000, 5000000, 10, -10},
+		{"UTM, east at the left", "EPSG:32651", 700000, 5000000, -10, 10},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			src := classesImage(t, 256, 256, tt.crs, tt.x, tt.y, tt.dx, tt.dy)
@@ -134,6 +141,67 @@ func TestNDVIPictureOfThinWindows(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A side above 4096 is cut to 4096. The other side keeps all its pixels.
+func TestNDVIPictureKeepsTheShortSide(t *testing.T) {
+	// 100 columns of 10 m and 2000 rows of 30 m: 100 x 6000 pixels of 10 m.
+	src := classesImage(t, 100, 2000, "EPSG:3857", 1_000_000, 1_000_000, 10, 30)
+	got := ndviOf(t, src, 1, 2, around(t, src, 0.1, 0.1, 99.9, 1999.9))
+	picture := classImage(t, got.Picture)
+	if len(picture) != 4096 || len(picture[0]) != 100 {
+		t.Fatalf("size = %d x %d, want 100 x 4096", len(picture[0]), len(picture))
+	}
+	checkExtent(t, got.Picture.Extent, [4]float64{1_000_000, 940_000, 1_001_000, 1_000_000}, 1e-6)
+	if seen := pixelsSeen(t, src, got.Picture); len(seen) != 100*2000 {
+		t.Errorf("%d pixels of the image are in the picture, want all", len(seen))
+	}
+}
+
+// A grid that is turned by about 45 degrees on the map. The nearest pixel leaves
+// some pixels of the image out, so not all are asked for.
+func TestNDVIPictureOfATurnedGrid(t *testing.T) {
+	// EPSG:3413 has 45 degrees west at the bottom, so this is at longitude 0.
+	src := classesImage(t, 256, 256, "EPSG:3413", 1_500_000, -1_500_000, 10, 10)
+	ends := gdaltransform(t, src, []gdal.Point{{X: 0, Y: 0}, {X: 256, Y: 0}}, false)
+	turn := math.Atan2(ends[1].Y-ends[0].Y, ends[1].X-ends[0].X) * 180 / math.Pi
+	if a := math.Abs(turn); a < 40 || a > 50 {
+		t.Fatalf("the grid is turned by %.1f degrees", turn)
+	}
+	for _, size := range [][2]int{{1, 1}, {3, 200}, {100, 100}} {
+		w, h := size[0], size[1]
+		got, err := testRenderer.NDVI(context.Background(), src, 1, 2,
+			around(t, src, 20.1, 20.1, 19.9+float64(w), 19.9+float64(h)))
+		if err != nil || got.Valid != w*h || got.Picture == nil {
+			t.Errorf("%d x %d: %d valid pixels, picture %v, %v", w, h, got.Valid, got.Picture != nil, err)
+			continue
+		}
+		// pixelsSeen fails for a pixel with the class of another place.
+		if len(pixelsSeen(t, src, got.Picture)) == 0 {
+			t.Errorf("%d x %d: no coloured pixel", w, h)
+		}
+	}
+}
+
+// A window that reaches past the edge of the globe: GDAL cannot convert its
+// edge, so there are numbers and no picture.
+func TestNDVIPicturePastTheGlobe(t *testing.T) {
+	// Seen from far away, with the globe 6378 km to each side. The last column of
+	// the image is from 5500 to 6500 km.
+	src := classesImage(t, 13, 13, "+proj=ortho +lat_0=0 +lon_0=0 +datum=WGS84", -6_500_000, 6_500_000,
+		1_000_000, 1_000_000)
+	_, err := testRenderer.gdal().Transform(context.Background(), upload(src), []gdal.Point{{X: 13, Y: 6}},
+		gdal.TransformOptions{To: gdal.WebMercator})
+	if !errors.Is(err, gdal.ErrNotConverted) {
+		t.Fatalf("Transform() of the edge of the image = %v", err)
+	}
+	// From 60 to 80 degrees east, at the equator.
+	o := domain.Outline{{X: 6_679_000, Y: -200_000}, {X: 8_905_000, Y: -200_000},
+		{X: 8_905_000, Y: 200_000}, {X: 6_679_000, Y: 200_000}}
+	got, err := testRenderer.NDVI(context.Background(), src, 1, 2, o)
+	if err != nil || got.Valid == 0 || got.Picture != nil {
+		t.Errorf("%d valid pixels, picture %v, %v", got.Valid, got.Picture != nil, err)
 	}
 }
 

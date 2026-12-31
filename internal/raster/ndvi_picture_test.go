@@ -290,24 +290,24 @@ func TestNDVINoPicture(t *testing.T) {
 	}
 }
 
-// The longest side of a picture is at most 4096.
+// No side of a picture is above 4096.
 func TestNDVIPictureMadeSmaller(t *testing.T) {
 	got := ndviOf(t, small(t, 2, patterned), 1, 2, box(0.25, 0.25, 4999.75, 3.75))
 	picture := classImage(t, got.Picture)
-	// 5000 x 4 pixels become 4096 x 3.
-	if len(picture) != 3 || len(picture[0]) != 4096 {
-		t.Fatalf("size = %d x %d, want 4096 x 3", len(picture[0]), len(picture))
+	// 5000 x 4 pixels become 4096 x 4.
+	if len(picture) != 4 || len(picture[0]) != 4096 {
+		t.Fatalf("size = %d x %d, want 4096 x 4", len(picture[0]), len(picture))
 	}
 	checkExtent(t, got.Picture.Extent, [4]float64{smallWest, smallNorth - 40, smallWest + 50_000, smallNorth}, 1e-6)
-	// The first 4 columns of the image are the first 40 m. Row 1 of the picture
-	// has its centre 20 m from the north, in row 2 of the image.
+	// The first 4 columns of the image are the first 40 m. Row 2 of the picture
+	// is row 2 of the image.
 	for x, col := range map[int]int{0: 0, 1: 1, 2: 3} {
-		if want := classPattern[2][col]; picture[1][x] != want {
-			t.Errorf("pixel %d,1 has class %d, want %d", x, picture[1][x], want)
+		if want := classPattern[2][col]; picture[2][x] != want {
+			t.Errorf("pixel %d,2 has class %d, want %d", x, picture[2][x], want)
 		}
 	}
-	if picture[1][4] != 0 || picture[1][4095] != 0 {
-		t.Errorf("past the image: classes %d and %d, want 0", picture[1][4], picture[1][4095])
+	if picture[2][4] != 0 || picture[2][4095] != 0 {
+		t.Errorf("past the image: classes %d and %d, want 0", picture[2][4], picture[2][4095])
 	}
 }
 

@@ -280,12 +280,13 @@ func (r Renderer) pictureGrid(ctx context.Context, placed string, w, h int) (
 		return extent, size, false, nil
 	}
 	// Rounded up, so that no pixel is larger than side. The 0.01 keeps the grid
-	// of an image in EPSG:3857 as it is, despite rounding errors. The upper limit
-	// keeps the numbers in an int.
+	// of an image in EPSG:3857 as it is, despite rounding errors. Each side has
+	// its own limit: the map stretches the picture over the extent, so a long
+	// side does not take pixels from the other one.
 	count := func(length float64) int {
-		return int(math.Max(1, math.Min(1e9, math.Ceil(length/side-0.01))))
+		return int(math.Max(1, math.Min(mostPictureSide, math.Ceil(length/side-0.01))))
 	}
-	size.Width, size.Height = domain.FitSize(count(extent[2]-extent[0]), count(extent[3]-extent[1]), mostPictureSide)
+	size = gdal.Size{Width: count(extent[2] - extent[0]), Height: count(extent[3] - extent[1])}
 	return extent, size, true, nil
 }
 
